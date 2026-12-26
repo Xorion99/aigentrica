@@ -335,7 +335,7 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
   let sent: {
     project?: unknown; session?: unknown; id?: unknown; key?: unknown; operation?: unknown; approval?: unknown; fingerprint?: unknown;
     tool?: unknown; token?: unknown; expires?: unknown; replace?: unknown; state?: unknown; code?: unknown; remove?: unknown;
-    tracked?: unknown; on?: unknown; lang?: unknown; path?: unknown; root?: unknown; force?: unknown; port?: unknown; https?: unknown;
+    scope?: unknown; tracked?: unknown; on?: unknown; lang?: unknown; path?: unknown; root?: unknown; force?: unknown; port?: unknown; https?: unknown;
   } | null;
   try {
     sent = JSON.parse(await readBody(req));
@@ -344,9 +344,9 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
   }
   const body = sent ?? {};
   const reply = ({ status, result, text }: { status: number; result?: unknown; text?: string }) => (result ? json(res, result, status) : send(res, status, text ?? T.panel.error));
-  // F118-04: the key is the only field read for Stitch and is never sent back (SEC-CFG-02, SEC-CFG-06). F150-09: F118's
+  // F118-04: the key is never sent back (SEC-CFG-02, SEC-CFG-06). F150-09: F118's
   // «Update to» no longer writes the client's configuration; without the launcher the page gives the install command.
-  if (url.pathname === "/api/client/stitch") return reply(await clientWrite(ctx, body.project, body.key));
+  if (url.pathname === "/api/client/stitch") return reply(await clientWrite(ctx, body));
   // F150-09: the switch of the automatic update (autoUpdate in config.json), only a boolean read.
   if (url.pathname === "/api/update/auto") return reply(setAutoUpdate(home, body.on));
   // F150-09: the language of a registered project (as `projects lang`), only an id and it, en or null read.

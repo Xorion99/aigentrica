@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { VERSION } from "./prompt.ts";
-import { clientServers, cmdLine, fromSource, mergeFlags, realRun, registeredScopes, runSetup, serverCommand, type LauncherSetup, type PanelDeps, type RunResult, type SetupDeps } from "./setup.ts";
+import { clientServers, cmdLine, fromSource, mergeFlags, realRun, registeredScopes, repositoryRoot, runSetup, serverCommand, type LauncherSetup, type PanelDeps, type RunResult, type SetupDeps } from "./setup.ts";
 import { lang, T } from "./texts/index.ts";
 
 const PKG = `@aigentrica/mcp@${VERSION}`;
@@ -165,6 +166,28 @@ test("clientServers (#59): on Windows the local scope is found whatever the case
   assert.deepEqual(clientServers("/casa", "C:\\lavoro\\prog", read).local, { aigentrica: {} });
   assert.deepEqual(clientServers("/casa", "C:/lavoro/altro", read).local, { vecchio: {} });
   assert.deepEqual(clientServers("/casa", "/lavoro/prog", read).local, {});
+});
+
+test("K10 (F166-06): the local scope is the git repository's, from a subfolder and a worktree too; without git the folder's", () => {
+  const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "aigentrica-repository-")));
+  try {
+    const [repo, wt, plain] = ["repo", "wt", "plain"].map((name) => join(temp, name)) as [string, string, string];
+    for (const dir of [join(repo, "sub"), join(plain, "sub")]) mkdirSync(dir, { recursive: true });
+    const git = (...args: string[]) => assert.equal(spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: repo }).status, 0, args.join(" "));
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "x");
+    git("worktree", "add", "-q", wt);
+    assert.deepEqual([repo, join(repo, "sub"), wt].map(repositoryRoot), [repo, repo, repo]);
+    assert.equal(repositoryRoot(join(plain, "sub")), null);
+    writeFileSync(join(temp, ".claude.json"), JSON.stringify({ projects: { [repo]: { mcpServers: { stitch: {} } }, [plain]: { mcpServers: { other: {} } } } }));
+    const local = (dir: string) => Object.keys(clientServers(temp, dir).local);
+    assert.deepEqual([repo, join(repo, "sub"), wt, plain, join(plain, "sub")].map(local), [["stitch"], ["stitch"], ["stitch"], ["other"], []]);
+    // A .git file that leads nowhere is its own root, not an error.
+    writeFileSync(join(plain, ".git"), "gitdir: /nowhere\n");
+    assert.equal(repositoryRoot(plain), plain);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 });
 
 test("add with AIgentrica also registered in a project: it registers and warns with the command to remove the other (F30-08)", async () => {

@@ -8,9 +8,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { after, test } from "node:test";
-import { clientWriter } from "./client-config.ts";
+import { clientWriter, STITCH_URL } from "./client-config.ts";
 import { newSessionId, openHistory, projectKey } from "./history.ts";
-import { cachedState, checkFolder, panelState, projectAnswers, projectRoute, registerFolder, registerSession, writtenPath, resolveProject, signature, workspace, type ApiContext } from "./panel-api.ts";
+import { cachedState, checkFolder, clientWrite, panelState, projectAnswers, projectRoute, registerFolder, registerSession, writtenPath, resolveProject, signature, workspace, type ApiContext } from "./panel-api.ts";
 import { readState, type State } from "./project.ts";
 import { addProject, readRegistry, updateRegistry } from "./projects.ts";
 import { askThroughFile } from "./questions.ts";
@@ -300,4 +300,47 @@ test("F151-06 (S151-05): a folder that changes between the two steps is not regi
   rmSync(a, { recursive: true });
   assert.deepEqual(registerFolder(home, shown.root), { status: 422, text: T.panel.addPath.notDir }, "gone since the check");
   assert.equal((readRegistry(home) as { projects: unknown[] }).projects.length, 0);
+});
+
+test("F166-06: the page adds, changes and removes the project's Stitch key; its value is in no answer", async () => {
+  const { home, folder } = place();
+  const root = folder("stitch");
+  const added = addProject(root, "stitch", home);
+  assert.ok("added" in added);
+  const project = projectKey(root);
+  const KEY = "SENTINEL-KEY-0123456789";
+  const entry = { type: "http", url: STITCH_URL, headers: { "X-Goog-Api-Key": KEY } };
+  const config = (user: object, local: object) => writeFileSync(join(home, ".claude.json"), JSON.stringify({ mcpServers: user, projects: { [root]: { mcpServers: local } } }));
+  const calls: string[][] = [];
+  const ctx = { ...context(home), writer: () => clientWriter(async (_command, args) => (calls.push(args), { status: 0, stdout: KEY, stderr: "" })) };
+  const answers: unknown[] = [];
+  const write = async (body: object) => {
+    const answer = await clientWrite(ctx, { project, ...body });
+    answers.push(answer);
+    return [answer.status, answer.result && "scope" in answer.result ? answer.result.scope : undefined];
+  };
+  const shown = async () => {
+    const { res, out } = response();
+    await projectRoute(ctx, "/api/client", new URLSearchParams({ project }), res);
+    answers.push(out.body);
+    const { stitch, common, repository } = JSON.parse(out.body) as Record<string, unknown>;
+    return { stitch, common, repository };
+  };
+
+  config({ stitch: entry }, {});
+  assert.deepEqual(await shown(), { stitch: "user", common: "user", repository: null });
+  assert.deepEqual(await write({ key: KEY }), [409, undefined], "without scope the common key, already there");
+  assert.deepEqual(await write({ scope: "local", remove: true }), [404, undefined]);
+  assert.deepEqual(await write({ scope: "local", key: KEY }), [200, "local"]);
+  config({ stitch: entry }, { stitch: entry });
+  mkdirSync(join(root, ".git"));
+  assert.deepEqual(await shown(), { stitch: "local", common: "user", repository: root });
+  assert.deepEqual(await write({ scope: "local", key: KEY }), [409, undefined], "changed only with replace");
+  assert.deepEqual(await write({ scope: "local", key: KEY, replace: true }), [200, "local"]);
+  assert.deepEqual(await write({ scope: "local", remove: true }), [200, "user"]);
+  const before = calls.length;
+  for (const body of [{ scope: "project", key: KEY }, { remove: true }, { scope: "user", remove: true }]) assert.deepEqual(await write(body), [400, undefined], JSON.stringify(body));
+  assert.equal(calls.length, before);
+  assert.deepEqual(calls.map((c) => [c[1], c.at(-1)]), [["add-json", "local"], ["remove", "local"], ["add-json", "local"], ["remove", "local"]]);
+  assert.ok(!JSON.stringify(answers).includes("SENTINEL"));
 });

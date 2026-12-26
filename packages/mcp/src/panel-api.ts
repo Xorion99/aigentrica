@@ -10,7 +10,7 @@ import { request as httpsRequest } from "node:https";
 import { join, posix, win32 } from "node:path";
 import { appAddress, appUrl, frameAllowed, type AppAddress, type AppCheck } from "./app-frame.ts";
 import { checkProject, formatIssue } from "./check.ts";
-import { stitchScope, type clientWriter, type ConfigResult, type Run } from "./client-config.ts";
+import { commonStitch, stitchScope, type clientWriter, type ConfigResult, type Run } from "./client-config.ts";
 import type { Department } from "./catalog.ts";
 import { listDesigns, readRevision } from "./design.ts";
 import { configured, localState, resolveState } from "./github.ts";
@@ -22,7 +22,7 @@ import { addProject, defaultName, readRegistry, rootProblem, setProjectLang, typ
 import { codeName, VERSION } from "./prompt.ts";
 import { pendingQuestions, type QuestionFile } from "./questions.ts";
 import { liveSessions, otherSessions, type SessionFile } from "./sessions.ts";
-import { clientServers } from "./setup.ts";
+import { clientServers, repositoryRoot } from "./setup.ts";
 import type { ApplyResult, Item } from "./migrate.ts";
 import { T, type Lang } from "./texts/index.ts";
 import type { InstallKind } from "./update.ts";
@@ -302,16 +302,23 @@ export async function projectRoute(ctx: ApiContext, path: string, q: URLSearchPa
   }
   // F118-04: Stitch in Claude Code's configuration for this folder; scopes only (SEC-CFG-06). F150-09: no more version.
   const servers = clientServers(ctx.home, p.root);
-  return json(res, { stitch: stitchScope(servers), notice: T.design.notice.question }), true;
+  // F166-06: `common`, the scope without the project's own key; `repository`, the folder its own key is for (K10), null outside git.
+  return json(res, { stitch: stitchScope(servers), common: commonStitch(servers), repository: repositoryRoot(p.root), notice: T.design.notice.question }), true;
 }
 
-/** F118-04: Stitch in the configuration after the confirmation in the page, for the folder of a registered project. */
-export async function clientWrite(ctx: ApiContext, id: unknown, key: unknown): Promise<{ status: number; result?: ConfigResult; text?: string }> {
+/**
+ * F118-04: Stitch in the configuration after the confirmation in the page, for the folder of a registered project. Without
+ * `scope` the common key, as before F166-06; with `local` the project's own: added, changed with `replace`, or `remove`d.
+ */
+export async function clientWrite(ctx: ApiContext, { project: id, key, scope = "user", replace, remove }: { project?: unknown; key?: unknown; scope?: unknown; replace?: unknown; remove?: unknown }): Promise<{ status: number; result?: ConfigResult; text?: string }> {
   const p = typeof id === "string" ? resolveProject(ctx.home, id) : null;
   if (!p) return { status: 404, text: T.panel.unknownProject };
   if (p.missing) return { status: 409, text: T.panel.folderMissing };
-  const result = await ctx.writer(p.root).stitch(clientServers(ctx.home, p.root), key);
-  const status = result.ok ? 200 : result.reason === "bad-key" ? 400 : result.reason === "busy" || result.reason === "exists" ? 409 : 422;
+  if ((scope !== "user" && scope !== "local") || (remove === true && scope !== "local")) return { status: 400, text: T.panel.badRequest };
+  const writer = ctx.writer(p.root);
+  const servers = clientServers(ctx.home, p.root);
+  const result = await (scope === "user" ? writer.stitch(servers, key) : remove === true ? writer.dropStitch(servers) : writer.ownStitch(servers, key, replace === true));
+  const status = result.ok ? 200 : result.reason === "bad-key" ? 400 : ["busy", "exists", "ambiguous"].includes(result.reason) ? 409 : result.reason === "not-there" ? 404 : 422;
   return { status, result };
 }
 
