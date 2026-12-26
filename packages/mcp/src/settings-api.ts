@@ -12,7 +12,7 @@ import { historyActive } from "./history.ts";
 import { safeDir, takeLock, writePrivate } from "./local-files.ts";
 import { parentFolder } from "./new-project.ts";
 import { dataDir } from "./projects.ts";
-import { selectSquad } from "./prompt.ts";
+import { squadProblem } from "./prompt.ts";
 import { fixedEntries } from "./setup.ts";
 import { lang, T } from "./texts/index.ts";
 
@@ -98,22 +98,6 @@ const ConfigChanges = z.strictObject({
   }),
 });
 
-/** Why the team cannot be saved, naming what is not recognised; undefined if it can. */
-function squadProblem(agents: string): string | undefined {
-  if (agents === "") return undefined;
-  const names = agents.split(",").map((name) => name.trim()).filter((name) => name !== "");
-  if (names.length === 0) return T.settings.squadEmpty;
-  const full = loadCatalog(lang);
-  const unknown = names.filter((name) => {
-    try {
-      return selectSquad(full, name).length === 0;
-    } catch {
-      return true;
-    }
-  });
-  return unknown.length > 0 ? T.settings.squadUnknown(unknown.join(", ")) : undefined;
-}
-
 /** POST /api/settings/config: only the entries the user changed, over the file as it is. */
 export function saveConfig(home: string, sent: unknown): Reply {
   const parsed = ConfigChanges.safeParse(sent);
@@ -123,7 +107,7 @@ export function saveConfig(home: string, sent: unknown): Reply {
   if (Object.keys(changes).some((key) => key in fixed)) return bad();
   if (changes.agents !== undefined) changes.agents = changes.agents.trim();
   const errors: Partial<Record<keyof Config, string>> = {};
-  const squad = changes.agents === undefined ? undefined : squadProblem(changes.agents);
+  const squad = changes.agents ? squadProblem(loadCatalog(lang), changes.agents) : undefined;
   if (squad) errors.agents = squad;
   const hours = changes.updateWaitHours;
   if (hours !== undefined && !(Number.isInteger(hours) && hours >= MIN_WAIT_HOURS && hours <= MAX_WAIT_HOURS)) errors.updateWaitHours = T.settings.wait(MIN_WAIT_HOURS, MAX_WAIT_HOURS);

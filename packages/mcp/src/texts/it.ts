@@ -866,6 +866,7 @@ export const it = {
       on: "Pannello: acceso",
       file: "Pannello: spento per tua scelta. Per accenderlo: aigentrica-mcp panel --on",
       flag: "Pannello: spento da --no-panel nella registrazione di Claude Code. Per toglierla: aigentrica-mcp install --drop no-panel",
+      project: (on: boolean, id: string) => `Pannello: ${on ? "acceso" : "spento"}, da questo progetto. Per tornare al valore comune: aigentrica-mcp projects panel ${id} common`,
     },
     history: {
       on: (path: string, days: number, sessions: number) => `Cronologia: accesa, in ${path}, ${days} giorni e ${sessions} sessioni per progetto. Per spegnerla: aigentrica-mcp history --off`,
@@ -887,7 +888,7 @@ export const it = {
   },
 
   projects: {
-    usage: "Uso: aigentrica-mcp projects list | add [cartella] [--name <nome>] | remove <nome o id> [--history] | lang <nome o id> <it|en|none> | github <nome o id> --state <owner/repo> --code <owner/repo> | github <nome o id> --remove",
+    usage: "Uso: aigentrica-mcp projects list | add [cartella] [--name <nome>] | remove <nome o id> [--history] | lang <nome o id> <it|en|common> | panel <nome o id> <on|off|common> | agents <nome o id> <squadra|all|common> | github <nome o id> --state <owner/repo> --code <owner/repo> | github <nome o id> --remove",
     empty: "Nessun progetto registrato. Per aggiungere la cartella in cui sei: aigentrica-mcp projects add",
     row: (name: string, id: string, root: string, present: boolean) => `${name}  ${id}  ${root}${present ? "" : "  (cartella non trovata)"}`,
     added: (name: string, id: string, path: string) => `Registrato ${name} (${id}) in ${path}.`,
@@ -910,7 +911,17 @@ export const it = {
       `--state e --code devono avere lo stesso proprietario su GitHub (${state.split("/")[0]} e ${code.split("/")[0]}): un token a grana fine legge i repository di un solo proprietario. Non è stato cambiato nulla.`,
     githubRemoved: (name: string) => `${name}: repository GitHub tolti, lo stato si legge da plan/.`,
     langSet: (name: string, lang: string) => `${name}: lingua ${lang}. Vale dalla prossima sessione di Claude Code in quella cartella.`,
-    langRemoved: (name: string) => `${name}: lingua del progetto tolta; vale quella della configurazione.`,
+    /** F166-04, testi di aigentrica-state docs/f166-design.md §6. */
+    panelSet: (name: string, on: boolean) => `${name}: pannello ${on ? "acceso" : "spento"}, dalla prossima sessione in quella cartella.`,
+    questionsInChat: "Le domande arriveranno in chat.",
+    squadSet: (name: string, squad: string) => `${name}: squadra ${squad || "con tutti gli agenti"}, dalla prossima sessione in quella cartella.`,
+    asCommon: {
+      lang: (name: string, value: string) => `${name}: lingua come nelle impostazioni comuni, ora ${value}.`,
+      agents: (name: string, value: string) => `${name}: squadra come nelle impostazioni comuni, ora ${value || "tutti gli agenti"}.`,
+      panel: (name: string, value: boolean) => `${name}: pannello come nelle impostazioni comuni, ora ${value ? "acceso" : "spento"}.`,
+    },
+    unchanged: (name: string) => `${name}: era già così, non è cambiato niente.`,
+    settingsInvalid: (path: string) => `${path} non è valido: correggilo o cancellalo. Le impostazioni dei progetti non valgono finché non lo fai. Il file non è stato cambiato.`,
     ambiguous: (target: string) => `Più progetti si chiamano «${target}»: usa l'id che mostra aigentrica-mcp projects list.`,
     badName: (max: number) => `Il nome deve avere da 1 a ${max} caratteri, senza caratteri di controllo.`,
     refused: {

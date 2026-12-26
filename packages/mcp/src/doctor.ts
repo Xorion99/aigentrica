@@ -35,6 +35,7 @@ import { pickVersion } from "./launcher/updater.ts";
 import { probeNode } from "./launcher-install.ts";
 import { findItems, itemsLang, pinnedVersion, type Item } from "./migrate.ts";
 import { registeredLang } from "./project-lang.ts";
+import { settingsProblem } from "./project-settings.ts";
 import { nodeWarning } from "./safe-node.ts";
 import { clientServers, registeredScopes } from "./setup.ts";
 import { choices, historyLine, panelLine, switchPanel } from "./switches.ts";
@@ -271,11 +272,11 @@ function commonChecks(home: string, platform: NodeJS.Platform): Check[] {
 }
 
 /** The panel and the history as they really are. F165 (R9): off by choice is information, never a problem. */
-function panelChecks({ home, panel, otherPanel: other }: DoctorDeps): Check[] {
-  const chosen = choices(home);
+function panelChecks({ home, root, panel, otherPanel: other }: DoctorDeps): Check[] {
+  const chosen = choices(home, undefined, root);
   const out: Check[] = [];
   if (other) out.push({ level: "warn", text: T.cli.panelOther(other, VERSION) });
-  if (chosen.panel !== "on") out.push({ level: "ok", text: panelLine(chosen) });
+  if (chosen.panel !== "on" || chosen.project) out.push({ level: "ok", text: panelLine(chosen) });
   // Off by choice, it can still have been opened by hand.
   if (!other && typeof panel === "number") out.push({ level: "ok", text: T.doctor.panelOn(panel) });
   else if (!other && panel === null && chosen.panel === "on") out.push({ level: "ok", text: T.doctor.panelOff });
@@ -322,6 +323,9 @@ export function diagnose(deps: DoctorDeps): Check[] {
   else if ("missing" in read) out.push({ level: "ok", text: d.configMissing(shownPath) });
   else out.push(readableByOthers(path, deps.platform) ? { level: "warn", text: d.configOpen(shownPath), fix: `chmod 600 ${shownPath}` } : { level: "ok", text: d.configOk(shownPath) });
   out.push(...commonChecks(deps.home, deps.platform));
+  // F166-04: the text says what to do.
+  const ownSettings = settingsProblem(deps.home);
+  if (ownSettings) out.push({ level: "warn", text: ownSettings });
 
   const isProject = existsSync(join(deps.root, "plan", "README.md")) || existsSync(join(deps.root, LINK_FILE));
   out.push(...panelChecks(deps));
@@ -459,7 +463,7 @@ export function runStatus(args: string[], home = homedir()): number {
     return 2;
   }
   const s = T.status;
-  const chosen = choices(home);
+  const chosen = choices(home, undefined, root);
   // F87-01: as the panel, the phase of the last backlog task, here from the saved sessions.
   const plan = readPlan(root, chosen.history === "on" ? lastTaskId(root, home) : undefined);
   const link = readCodeLink(root);

@@ -7,12 +7,18 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { clearPreview, KEY, projectKey, realRoot } from "./history.ts";
+import { loadCatalog } from "./catalog.ts";
+import { configLockPath, configPath, MAX_AGENTS } from "./config.ts";
+import { writeChoice } from "./history-choice.ts";
+import { clearPreview, KEY, MAX_DAYS, projectKey, realRoot, shownHistoryPath } from "./history.ts";
 import { safeDir, takeLock, writePrivate } from "./local-files.ts";
-import { VERSION } from "./prompt.ts";
-import { isLang, T, type Lang } from "./texts/index.ts";
+import { MAX_PROJECTS } from "./project-lang.ts";
+import { effective, readProjectSettings, SettingsError, writeProjectSettings, type ProjectSettings } from "./project-settings.ts";
+import { squadProblem, VERSION } from "./prompt.ts";
+import { fixedEntries } from "./setup.ts";
+import { choices, historyLine } from "./switches.ts";
+import { chooseLang, isLang, lang as language, T, type Lang } from "./texts/index.ts";
 
-const MAX_PROJECTS = 100;
 export const MAX_NAME = 80;
 export const MAX_REGISTRY_BYTES = 200_000;
 /** The versions of projects.json this package reads (F138-S8): any other is refused, never overwritten. 2 since F141-04, 3 since F150-08. */
@@ -156,11 +162,11 @@ class RegistryError extends Error {
 }
 
 /**
- * Reads, changes and writes the registry under projects.lock, taken exclusively so the command and the panel do not lose
+ * Reads the registry and works on it under projects.lock, taken exclusively so the command and the panel do not lose
  * each other's changes. A lock left by a dead pid is removed once. `ponytail:` no waiting on a busy lock: both writers
  * are quick and run on a person's request, so «try again» is enough; add a short retry if it ever shows.
  */
-export function updateRegistry(change: (projects: Project[]) => Project[], home = homedir()): Project[] {
+function underLock<R>(home: string, work: (projects: Project[], dir: string) => R): R {
   const dir = dataDir(home);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!safeDir(dir)) throw new RegistryError("unsafe");
@@ -169,7 +175,16 @@ export function updateRegistry(change: (projects: Project[]) => Project[], home 
   try {
     const read = readRegistry(home);
     if ("error" in read) throw new RegistryError(read.error, "version" in read ? read.version : "");
-    const projects = change(read.projects);
+    return work(read.projects, dir);
+  } finally {
+    release();
+  }
+}
+
+/** Changes and writes the registry; `then` runs after the write, under the same lock. */
+export function updateRegistry(change: (projects: Project[]) => Project[], home = homedir(), then?: () => void): Project[] {
+  return underLock(home, (before, dir) => {
+    const projects = change(before);
     if (projects.length > MAX_PROJECTS) throw new RegistryError("full");
     // F140-S-02: what is written must read back, or one bad entry would make the registry invalid for every project.
     // Version 2 only when a project has GitHub repositories (F141-04), 3 only when one has a language (F150-08), so older
@@ -177,10 +192,9 @@ export function updateRegistry(change: (projects: Project[]) => Project[], home 
     const content = { version: projects.some((p) => p.lang) ? 3 : projects.some((p) => p.github) ? 2 : 1, packageVersion: VERSION, projects };
     if (!RegistrySchema.safeParse(content).success) throw new RegistryError("invalid");
     writePrivate(dir, "projects.json", `${JSON.stringify(content, null, 2)}\n`);
+    then?.();
     return projects;
-  } finally {
-    release();
-  }
+  });
 }
 
 /** The folder's name without control or format characters (F140-S-02), cut to the limit; the start of the id if nothing is left. */
@@ -238,6 +252,47 @@ export function setProjectLang(home: string, target: string, lang: Lang | undefi
   return found;
 }
 
+/**
+ * F166-04: the one way a project gets or loses its own squad or panel, for `projects` and the panel's page; null goes
+ * back to the common value (R3). The registry is not written. Turning the panel off keeps the history if it is active
+ * now: the same choice as `panel --off` (F165), written first, so a failure leaves the panel on. Entries of projects no
+ * longer in the registry go. Throws SettingsError when the file, or the lock of config.json, stops it.
+ */
+export function setProjectSettings(home: string, target: string, change: { [K in keyof ProjectSettings]?: ProjectSettings[K] | null }): { project: Project; changed: boolean } | "ambiguous" | undefined {
+  return underLock(home, (projects, dir) => {
+    const project = findProject(projects, target);
+    if (!project || project === "ambiguous") return project;
+    const saved = readProjectSettings(home);
+    const before = saved[project.id] ?? {};
+    const agents = change.agents === undefined ? before.agents : (change.agents ?? undefined);
+    const panel = change.panel === undefined ? before.panel : (change.panel ?? undefined);
+    if (agents === before.agents && panel === before.panel) return { project, changed: false };
+    if (change.panel === false && choices(home, undefined, project.root).history === "on") {
+      const release = takeLock(configLockPath(configPath(home)));
+      if (!release) throw new SettingsError(T.settings.busy);
+      try {
+        writeChoice(dir, "on");
+      } finally {
+        release();
+      }
+    }
+    const others = projects.flatMap(({ id }) => (id !== project.id && saved[id] ? [[id, saved[id]] as const] : []));
+    const own: ProjectSettings = { ...(agents === undefined ? {} : { agents }), ...(panel === undefined ? {} : { panel }) };
+    writeProjectSettings(home, Object.fromEntries(Object.keys(own).length > 0 ? [...others, [project.id, own]] : others));
+    return { project, changed: true };
+  });
+}
+
+/** After a project left the registry; an unusable file, or a failed write, leaves an entry without effect. */
+function dropSettings(home: string, id: string): void {
+  try {
+    const { [id]: gone, ...others } = readProjectSettings(home);
+    if (gone) writeProjectSettings(home, others);
+  } catch {
+    // See above.
+  }
+}
+
 /** The entry with this id, or the only one with this name; "ambiguous" if the name is shared. */
 function findProject(projects: Project[], target: string): Project | "ambiguous" | undefined {
   const byId = projects.find((p) => p.id === target);
@@ -261,7 +316,7 @@ interface Options {
 /** What a subcommand works on: the folder, name or id, its options, and where. */
 interface Call {
   target: string | undefined;
-  /** The second positional, for `lang` only. */
+  /** The second positional, for `lang`, `panel` and `agents` only. */
   value?: string | undefined;
   values: Options;
   home: string;
@@ -304,14 +359,65 @@ function github({ target, values, home }: Call): number {
   return 0;
 }
 
-/** `projects lang <name|id> <it|en|none>` (F150-08). */
+/** What a session in the project's folder will use, with the registration there is. */
+const nextSession = (home: string, project: Project) => effective(home, fixedEntries(home), project.root);
+
+/** `projects lang <name|id> <it|en|common>` (F150-08); «none», its name before F166, still works. */
 function projectLang({ target, value, home }: Call): number {
   const p = T.projects;
-  if (value !== "none" && !isLang(value)) return (err(p.usage), 2);
-  const found = setProjectLang(home, target!, value === "none" ? undefined : value);
+  const common = value === "common" || value === "none";
+  if (!common && !isLang(value)) return (err(p.usage), 2);
+  const found = setProjectLang(home, target!, common ? undefined : value);
   if (found === "ambiguous") return (err(p.ambiguous(target!)), 1);
   if (!found) return (err(p.notFound(target!)), 1);
-  out(value === "none" ? p.langRemoved(found.name) : p.langSet(found.name, value!));
+  if (!common) out(p.langSet(found.name, value!));
+  else out(found.lang ? p.asCommon.lang(found.name, chooseLang(undefined, nextSession(home, found).lang.value)) : p.unchanged(found.name));
+  return 0;
+}
+
+/** Saves one entry of the project's own settings; the project if it changed, otherwise the exit code, already said why. */
+function setOwn({ target, home }: Call, change: Parameters<typeof setProjectSettings>[2]): Project | number {
+  const p = T.projects;
+  const set = setProjectSettings(home, target!, change);
+  if (set === "ambiguous") return (err(p.ambiguous(target!)), 1);
+  if (!set) return (err(p.notFound(target!)), 1);
+  return set.changed ? set.project : (out(p.unchanged(set.project.name)), 0);
+}
+
+/** `projects panel <name|id> <on|off|common>` (F166-04). */
+function projectPanel(call: Call): number {
+  const p = T.projects;
+  const { value, home, target } = call;
+  if (value !== "on" && value !== "off" && value !== "common") return (err(p.usage), 2);
+  // Before the change: turning the panel on, or back to the common value, can start or stop the history.
+  const read = readRegistry(home);
+  const known = "projects" in read ? findProject(read.projects, target!) : undefined;
+  const before = known && known !== "ambiguous" ? choices(home, undefined, known.root).history : undefined;
+  const project = setOwn(call, { panel: value === "common" ? null : value === "on" });
+  if (typeof project === "number") return project;
+  const now = choices(home, undefined, project.root);
+  out(value === "common" ? p.asCommon.panel(project.name, now.panel === "on") : p.panelSet(project.name, value === "on"));
+  if (value === "off") {
+    out(p.questionsInChat);
+    out(now.history === "on" ? T.switches.stillSaved(shownHistoryPath, MAX_DAYS) : T.switches.staysOff);
+  } else if (now.history !== before) {
+    out(historyLine(now));
+    if (now.history === "on") out(T.switches.questionsToo);
+  }
+  return 0;
+}
+
+/** `projects agents <name|id> <squad|all|common>` (F166-04); the squad as in --agents. */
+function projectAgents(call: Call): number {
+  const p = T.projects;
+  const squad = call.value!.trim();
+  const own = squad !== "all" && squad !== "common";
+  if (squad.length > MAX_AGENTS) return (err(p.usage), 2);
+  const problem = own ? squadProblem(loadCatalog(language), squad) : undefined;
+  if (problem) return (err(problem), 2);
+  const project = setOwn(call, { agents: squad === "common" ? null : own ? squad : "" });
+  if (typeof project === "number") return project;
+  out(squad === "common" ? p.asCommon.agents(project.name, nextSession(call.home, project).agents.value) : p.squadSet(project.name, own ? squad : ""));
   return 0;
 }
 
@@ -324,7 +430,7 @@ async function remove({ target, values, home }: Call): Promise<number> {
     if (!found || found === "ambiguous") return projects;
     const { id } = found;
     return projects.filter((x) => x.id !== id);
-  }, home);
+  }, home, () => found && found !== "ambiguous" && dropSettings(home, found.id));
   if (found === "ambiguous") return (err(p.ambiguous(target!)), 1);
   const id = found?.id ?? (KEY.test(target!) ? target! : undefined);
   if (!found && !(id && values.history)) return (err(p.notFound(target!)), 1);
@@ -347,6 +453,8 @@ const COMMANDS = new Map<string | undefined, { fits: (target: string | undefined
   ["add", { fits: (_, v) => !v.history && !forGitHub(v), run: add }],
   ["remove", { fits: (target, v) => target !== undefined && v.name === undefined && !forGitHub(v), run: remove }],
   ["lang", { fits: (target, v) => target !== undefined && v.name === undefined && !v.history && !forGitHub(v), run: projectLang, values: 1 }],
+  ["panel", { fits: (target, v) => target !== undefined && v.name === undefined && !v.history && !forGitHub(v), run: projectPanel, values: 1 }],
+  ["agents", { fits: (target, v) => target !== undefined && v.name === undefined && !v.history && !forGitHub(v), run: projectAgents, values: 1 }],
   [
     "github",
     {
@@ -356,7 +464,7 @@ const COMMANDS = new Map<string | undefined, { fits: (target: string | undefined
   ],
 ]);
 
-/** `projects list | add [folder] [--name <name>] | remove <name|id> [--history] | lang <name|id> <it|en|none> | github <name|id> (--state o/r --code o/r | --remove)`. */
+/** `projects list | add [folder] [--name <name>] | remove <name|id> [--history] | lang <name|id> <it|en|common> | panel <name|id> <on|off|common> | agents <name|id> <squad|all|common> | github <name|id> (--state o/r --code o/r | --remove)`. */
 export async function runProjects(args: string[], home = homedir(), cwd = process.cwd()): Promise<number> {
   const p = T.projects;
   let values: Options;
@@ -374,6 +482,7 @@ export async function runProjects(args: string[], home = homedir(), cwd = proces
   try {
     return await command.run({ target, value: rest[0], values, home, cwd });
   } catch (error) {
+    if (error instanceof SettingsError) return (err(error.message), 1);
     if (!(error instanceof RegistryError)) throw error;
     if (error.reason === "version") err(p.unknownVersion(shownRegistryPath, error.version, VERSION));
     else err(p.registryError[error.reason](shownRegistryPath));

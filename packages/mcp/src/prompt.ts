@@ -68,6 +68,20 @@ export function selectSquad(catalog: readonly Department[], spec?: string, form 
     .filter((d) => d.agents.length > 0);
 }
 
+/** Why a squad cannot be saved, naming what is not recognised, for the panel's page and `projects agents`; undefined if it can. */
+export function squadProblem(catalog: readonly Department[], agents: string): string | undefined {
+  const names = agents.split(",").map((name) => name.trim()).filter((name) => name !== "");
+  if (names.length === 0) return T.settings.squadEmpty;
+  const unknown = names.filter((name) => {
+    try {
+      return selectSquad(catalog, name).length === 0;
+    } catch {
+      return true;
+    }
+  });
+  return unknown.length > 0 ? T.settings.squadUnknown(unknown.join(", ")) : undefined;
+}
+
 /** The line the agent introduces itself with: «AISA-02 · ALTAIR — Senior Software Architect, department AISA (Software)». */
 export function introLine({ department, agent }: Found): string {
   return T.prompt.intro(codeName(agent), agent.role, department.code, department.name);
