@@ -341,7 +341,7 @@ test("F140-07: a running panel of a version this package cannot use is a warning
 // F143-03: doctor's GitHub checks, with a made-up keychain and a fake GitHub; no network.
 const SECRET = "github_pat_test" + "x".repeat(40);
 function chainOf(values: Partial<Record<Account, string>>): Keychain {
-  return { save: async () => true, read: async (account) => values[account], remove: async () => true, has: async (account) => values[account] !== undefined, asks: true };
+  return { save: async () => true, read: async (account) => values[account], remove: async () => true, has: async (account) => values[account] !== undefined, missing: async (account) => values[account] === undefined, asks: true };
 }
 /** A fake api.github.com: `routes` maps a path (without query) to a JSON body or an HTTP status. */
 function fakeGitHub(routes: Record<string, unknown>, seen: string[] = []): typeof fetch {
@@ -410,7 +410,7 @@ test("F142-03 W5, W6: the write token by presence and expiry, its secret never r
   const ok = await githubChecks(root, home, { chain: chain(later), get: fakeGitHub(healthy(open)) });
   assert.ok(ok.some((c) => c.level === "ok" && c.text === T.doctor.github.writeOk(later)), JSON.stringify(ok));
   const near = await githubChecks(root, home, { chain: chain(soon), get: fakeGitHub(healthy(open)) });
-  assert.ok(near.some((c) => c.level === "warn" && c.text === T.doctor.github.writeExpiring(soon, 3) && c.fix === T.doctor.github.fixWrite));
+  assert.ok(near.some((c) => c.level === "warn" && c.text === T.doctor.github.writeExpiring(soon, 3) && c.fix === T.doctor.github.fixWrite()));
   assert.ok(!reads.includes("github.write"), "never its secret: that read opens macOS's dialog");
 });
 

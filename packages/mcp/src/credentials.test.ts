@@ -275,6 +275,7 @@ test("VEGA-02: a token the keychain does not remove is a failure, not «no token
     save: async () => true,
     read: async (id: string) => items.get(id),
     has: async (id: string) => items.has(id),
+    missing: async (id: string) => !items.has(id),
     remove: async (id: string) => id !== "github" && items.delete(id),
   };
   const r = await capture(["remove", "github"], { chain });

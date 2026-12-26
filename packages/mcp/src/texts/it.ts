@@ -899,17 +899,18 @@ export const it = {
     historyCleared: (sessions: number) => `Cancellate la cronologia (${sessions} sessioni) e le domande del progetto.`,
     notFound: (target: string) => `Nessun progetto registrato con nome o id «${target}». Per vederli: aigentrica-mcp projects list`,
     badRepo: "--state e --code vogliono un repository GitHub come owner/repo. Non è stato cambiato nulla.",
-    githubSet: (name: string, state: string, code: string, link: string, expires: string, folder: string) =>
+    githubSet: (name: string, state: string, code: string, link: string, owner: string, expires: string, folder: string) =>
       `${name}: stato letto da ${state}, controlli da ${code}.\nIl repository dello stato deve essere privato: lo verifica aigentrica-mcp doctor.\n\n` +
       `Passi successivi:\n` +
       `3. Crea il token a grana fine da questo link: nome, proprietario, scadenza a 90 giorni e permessi di sola lettura sono già scelti.\n   ${link}\n` +
       `   In «Repository access» scegli «Only select repositories», seleziona ${state} e ${code}, poi «Generate token».\n` +
-      `4. Salva il token da questo terminale, non nella chat di Claude: mentre lo incolli non si vede.\n   aigentrica-mcp token set github --expires ${expires}\n` +
+      `4. Salva il token da questo terminale, non nella chat di Claude: mentre lo incolli non si vede.\n   aigentrica-mcp token set github --owner ${owner} --expires ${expires}\n` +
       `   Se su GitHub hai cambiato la scadenza, scrivi quella data.\n` +
       `5. Controlla la configurazione di questo progetto (doctor legge il progetto della cartella che gli dai, o di quella in cui sei):\n   aigentrica-mcp doctor ${folder}`,
     otherOwner: (state: string, code: string) =>
       `--state e --code devono avere lo stesso proprietario su GitHub (${state.split("/")[0]} e ${code.split("/")[0]}): un token a grana fine legge i repository di un solo proprietario. Non è stato cambiato nulla.`,
     githubRemoved: (name: string) => `${name}: repository GitHub tolti, lo stato si legge da plan/.`,
+    tokensLeft: (owner: string, commands: string) => `Nessun altro progetto usa i token di ${owner}, che restano nel portachiavi. Per eliminarli: ${commands}`,
     langSet: (name: string, lang: string) => `${name}: lingua ${lang}. Vale dalla prossima sessione di Claude Code in quella cartella.`,
     /** F166-04, testi di aigentrica-state docs/f166-design.md §6. */
     panelSet: (name: string, on: boolean) => `${name}: pannello ${on ? "acceso" : "spento"}, dalla prossima sessione in quella cartella.`,
@@ -942,7 +943,7 @@ export const it = {
 
   token: {
     usage:
-      "Uso: aigentrica-mcp token status | token set github|github.write --expires <AAAA-MM-GG> | token remove github|github.write\ngithub è un token GitHub a grana fine (github_pat_…), in sola lettura: Metadata e Issues sul repository dello stato, Pull requests e Actions su quello del codice.\ngithub.write è un secondo token a grana fine, solo per le scritture che approvi nel pannello: solo il repository dello stato, Issues in lettura e scrittura (Metadata in lettura viene con esso), nient'altro. --expires è la scadenza scelta su GitHub.",
+      "Uso: aigentrica-mcp token status | token set github|github.write [--owner <proprietario>] --expires <AAAA-MM-GG> | token remove github|github.write [--owner <proprietario>]\nSenza --owner è il token comune, usato dai proprietari che non hanno il loro.\ngithub è un token GitHub a grana fine (github_pat_…), in sola lettura: Metadata e Issues sul repository dello stato, Pull requests e Actions su quello del codice.\ngithub.write è un secondo token a grana fine, solo per le scritture che approvi nel pannello: solo il repository dello stato, Issues in lettura e scrittura (Metadata in lettura viene con esso), nient'altro. --expires è la scadenza scelta su GitHub.",
     badExpiry: (days: number) => `--expires vuole la scadenza del token come AAAA-MM-GG, da domani a ${days} giorni (i token di GitHub durano al massimo un anno). Non è stato salvato nulla.`,
     expires: (date: string, days: number) => (days < 0 ? `, scaduto il ${date}` : days === 0 ? `, scade oggi (${date})` : `, scade il ${date} (fra ${days} ${days === 1 ? "giorno" : "giorni"})`),
     renew: (tool: string) => `  Crea un nuovo token a grana fine con gli stessi permessi e salvalo di nuovo con: aigentrica-mcp token set ${tool} --expires <AAAA-MM-GG>`,
@@ -967,12 +968,18 @@ export const it = {
     missing: "Al token manca un permesso: resta salvato, e finché non lo ha lo stato si legge da plan/. Modifica il token su GitHub (https://github.com/settings/personal-access-tokens) e ripeti token set.",
     missingWrite: "Al token di scrittura manca un permesso sul repository dello stato: il pannello non può scrivere con esso. Modifica il token su GitHub (https://github.com/settings/personal-access-tokens): Issues in lettura e scrittura, poi ripeti token set github.write.",
     noRepos: "Nessun progetto ha ancora repository GitHub, quindi i permessi non sono stati verificati: aigentrica-mcp projects github <nome o id> --state <owner/repo> --code <owner/repo>",
+    /** F166-05: the common token, when every owner in the registry has their own. */
+    unused: "Ogni proprietario del registro ha già il suo token, quindi nessun progetto usa quello comune: i permessi non sono stati verificati.",
+    ownerUnknown: (owner: string) => `Nessun progetto registrato ha repository di ${owner}: prima collegalo con aigentrica-mcp projects github. Non è stato salvato nulla.`,
+    ownerInvalid: "Il proprietario è il nome utente o l'organizzazione su GitHub: lettere, cifre e trattini.",
   },
 
   github: {
     /** F141-06: the status of a phase computed from its milestone, in the words of plan/. */
     phaseStatus: { completed: "completata", inProgress: "in corso", todo: "da fare" },
-    noToken: "Il progetto legge lo stato da GitHub, ma non c'è un token GitHub: stato letto da plan/. Salvalo nel pannello, Sistema › GitHub › «Salva token», che controlla anche la configurazione, o nel tuo terminale, non nella chat: aigentrica-mcp token set github --expires <AAAA-MM-GG>, poi aigentrica-mcp doctor.",
+    noToken: (owner: string) => `Il progetto legge lo stato da GitHub, ma non c'è un token per ${owner}: stato letto da plan/. Salvalo nel pannello, Sistema › GitHub › «Salva token», che controlla anche la configurazione, o nel tuo terminale, non nella chat: aigentrica-mcp token set github --owner ${owner} --expires <AAAA-MM-GG>, poi aigentrica-mcp doctor.`,
+    ownUnusable: (owner: string) => `Il token GitHub di ${owner} è scaduto o non si riesce a leggere dal portachiavi: stato letto da plan/.`,
+    twoOwners: (state: string, code: string) => `I repository del progetto (${state} e ${code}) hanno proprietari diversi su GitHub, e un token ne legge uno solo: ricollegali con aigentrica-mcp projects github. Lo stato si legge da plan/.`,
     problems: {
       milestoneNoId: (title: string) => `la milestone «${title}» non ha l'id della fase all'inizio del titolo (F1 — …): lasciata fuori dallo stato.`,
       duplicatePhase: (id: string) => `la fase ${id} ha già un'altra milestone: questa è lasciata fuori dallo stato.`,
@@ -997,10 +1004,11 @@ export const it = {
   writes: {
     badOperation: "Operazione non riconosciuta: il pannello scrive solo le operazioni dell'elenco chiuso, con i loro soli argomenti. Non è stato scritto nulla.",
     notConfigured: "Il progetto non ha repository GitHub nel registro: collegali nel pannello, Sistema › GitHub › «Collega i repository», o con aigentrica-mcp projects github. Non è stato scritto nulla.",
-    noWriteToken: "Manca il token di scrittura di GitHub: salvalo nel pannello, Sistema › GitHub › «Salva token», o nel tuo terminale, non nella chat, con aigentrica-mcp token set github.write --expires <AAAA-MM-GG>. Non è stato scritto nulla.",
-    writeExpired: (date: string) => `Il token di scrittura di GitHub è scaduto (${date}): creane uno nuovo e salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github.write --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
+    noWriteToken: (owner: string) => `Manca il token di scrittura di GitHub per ${owner}: salvalo nel pannello, Sistema › GitHub › «Salva token», o nel tuo terminale, non nella chat, con aigentrica-mcp token set github.write --owner ${owner} --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
+    writeExpired: (date: string, owner?: string) => `Il token di scrittura di GitHub è scaduto (${date}): creane uno nuovo e salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
     badApproval: "Questa approvazione non vale più (già usata, scaduta dopo 10 minuti o diversa da quella mostrata): prepara di nuovo l'operazione. Non è stato scritto nulla.",
     registryChanged: "Il repository dello stato nel registro è cambiato dopo l'approvazione: prepara di nuovo l'operazione e controlla owner e repository. Non è stato scritto nulla.",
+    tokenChanged: "Il token di scrittura è cambiato dopo l'approvazione: prepara di nuovo l'operazione. Non è stato scritto nulla.",
     keychainRefused: "Il portachiavi non ha dato il token di scrittura (richiesta rifiutata, o nessuna risposta entro 2 minuti). Non è stato scritto nulla; l'approvazione è consumata.",
     keychainAsks: "Dopo l'approvazione macOS ti chiederà la password del portachiavi per il token di scrittura: inseriscila e scegli Consenti, mai Sempre. Una richiesta del portachiavi che non segue un tuo clic nel pannello: Rifiuta.",
     keychainSilent: "Su questo sistema il portachiavi non chiede conferma prima di leggere il token di scrittura: l'approvazione in questa pagina è l'unico controllo.",
@@ -1131,12 +1139,12 @@ export const it = {
       noToken: (state: string) => `GitHub: lo stato è su ${state}, ma non c'è il token: lo stato si legge da plan/.`,
       expired: (date: string) => `GitHub: il token è scaduto il ${date}: lo stato si legge da plan/.`,
       expiring: (date: string, days: number) => `GitHub: il token scade il ${date} (${days === 0 ? "oggi" : days === 1 ? "domani" : `fra ${days} giorni`}).`,
-      fixToken: (command: string) => `${command} stampa i passi con il link per creare il token; poi salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github --expires <AAAA-MM-GG> nel terminale, non nella chat`,
+      fixToken: (command: string, owner?: string) => `${command} stampa i passi con il link per creare il token; poi salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG> nel terminale, non nella chat`,
       tokenOk: (date: string | undefined) => `GitHub: token presente${date ? `, scade il ${date}` : ""}.`,
       writeOk: (date: string | undefined) => `GitHub: token di scrittura presente${date ? `, scade il ${date}` : ""}.`,
       writeExpired: (date: string) => `GitHub: il token di scrittura è scaduto il ${date}: il pannello non può scrivere.`,
       writeExpiring: (date: string, days: number) => `GitHub: il token di scrittura scade il ${date} (${days === 0 ? "oggi" : days === 1 ? "domani" : `fra ${days} giorni`}).`,
-      fixWrite: "crea un nuovo token a grana fine (solo il repository dello stato, Issues in lettura e scrittura), poi salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github.write --expires <AAAA-MM-GG> nel terminale, non nella chat",
+      fixWrite: (owner?: string) => `crea un nuovo token a grana fine (solo il repository dello stato, Issues in lettura e scrittura), poi salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG> nel terminale, non nella chat`,
       unreachable: "GitHub non è raggiungibile o ha raggiunto il limite di chiamate: controlli di GitHub saltati.",
       invalid: "GitHub: il token non è valido o è stato revocato: lo stato si legge da plan/.",
       permission: { metadata: "Metadata", issues: "Issues", pulls: "Pull requests", actions: "Actions" },

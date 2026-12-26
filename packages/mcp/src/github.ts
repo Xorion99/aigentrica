@@ -12,10 +12,10 @@
 // No cache here: `check` reads on demand, the Stop hook reads no network (F141-05), the panel keeps its own (F141-06,
 // panel-api.ts `cachedState`).
 import { agentIds } from "./catalog.ts";
-import { keychain, token, type Keychain } from "./credentials.ts";
+import { keychain, tokenFor, type Keychain } from "./credentials.ts";
 import { projectKey } from "./history.ts";
 import { ASSIGNEE, markBlocked, readState, taskState, type Issue, type PlanPhase, type Run, type State, type Task, type TaskState } from "./project.ts";
-import { readRegistry } from "./projects.ts";
+import { ownerOf, readRegistry } from "./projects.ts";
 import { T } from "./texts/index.ts";
 
 export const API = "https://api.github.com/repos/";
@@ -289,7 +289,7 @@ export const localState = (root: string, home?: string): State => ({ ...readStat
 
 /**
  * The project's state from its source (F141-04): GitHub when the registry gives the project repositories and the keychain
- * a token, else plan/. A configured GitHub that cannot be read gives plan/ with a notice saying why. `root` is the real
+ * a token for their owner (F166-05), else plan/. A configured GitHub that cannot be read gives plan/ with a notice saying why. `root` is the real
  * path of the project folder, as for the registry's id.
  */
 export async function resolveState(root: string, sources: Sources = {}): Promise<State> {
@@ -299,10 +299,12 @@ export async function resolveState(root: string, sources: Sources = {}): Promise
   const chain = "chain" in sources ? sources.chain : keychain();
   // F155-05 (#69): no keychain is not «no token»: nothing to save here, so the notice does not ask for it.
   if (!chain) return { ...fallback(T.token.noKeychain), keychain: false };
-  const secret = await token(chain);
-  if (!secret) return fallback(T.github.noToken);
+  const owner = ownerOf(repos);
+  if (!owner) return fallback(T.github.twoOwners(repos.state, repos.code)); // K4: no request
+  const found = await tokenFor(chain, owner);
+  if (typeof found === "string") return fallback(found === "none" ? T.github.noToken(owner) : T.github.ownUnusable(owner));
   try {
-    return await readGitHubState(root, repos, secret, sources.get);
+    return await readGitHubState(root, repos, found.secret, sources.get);
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
     const texts = T.github.unavailable;

@@ -96,7 +96,7 @@ test("F143-04: the token rule in both languages: no token in the chat, the comma
   assert.match(en.TOKEN_RULE, /Never ask for or accept a GitHub token in the chat.+System › GitHub › «Save token».+their own terminal.+token set github.+revoke/);
   for (const [texts, rule] of [[it.it, it.TOKEN_RULE], [en.en, en.TOKEN_RULE]] as const) {
     assert.ok(texts.server.instructions(o).includes(rule));
-    assert.match(texts.github.noToken, /token set github.+doctor/);
+    assert.match(texts.github.noToken("acme"), /token set github --owner acme .+doctor/);
   }
 });
 

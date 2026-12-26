@@ -17,10 +17,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { agentIds } from "./catalog.ts";
-import { daysLeft, expiryOf, keychain, saveToken, token, TOKEN, verifyRegistry, WRITE_READ_MS, type Keychain, type Tool } from "./credentials.ts";
+import { daysLeft, expiryOf, keychain, ownerName, saveToken, slotFor, slotOf, TOKEN, tokenFor, verifyRegistry, WRITE_READ_MS, type Keychain, type Slot, type Tool } from "./credentials.ts";
 import { allowed, API, client, configured, EVIDENCE, HEADERS, MAX_CALLS, pages, PHASE_ID, PRIORITIES, TASK_ID, title, Unavailable } from "./github.ts";
 import { readAuditFinding, readGitHubRepo, readState } from "./project.ts";
-import { linkGitHub, readRegistry, tokenExpiry, tokenLink, TOKEN_DAYS, WRITE_TOKEN_DAYS } from "./projects.ts";
+import { linkGitHub, ownerOf, readRegistry, tokenExpiry, tokenLink, TOKEN_DAYS, WRITE_TOKEN_DAYS } from "./projects.ts";
 import { TASK_STATES, taskState, type Task, type TaskState } from "./state.ts";
 import { lang, T } from "./texts/index.ts";
 
@@ -87,6 +87,19 @@ interface Pending {
   lines: string[];
   fingerprint: string;
   expiresAt: number;
+  /** F166-05 (K6): the write token shown in the approval; any other at the moment of the write and the approval lapses. */
+  writer: Writer;
+}
+
+/**
+ * Which write token, without its secret. ponytail: a token replaced meanwhile is told by its expiry, so one with the same
+ * date passes; telling them apart needs the secret, and so a second dialog.
+ */
+interface Writer {
+  owner: string;
+  slot: Slot;
+  own: boolean;
+  expires: string;
 }
 
 export interface WriteContext {
@@ -401,7 +414,7 @@ async function build(root: string, s: Snapshot, op: Operation): Promise<Refusal 
 }
 
 const fingerprintOf = (p: Omit<Pending, "fingerprint" | "expiresAt">) =>
-  createHash("sha256").update(JSON.stringify([p.project, p.state, p.operation, p.calls, p.lines])).digest("hex");
+  createHash("sha256").update(JSON.stringify([p.project, p.state, p.operation, p.calls, p.lines, p.writer.slot, p.writer.expires])).digest("hex");
 
 /** The page's reply to prepare: what the approval shows, word for word. */
 interface Prepared {
@@ -409,6 +422,9 @@ interface Prepared {
   fingerprint: string;
   /** owner/repo of the state repository, from the registry. */
   repository: string;
+  /** K6: the repository's owner, and whether the token is theirs or the common one. */
+  owner: string;
+  ownToken: boolean;
   lines: string[];
   skipped: string[];
   /** W9: what the user will see next and what to answer. */
@@ -426,13 +442,13 @@ export async function prepare(ctx: WriteContext, projectId: unknown, raw: unknow
   const repos = configured(project.root, ctx.home);
   if (!repos) return { status: 409, text: w.notConfigured };
   const chain = "chain" in ctx ? ctx.chain : keychain();
-  const ready = await writeReady(chain, ctx.now?.() ?? Date.now());
-  if (ready) return ready;
-  const secret = await token(chain);
-  if (!secret) return { status: 422, text: T.github.noToken };
+  const writer = await writeReady(chain, repos, ctx.now?.() ?? Date.now());
+  if (isRefusal(writer)) return writer;
+  const read = await tokenFor(chain!, writer.owner);
+  if (typeof read === "string") return { status: 422, text: read === "none" ? T.github.noToken(writer.owner) : T.github.ownUnusable(writer.owner) };
   let s: Snapshot;
   try {
-    s = await snapshot(repos.state, secret, ctx.get ?? fetch);
+    s = await snapshot(repos.state, read.secret, ctx.get ?? fetch);
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
     return { status: 503, text: error.reason === "public" ? T.github.unavailable.public(repos.state) : error.reason === "budget" ? T.github.unavailable.budget(MAX_CALLS) : T.github.unavailable[error.reason] };
@@ -443,20 +459,23 @@ export async function prepare(ctx: WriteContext, projectId: unknown, raw: unknow
   const now = ctx.now?.() ?? Date.now();
   for (const [id, p] of pending) if (p.expiresAt <= now) pending.delete(id);
   while (pending.size >= MAX_PENDING) pending.delete(pending.keys().next().value!);
-  const base = { project: project.id, root: project.root, state: repos.state, operation: parsed.data, calls: built.calls, lines: built.lines };
+  const base = { project: project.id, root: project.root, state: repos.state, operation: parsed.data, calls: built.calls, lines: built.lines, writer };
   const fingerprint = fingerprintOf(base);
   const approval = randomBytes(16).toString("hex");
   pending.set(approval, { ...base, fingerprint, expiresAt: now + APPROVAL_MS });
-  return { status: 200, result: { approval, fingerprint, repository: repos.state, lines: built.lines, skipped: built.skipped, notice: chain?.asks ? w.keychainAsks : w.keychainSilent } };
+  return { status: 200, result: { approval, fingerprint, repository: repos.state, owner: writer.owner, ownToken: writer.own, lines: built.lines, skipped: built.skipped, notice: chain?.asks ? w.keychainAsks : w.keychainSilent } };
 }
 
-/** github.write present and not expired, read from its expiry only (no dialog): null if ready, else the refusal. */
-async function writeReady(chain: Keychain | undefined, now: number): Promise<Refusal | null> {
+/** The write token of the repositories' owner (slotFor), present and not expired, without its secret (no dialog); else the refusal. */
+async function writeReady(chain: Keychain | undefined, repos: { state: string; code: string }, now: number): Promise<Refusal | Writer> {
   if (!chain) return refuse(422, T.token.noKeychain);
-  if (!(await chain.has("github.write"))) return refuse(422, T.writes.noWriteToken);
-  const until = await expiryOf(chain, "github.write");
-  if (!until || daysLeft(until, now) < 0) return refuse(422, T.writes.writeExpired(until ?? "?"));
-  return null;
+  const owner = ownerOf(repos);
+  if (!owner) return refuse(409, T.github.twoOwners(repos.state, repos.code));
+  const { slot, own } = await slotFor(chain, "github.write", owner);
+  if (!(await chain.has(slot))) return refuse(422, T.writes.noWriteToken(owner));
+  const expires = await expiryOf(chain, slot);
+  if (!expires || daysLeft(expires, now) < 0) return refuse(422, T.writes.writeExpired(expires ?? "?", own ? owner : undefined));
+  return { owner, slot, own, expires };
 }
 
 /** One line per call executed, and the first failure with the permissions GitHub says it needs. */
@@ -479,12 +498,14 @@ export async function approve(ctx: WriteContext, projectId: unknown, approvalId:
     return { status: 409, text: w.badApproval };
   const project = ctx.resolve(found.project);
   // T6: the registry is read again; a repository changed after the approval is not written.
-  if (!project || project.missing || project.root !== found.root || configured(project.root, ctx.home)?.state !== found.state) return { status: 409, text: w.registryChanged };
+  const repos = project && !project.missing && project.root === found.root ? configured(project.root, ctx.home) : undefined;
+  if (repos?.state !== found.state) return { status: 409, text: w.registryChanged };
   const chain = "chain" in ctx ? ctx.chain : keychain();
-  const ready = await writeReady(chain, now);
-  if (ready) return ready;
+  const writer = await writeReady(chain, repos, now);
+  if (isRefusal(writer)) return writer;
+  if (writer.slot !== found.writer.slot || writer.expires !== found.writer.expires) return { status: 409, text: w.tokenChanged };
   // W8: the one read of the secret for this approval; on macOS the dialog, refused or left unanswered: nothing written.
-  const read = await chain!.read("github.write", WRITE_READ_MS);
+  const read = await chain!.read(writer.slot, WRITE_READ_MS);
   const secret = read && TOKEN.test(read) ? read : undefined;
   if (!secret) return { status: 422, text: w.keychainRefused };
   return { status: 200, result: await execute(found, secret, ctx.get ?? fetch) };
@@ -547,7 +568,10 @@ interface TokenStatus {
   keychain: boolean;
   /** Whether reading github.write asks the user (macOS); false: the page warns, as noSecondGesture (R5). */
   asks: boolean;
-  tools: Record<Tool, { present: boolean; expires: string | null }>;
+  /** The tokens this project uses; `own`: its owner's, not the common one (F166-05). */
+  tools: Record<Tool, { present: boolean; expires: string | null; own: boolean }>;
+  /** The GitHub owner of the project's repositories; null without them, or with two. */
+  owner: string | null;
   /** The project's repositories as the registry has them (F142-09 L3: the page shows what was read back). */
   repos: { state: string; code: string } | null;
   /** The prefilled links of F143-02, if the project has its repositories in the registry. */
@@ -564,16 +588,19 @@ const registered = (home: string, id: unknown) => {
 export async function tokenStatus(ctx: WriteContext, projectId: unknown): Promise<TokenStatus> {
   const chain = "chain" in ctx ? ctx.chain : keychain();
   const now = ctx.now?.() ?? Date.now();
+  const p = registered(ctx.home, projectId);
+  const owner = (p?.github && ownerOf(p.github)) ?? null;
   const tools = {} as TokenStatus["tools"];
   for (const tool of TOOLS) {
-    const present = (await chain?.has(tool)) ?? false;
-    tools[tool] = { present, expires: (present && (await expiryOf(chain, tool))) || null };
+    const { slot, own } = chain && owner ? await slotFor(chain, tool, owner) : { slot: tool, own: false };
+    const present = own || ((await chain?.has(slot)) ?? false);
+    tools[tool] = { present, expires: (present && (await expiryOf(chain, slot))) || null, own };
   }
-  const p = registered(ctx.home, projectId);
   return {
     keychain: chain !== undefined,
     asks: chain?.asks ?? false,
     tools,
+    owner,
     repos: p?.github ?? null,
     links: p?.github ? { github: tokenLink(p.name, p.github.state, now), "github.write": tokenLink(p.name, p.github.state, now, true) } : null,
     expiry: { github: tokenExpiry(now, TOKEN_DAYS), "github.write": tokenExpiry(now, WRITE_TOKEN_DAYS) },
@@ -584,7 +611,8 @@ export async function tokenStatus(ctx: WriteContext, projectId: unknown): Promis
 type TokenRefusal = "badRequest" | "noKeychain" | "replace" | "badExpiry" | "invalid" | "failed" | "notStored" | "unknownProject" | "badRepo" | "otherOwner";
 
 /**
- * F142-08 «Save token»: R1 the same checks as `token set` (saveToken), R3 a token already there replaced only with
+ * F142-08 «Save token»: always the token of the project's owner (F166-05), the common one only for a project without
+ * repositories. R1 the same checks as `token set` (saveToken), R3 a token already there replaced only with
  * `replace: true` (the page asks first), then the permissions on the registry's repositories and the project's GitHub
  * checks of doctor. The answer carries tool, expiry and those outcomes, never the token.
  */
@@ -597,10 +625,14 @@ export async function tokenSave(
   if (!tool || typeof body.token !== "string" || typeof body.expires !== "string") return no(400, "badRequest");
   const chain = "chain" in ctx ? ctx.chain : keychain();
   if (!chain) return no(422, "noKeychain");
-  if (body.replace !== true && (await chain.has(tool))) return no(409, "replace", { expires: (await expiryOf(chain, tool)) ?? null });
-  const outcome = await saveToken(chain, tool, body.token, body.expires);
+  const github = registered(ctx.home, body.project)?.github;
+  const owner = github && ownerOf(github);
+  if (github && !owner) return no(422, "otherOwner");
+  const slot = slotOf(tool, owner);
+  if (body.replace !== true && (await chain.has(slot))) return no(409, "replace", { expires: (await expiryOf(chain, slot)) ?? null });
+  const outcome = await saveToken(chain, slot, body.token, body.expires);
   if (outcome !== "saved") return no(422, outcome);
-  const permissions = await verifyRegistry(tool, body.token, ctx.home, ctx.get);
+  const permissions = await verifyRegistry(chain, tool, owner, body.token, ctx.home, ctx.get);
   const p = typeof body.project === "string" ? ctx.resolve(body.project) : null;
   // The token is saved by now: a check that throws leaves the checks out, so the page never says «nothing was saved» (VEGA-01).
   const checks = p && !p.missing ? await doctorChecks(ctx, chain, p.root).catch(() => []) : [];
@@ -623,16 +655,21 @@ export async function githubLink(ctx: WriteContext, body: { project?: unknown; s
   return { status: 200, result: { ok: true, repos: registered(ctx.home, body.project)?.github ?? null } };
 }
 
-/** F142-09 L4: «Remove», as `token remove`: the token and its expiry; the page reminds to revoke it on GitHub. */
-export async function tokenRemove(ctx: WriteContext, body: { tool?: unknown }): Promise<{ status: number; result: Record<string, unknown> }> {
+/**
+ * F142-09 L4: «Remove», as `token remove`: the token and its expiry; the page reminds to revoke it on GitHub. With
+ * `owner` that owner's, also when no project has it any more (K7); without, the common one.
+ */
+export async function tokenRemove(ctx: WriteContext, body: { tool?: unknown; owner?: unknown }): Promise<{ status: number; result: Record<string, unknown> }> {
   const tool = TOOLS.find((t) => t === body.tool);
-  if (!tool) return { status: 400, result: { ok: false, reason: "badRequest" } };
+  const owner = typeof body.owner === "string" ? ownerName(body.owner) : undefined;
+  if (!tool || (body.owner !== undefined && !owner)) return { status: 400, result: { ok: false, reason: "badRequest" } };
+  const slot = slotOf(tool, owner);
   const chain = "chain" in ctx ? ctx.chain : keychain();
   if (!chain) return { status: 422, result: { ok: false, reason: "noKeychain" } };
   // VEGA-02: a token there that the keychain does not remove is a failure, not «already gone»; its expiry stays with it.
-  const had = await chain.has(tool);
-  if (had && !(await chain.remove(tool))) return { status: 500, result: { ok: false, reason: "failed" } };
-  if (await chain.has(`${tool}.expires`)) await chain.remove(`${tool}.expires`);
+  const had = await chain.has(slot);
+  if (had && !(await chain.remove(slot))) return { status: 500, result: { ok: false, reason: "failed" } };
+  if (await chain.has(`${slot}.expires`)) await chain.remove(`${slot}.expires`);
   return had ? { status: 200, result: { ok: true, tool } } : { status: 404, result: { ok: false, reason: "notStored" } };
 }
 

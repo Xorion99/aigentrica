@@ -29,7 +29,9 @@ const TOOLS: readonly Tool[] = ["github", "github.write"];
 interface TokenStatus {
   keychain: boolean;
   asks: boolean;
-  tools: Record<Tool, { present: boolean; expires: string | null }>;
+  /** `own`: the token of the project's owner, not the common one (F166-05). */
+  tools: Record<Tool, { present: boolean; expires: string | null; own: boolean }>;
+  owner: string | null;
   repos: { state: string; code: string } | null;
   links: Record<Tool, string> | null;
   expiry: Record<Tool, string>;
@@ -106,7 +108,8 @@ function Result({ saved }: { saved: Saved }) {
 
 function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool; status: TokenStatus; open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
   const g = t.ghToken;
-  const present = status.tools[tool].present;
+  // What is saved is the owner's token, so the common one is not replaced (F166-05).
+  const present = status.tools[tool].present && (status.tools[tool].own || status.owner === null);
   const [step, setStep] = useState<"replace" | "form" | "done">(present ? "replace" : "form");
   const [token, setToken] = useState("");
   const [expires, setExpires] = useState(status.expiry[tool]);
@@ -532,7 +535,7 @@ export function GitHubTokens() {
               text={g.removeText}
               action={g.remove}
               run={async () => {
-                const reply = await post("/api/github/token/remove", { tool });
+                const reply = await post("/api/github/token/remove", data.tools[tool].own ? { tool, owner: data.owner } : { tool });
                 if (reply.status !== 200) return failure(reply);
                 status.reload();
                 toast(g.removed(g.names[tool]));

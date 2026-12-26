@@ -14,7 +14,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { checkProject, type Issue } from "./check.ts";
-import { daysLeft, EXPIRY_WARN_DAYS, expiryOf, keychain, token, verifyPermissions, type Permission } from "./credentials.ts";
+import { daysLeft, EXPIRY_WARN_DAYS, expiryOf, keychain, slotFor, tokenFor, verifyPermissions, type Keychain, type Permission } from "./credentials.ts";
 import { PRIORITIES, readSetup, Unavailable, type Sources } from "./github.ts";
 import { commonPath, readCommon, shownCommonPath } from "./common-settings.ts";
 import { configPath, DEFAULTS, readConfig, shownPath, type Config } from "./config.ts";
@@ -25,7 +25,7 @@ import { renewPanel } from "./panel-open.ts";
 import { ensurePanel, HandoverSchema, otherPanel, readLivePanel, servePanel, type Handover, type PanelInfo } from "./panel-process.ts";
 import { CONFIRM_RULES, isReminder, isStopCheck, STOP_COMMAND } from "./init.ts";
 import { isInProgress, LINK_FILE, readCodeLink, readPlan } from "./project.ts";
-import { readRegistry } from "./projects.ts";
+import { ownerOf, readRegistry } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
 import { installCommand } from "./auto-update.ts";
 import { OLD_NPM } from "./launcher/contract.ts";
@@ -334,6 +334,35 @@ export function diagnose(deps: DoctorDeps): Check[] {
   return out;
 }
 
+/**
+ * F166-05 (K2): the read token of the project's owner with the expiry of the same slot, and no secret when plan/ is read.
+ * The fix renews the token in use, and saves a missing one for the owner.
+ */
+async function readTokenCheck(chain: Keychain, owner: string, state: string, again: string): Promise<{ check: Check; secret?: string; fix: string }> {
+  const g = T.doctor.github;
+  const { slot, own } = await slotFor(chain, "github", owner);
+  const found = await tokenFor(chain, owner);
+  const fix = g.fixToken(again, own || found === "none" ? owner : undefined);
+  const warn = (text: string) => ({ check: { level: "warn" as const, text, fix }, fix });
+  if (found === "none") return warn(g.noToken(state));
+  const date = await expiryOf(chain, slot);
+  const days = date ? daysLeft(date) : undefined;
+  if (days !== undefined && days < 0) return warn(g.expired(date!));
+  if (found === "unusable") return warn(T.github.ownUnusable(owner));
+  if (days !== undefined && days <= EXPIRY_WARN_DAYS) return { ...warn(g.expiring(date!, days)), secret: found.secret };
+  return { check: { level: "ok", text: g.tokenOk(date) }, secret: found.secret, fix };
+}
+
+/** F142-03 W5, W6: the write token by presence and expiry only, never its secret, whose read opens macOS's dialog. */
+async function writeTokenCheck(chain: Keychain, owner: string): Promise<Check[]> {
+  const g = T.doctor.github;
+  const { slot, own } = await slotFor(chain, "github.write", owner);
+  if (!(await chain.has(slot))) return [];
+  const until = await expiryOf(chain, slot);
+  const left = until ? daysLeft(until) : undefined;
+  if (left === undefined || left > EXPIRY_WARN_DAYS) return [{ level: "ok", text: g.writeOk(until) }];
+  return [{ level: "warn", text: left < 0 ? g.writeExpired(until!) : g.writeExpiring(until!, left), fix: g.fixWrite(own ? owner : undefined) }];
+}
 
 /**
  * F143-03: the GitHub setup of the project in `root`, if `projects github` registered it; none otherwise, and then no
@@ -350,23 +379,12 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
   const again = `aigentrica-mcp projects github ${/^[\w.-]+$/.test(project.name) ? project.name : project.id} --state ${state} --code ${code}`;
   const chain = "chain" in sources ? sources.chain : keychain();
   if (!chain) return [{ level: "warn", text: T.token.noKeychain }];
-  const secret = await token(chain);
-  if (!secret) return [{ level: "warn", text: g.noToken(state), fix: g.fixToken(again) }];
-  const out: Check[] = [];
-  const date = await expiryOf(chain);
-  const days = date ? daysLeft(date) : undefined;
-  if (days !== undefined && days < 0) return [{ level: "warn", text: g.expired(date!), fix: g.fixToken(again) }];
-  out.push(days !== undefined && days <= EXPIRY_WARN_DAYS ? { level: "warn", text: g.expiring(date!, days), fix: g.fixToken(again) } : { level: "ok", text: g.tokenOk(date) });
-  // F142-03 W5, W6: the write token by presence and expiry only, never its secret, whose read opens macOS's dialog.
-  if (await chain.has("github.write")) {
-    const until = await expiryOf(chain, "github.write");
-    const left = until ? daysLeft(until) : undefined;
-    out.push(
-      left !== undefined && left <= EXPIRY_WARN_DAYS
-        ? { level: "warn", text: left < 0 ? g.writeExpired(until!) : g.writeExpiring(until!, left), fix: g.fixWrite }
-        : { level: "ok", text: g.writeOk(until) },
-    );
-  }
+  const owner = ownerOf(project.github);
+  if (!owner) return [{ level: "warn", text: T.github.twoOwners(state, code), fix: `aigentrica-mcp projects github ${project.id} --state <owner/repo> --code <owner/repo>` }];
+  const reader = await readTokenCheck(chain, owner, state, again);
+  if (!reader.secret) return [reader.check];
+  const { secret, fix } = reader;
+  const out: Check[] = [reader.check, ...(await writeTokenCheck(chain, owner))];
 
   const get = sources.get; // undefined: the readers' own default
   // A refusal is a permission to fix; no network or the rate limit leave the rest unchecked.
@@ -375,7 +393,7 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
     setup = await readSetup(state, secret, get);
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    if (error.reason !== "denied") return skipped(error.reason === "invalid", out, g.fixToken(again));
+    if (error.reason !== "denied") return skipped(error.reason === "invalid", out, fix);
   }
   const permissions = await verifyPermissions(secret, { state, code }, get);
   const missing = (Object.keys(permissions) as Permission[]).filter((k) => !permissions[k]);

@@ -882,17 +882,18 @@ export const en: Texts = {
     historyCleared: (sessions: number) => `Deleted the project's history (${sessions} sessions) and questions.`,
     notFound: (target: string) => `No registered project with name or id “${target}”. To see them: aigentrica-mcp projects list`,
     badRepo: "--state and --code want a GitHub repository as owner/repo. Nothing was changed.",
-    githubSet: (name: string, state: string, code: string, link: string, expires: string, folder: string) =>
+    githubSet: (name: string, state: string, code: string, link: string, owner: string, expires: string, folder: string) =>
       `${name}: state read from ${state}, checks from ${code}.\nThe state repository must be private: aigentrica-mcp doctor checks it.\n\n` +
       `Next steps:\n` +
       `3. Create the fine-grained token from this link: name, owner, a 90-day expiry and read-only permissions are already chosen.\n   ${link}\n` +
       `   Under «Repository access» choose «Only select repositories», select ${state} and ${code}, then «Generate token».\n` +
-      `4. Save the token from this terminal, not in Claude's chat: it is not shown while you paste it.\n   aigentrica-mcp token set github --expires ${expires}\n` +
+      `4. Save the token from this terminal, not in Claude's chat: it is not shown while you paste it.\n   aigentrica-mcp token set github --owner ${owner} --expires ${expires}\n` +
       `   If you changed the expiry on GitHub, write that date.\n` +
       `5. Check the setup for this project (doctor reads the project of the folder it is given, or of the current one):\n   aigentrica-mcp doctor ${folder}`,
     otherOwner: (state: string, code: string) =>
       `--state and --code must have the same owner on GitHub (${state.split("/")[0]} and ${code.split("/")[0]}): a fine-grained token reads the repositories of one owner only. Nothing was changed.`,
     githubRemoved: (name: string) => `${name}: GitHub repositories removed, the state is read from plan/.`,
+    tokensLeft: (owner: string, commands: string) => `No other project uses ${owner}'s tokens, which stay in the keychain. To delete them: ${commands}`,
     langSet: (name: string, lang: string) => `${name}: language ${lang}. It applies from the next Claude Code session in that folder.`,
     /** F166-04, texts of aigentrica-state docs/f166-design.md §6. */
     panelSet: (name: string, on: boolean) => `${name}: panel ${on ? "on" : "off"}, from the next session in that folder.`,
@@ -925,7 +926,7 @@ export const en: Texts = {
 
   token: {
     usage:
-      "Usage: aigentrica-mcp token status | token set github|github.write --expires <YYYY-MM-DD> | token remove github|github.write\ngithub is a fine-grained GitHub token (github_pat_…), read only: Metadata and Issues on the state repository, Pull requests and Actions on the code one.\ngithub.write is a second fine-grained token, only for the writes you approve in the panel: the state repository only, Issues read and write (Metadata read comes with it), nothing else. --expires is the expiry you chose on GitHub.",
+      "Usage: aigentrica-mcp token status | token set github|github.write [--owner <owner>] --expires <YYYY-MM-DD> | token remove github|github.write [--owner <owner>]\nWithout --owner it is the common token, used by the owners without their own.\ngithub is a fine-grained GitHub token (github_pat_…), read only: Metadata and Issues on the state repository, Pull requests and Actions on the code one.\ngithub.write is a second fine-grained token, only for the writes you approve in the panel: the state repository only, Issues read and write (Metadata read comes with it), nothing else. --expires is the expiry you chose on GitHub.",
     badExpiry: (days: number) => `--expires wants the token's expiry as YYYY-MM-DD, from tomorrow to ${days} days ahead (GitHub tokens last at most a year). Nothing was saved.`,
     expires: (date: string, days: number) => (days < 0 ? `, expired on ${date}` : days === 0 ? `, expires today (${date})` : `, expires on ${date} (in ${days} ${days === 1 ? "day" : "days"})`),
     renew: (tool: string) => `  Create a new fine-grained token with the same permissions and save it again with: aigentrica-mcp token set ${tool} --expires <YYYY-MM-DD>`,
@@ -950,12 +951,18 @@ export const en: Texts = {
     missing: "The token lacks a permission: it stays saved, and until it has it the state is read from plan/. Edit the token on GitHub (https://github.com/settings/personal-access-tokens) and run token set again.",
     missingWrite: "The write token lacks a permission on the state repository: the panel cannot write with it. Edit the token on GitHub (https://github.com/settings/personal-access-tokens): Issues read and write, then run token set github.write again.",
     noRepos: "No project has GitHub repositories yet, so the permissions were not checked: aigentrica-mcp projects github <name or id> --state <owner/repo> --code <owner/repo>",
+    /** F166-05: the common token, when every owner in the registry has their own. */
+    unused: "Every owner in the registry already has their own token, so no project uses the common one: the permissions were not checked.",
+    ownerUnknown: (owner: string) => `No registered project has repositories of ${owner}: link it first with aigentrica-mcp projects github. Nothing was saved.`,
+    ownerInvalid: "The owner is the user name or organisation on GitHub: letters, digits and hyphens.",
   },
 
   github: {
     /** F141-06: the status of a phase computed from its milestone, in the words of plan/. */
     phaseStatus: { completed: "completed", inProgress: "in progress", todo: "to do" },
-    noToken: "The project reads its state from GitHub, but there is no GitHub token: state read from plan/. Save it in the panel, System › GitHub › «Save token», which also checks the setup, or in your terminal, not in the chat: aigentrica-mcp token set github --expires <YYYY-MM-DD>, then aigentrica-mcp doctor.",
+    noToken: (owner: string) => `The project reads its state from GitHub, but there is no token for ${owner}: state read from plan/. Save it in the panel, System › GitHub › «Save token», which also checks the setup, or in your terminal, not in the chat: aigentrica-mcp token set github --owner ${owner} --expires <YYYY-MM-DD>, then aigentrica-mcp doctor.`,
+    ownUnusable: (owner: string) => `${owner}'s GitHub token has expired or cannot be read from the keychain: state read from plan/.`,
+    twoOwners: (state: string, code: string) => `The project's repositories (${state} and ${code}) have different owners on GitHub, and a token reads one owner only: link them again with aigentrica-mcp projects github. The state is read from plan/.`,
     problems: {
       milestoneNoId: (title: string) => `milestone «${title}» has no phase id at the start of the title (F1 — …): left out of the state.`,
       duplicatePhase: (id: string) => `phase ${id} already has another milestone: this one is left out of the state.`,
@@ -980,10 +987,11 @@ export const en: Texts = {
   writes: {
     badOperation: "Unknown operation: the panel writes only the operations of the closed list, with their own arguments. Nothing was written.",
     notConfigured: "The project has no GitHub repositories in the registry: link them in the panel, System › GitHub › «Link the repositories», or with aigentrica-mcp projects github. Nothing was written.",
-    noWriteToken: "The GitHub write token is missing: save it in the panel, System › GitHub › «Save token», or in your terminal, not in the chat, with aigentrica-mcp token set github.write --expires <YYYY-MM-DD>. Nothing was written.",
-    writeExpired: (date: string) => `The GitHub write token expired (${date}): create a new one and save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github.write --expires <YYYY-MM-DD>. Nothing was written.`,
+    noWriteToken: (owner: string) => `The GitHub write token for ${owner} is missing: save it in the panel, System › GitHub › «Save token», or in your terminal, not in the chat, with aigentrica-mcp token set github.write --owner ${owner} --expires <YYYY-MM-DD>. Nothing was written.`,
+    writeExpired: (date: string, owner?: string) => `The GitHub write token expired (${date}): create a new one and save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <YYYY-MM-DD>. Nothing was written.`,
     badApproval: "This approval is no longer valid (already used, expired after 10 minutes or different from the one shown): prepare the operation again. Nothing was written.",
     registryChanged: "The state repository in the registry changed after the approval: prepare the operation again and check owner and repository. Nothing was written.",
+    tokenChanged: "The write token changed after the approval: prepare the operation again. Nothing was written.",
     keychainRefused: "The keychain did not give the write token (request denied, or no answer within 2 minutes). Nothing was written; the approval is used up.",
     keychainAsks: "After the approval macOS will ask for your keychain password for the write token: type it and choose Allow, never Always Allow. A keychain request that does not follow a click of yours in the panel: Deny.",
     keychainSilent: "On this system the keychain does not ask before the write token is read: the approval in this page is the only check.",
@@ -1114,12 +1122,12 @@ export const en: Texts = {
       noToken: (state: string) => `GitHub: the state is on ${state}, but there is no token: the state is read from plan/.`,
       expired: (date: string) => `GitHub: the token expired on ${date}: the state is read from plan/.`,
       expiring: (date: string, days: number) => `GitHub: the token expires on ${date} (${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}).`,
-      fixToken: (command: string) => `${command} prints the steps with the link to create the token; then save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github --expires <YYYY-MM-DD> in the terminal, not in the chat`,
+      fixToken: (command: string, owner?: string) => `${command} prints the steps with the link to create the token; then save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github${owner ? ` --owner ${owner}` : ""} --expires <YYYY-MM-DD> in the terminal, not in the chat`,
       tokenOk: (date: string | undefined) => `GitHub: token present${date ? `, expires on ${date}` : ""}.`,
       writeOk: (date: string | undefined) => `GitHub: write token present${date ? `, expires on ${date}` : ""}.`,
       writeExpired: (date: string) => `GitHub: the write token expired on ${date}: the panel cannot write.`,
       writeExpiring: (date: string, days: number) => `GitHub: the write token expires on ${date} (${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}).`,
-      fixWrite: "create a new fine-grained token (state repository only, Issues read and write), then save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github.write --expires <YYYY-MM-DD> in the terminal, not in the chat",
+      fixWrite: (owner?: string) => `create a new fine-grained token (state repository only, Issues read and write), then save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <YYYY-MM-DD> in the terminal, not in the chat`,
       unreachable: "GitHub cannot be reached or its rate limit was hit: GitHub checks skipped.",
       invalid: "GitHub: the token is not valid or was revoked: the state is read from plan/.",
       permission: { metadata: "Metadata", issues: "Issues", pulls: "Pull requests", actions: "Actions" },

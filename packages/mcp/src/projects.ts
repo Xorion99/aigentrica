@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { loadCatalog } from "./catalog.ts";
 import { configLockPath, configPath, MAX_AGENTS } from "./config.ts";
+import type { Keychain } from "./credentials.ts";
 import { writeChoice } from "./history-choice.ts";
 import { clearPreview, KEY, MAX_DAYS, projectKey, realRoot, shownHistoryPath } from "./history.ts";
 import { safeDir, takeLock, writePrivate } from "./local-files.ts";
@@ -27,7 +28,14 @@ const REGISTRY_VERSIONS = [1, 2, 3] as const;
 // «owner/repo» on GitHub (F141-04); a name of dots only would move the URL to another path of the API.
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/;
 export const isRepo = (repo: string) => REPO.test(repo);
+/** The «owner» half of REPO. */
+export const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const owner = (repo: string) => repo.split("/")[0]!.toLowerCase();
+/**
+ * F166-05 (S1): the GitHub owner of a project, in lower case, only from the repositories in the registry. Undefined when
+ * the two have different owners, which linkGitHub refuses but a registry written by hand can hold: no token is used (K4).
+ */
+export const ownerOf = ({ state, code }: { state: string; code: string }): string | undefined => (owner(state) === owner(code) ? owner(state) : undefined);
 
 /** Days of the token the setup path proposes (F143-01, the user's choice of 2026-12-20). */
 export const TOKEN_DAYS = 90;
@@ -119,6 +127,17 @@ export function readRegistry(home = homedir()): RegistryRead {
   const seen = new Set<string>();
   const projects = parsed.data.projects.filter((p) => p.id === projectKey(p.root) && !seen.has(p.id) && seen.add(p.id));
   return { projects };
+}
+
+/** F166-05: the owners in the registry, each with the repositories of its projects; a project with two owners belongs to none (K4). */
+export function registryOwners(home = homedir()): Map<string, { state: string; code: string }[]> {
+  const read = readRegistry(home);
+  const owners = new Map<string, { state: string; code: string }[]>();
+  for (const { github } of "projects" in read ? read.projects : []) {
+    const name = github && ownerOf(github);
+    if (name) owners.set(name, [...(owners.get(name) ?? []), github]);
+  }
+  return owners;
 }
 
 const inside = (child: string, parent: string) => {
@@ -321,6 +340,21 @@ interface Call {
   values: Options;
   home: string;
   cwd: string;
+  chain: Keychain | undefined;
+}
+
+/**
+ * F166-05 (S8): after a project lost its repositories, if no other project has their owner, the commands that delete the
+ * tokens that owner still has. Nothing is deleted here.
+ */
+async function sayTokensLeft({ home, chain }: Call, before: Project): Promise<void> {
+  const name = before.github && ownerOf(before.github);
+  if (!name || !chain || registryOwners(home).has(name)) return;
+  // Imported here: credentials.ts imports this module.
+  const { slotOf } = await import("./credentials.ts");
+  const commands: string[] = [];
+  for (const tool of ["github", "github.write"] as const) if (!(await chain.missing(slotOf(tool, name)))) commands.push(`aigentrica-mcp token remove ${tool} --owner ${name}`);
+  if (commands.length > 0) out(T.projects.tokensLeft(name, commands.join("; ")));
 }
 
 function listProjects({ home }: Call): number {
@@ -347,7 +381,8 @@ function add({ target, values, home, cwd }: Call): number {
   return (out(p.added(result.added.name, result.added.id, shownRegistryPath)), 0);
 }
 
-function github({ target, values, home }: Call): number {
+async function github(call: Call): Promise<number> {
+  const { target, values, home } = call;
   const p = T.projects;
   const repos = values.remove ? undefined : { state: values.state!, code: values.code! };
   const found = linkGitHub(home, target!, repos);
@@ -355,7 +390,8 @@ function github({ target, values, home }: Call): number {
   if (found === "otherOwner") return (err(p.otherOwner(repos!.state, repos!.code)), 2);
   if (found === "ambiguous") return (err(p.ambiguous(target!)), 1);
   if (!found) return (err(p.notFound(target!)), 1);
-  out(repos ? p.githubSet(found.name, repos.state, repos.code, tokenLink(found.name, repos.state), tokenExpiry(), shellArg(found.root)) : p.githubRemoved(found.name));
+  out(repos ? p.githubSet(found.name, repos.state, repos.code, tokenLink(found.name, repos.state), repos.state.split("/")[0]!, tokenExpiry(), shellArg(found.root)) : p.githubRemoved(found.name));
+  await sayTokensLeft(call, found);
   return 0;
 }
 
@@ -422,7 +458,8 @@ function projectAgents(call: Call): number {
 }
 
 /** By id or name; with --history also the history and the question files of that id, even if the entry is gone. */
-async function remove({ target, values, home }: Call): Promise<number> {
+async function remove(call: Call): Promise<number> {
+  const { target, values, home } = call;
   const p = T.projects;
   let found: ReturnType<typeof findProject>;
   updateRegistry((projects) => {
@@ -443,6 +480,7 @@ async function remove({ target, values, home }: Call): Promise<number> {
     (await import("./questions.ts")).clearEnded(home);
     out(p.historyCleared(history.sessions));
   } else if (history.sessions > 0) out(p.historyLeft(history.sessions, id!));
+  if (found) await sayTokensLeft(call, found);
   return 0;
 }
 
@@ -464,8 +502,9 @@ const COMMANDS = new Map<string | undefined, { fits: (target: string | undefined
   ],
 ]);
 
-/** `projects list | add [folder] [--name <name>] | remove <name|id> [--history] | lang <name|id> <it|en|common> | panel <name|id> <on|off|common> | agents <name|id> <squad|all|common> | github <name|id> (--state o/r --code o/r | --remove)`. */
-export async function runProjects(args: string[], home = homedir(), cwd = process.cwd()): Promise<number> {
+/** `projects list | add [folder] [--name <name>] | remove <name|id> [--history] | lang <name|id> <it|en|common> | panel <name|id> <on|off|common> | agents <name|id> <squad|all|common> | github <name|id> (--state o/r --code o/r | --remove)`. `chain`: no
+ * default, so that no test opens the system's keychain (F143). */
+export async function runProjects(args: string[], home = homedir(), cwd = process.cwd(), chain?: Keychain): Promise<number> {
   const p = T.projects;
   let values: Options;
   let positionals: string[];
@@ -480,7 +519,7 @@ export async function runProjects(args: string[], home = homedir(), cwd = proces
   if (!command || rest.length !== (command.values ?? 0) || !command.fits(target, values)) return (err(p.usage), 2);
   if (values.name !== undefined && !validName(values.name)) return (err(p.badName(MAX_NAME)), 2);
   try {
-    return await command.run({ target, value: rest[0], values, home, cwd });
+    return await command.run({ target, value: rest[0], values, home, cwd, chain });
   } catch (error) {
     if (error instanceof SettingsError) return (err(error.message), 1);
     if (!(error instanceof RegistryError)) throw error;
