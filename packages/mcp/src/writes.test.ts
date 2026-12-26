@@ -588,7 +588,7 @@ test("F142-08 G-S, «Save token»: the page's headers only; the token saved as t
     const status = await call(port, "GET", `/api/github/token?project=${p.id}`, { cookie: page.cookie });
     answers.push(status.body);
     const shown = JSON.parse(status.body);
-    assert.deepEqual(shown.tools, { github: { present: true, expires: inDays(90), own: true }, "github.write": { present: false, expires: null, own: false } });
+    assert.deepEqual(shown.tools, { github: { present: true, expires: inDays(90), expired: false, own: true }, "github.write": { present: false, expires: null, expired: false, own: false } });
     assert.match(shown.links["github.write"], /issues=write/);
     assert.doesNotMatch(shown.links["github.write"], /pull_requests|actions/);
     assert.deepEqual(keys.reads.slice(reads).filter((a) => !a.endsWith(".expires")), []);

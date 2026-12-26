@@ -563,13 +563,26 @@ async function execute(p: Pending, secret: string, get: typeof fetch): Promise<E
 
 const TOOLS: readonly Tool[] = ["github", "github.write"];
 
+/** A registered project with its repositories: a token serves all those of its owner. */
+interface Linked {
+  id: string;
+  name: string;
+  state: string;
+  code: string;
+}
+/** `own`: the token of the projects' owner, not the common one (F166-05). */
+type Tokens = Record<Tool, { present: boolean; expires: string | null; expired: boolean; own: boolean }>;
+
 /** F142-08: what the page shows before «Save token»: presence and expiry only (W5: no secret read, no dialog). */
 interface TokenStatus {
   keychain: boolean;
   /** Whether reading github.write asks the user (macOS); false: the page warns, as noSecondGesture (R5). */
   asks: boolean;
-  /** The tokens this project uses; `own`: its owner's, not the common one (F166-05). */
-  tools: Record<Tool, { present: boolean; expires: string | null; own: boolean }>;
+  /** The tokens this project uses. */
+  tools: Tokens;
+  /** F166-07: the common tokens, and those the projects of each owner of the registry use. For the page only (PRIV-166-02). */
+  common: Tokens;
+  owners: { owner: string; projects: Linked[]; tools: Tokens }[];
   /** The GitHub owner of the project's repositories; null without them, or with two. */
   owner: string | null;
   /** The project's repositories as the registry has them (F142-09 L3: the page shows what was read back). */
@@ -585,21 +598,48 @@ const registered = (home: string, id: unknown) => {
   return typeof id === "string" && "projects" in read ? read.projects.find((p) => p.id === id) : undefined;
 };
 
+/** The registered projects by the owner of their repositories, in name order. */
+function byOwner(home: string): Map<string, Linked[]> {
+  const read = readRegistry(home);
+  const owners = new Map<string, Linked[]>();
+  for (const { id, name, github } of "projects" in read ? read.projects : []) {
+    const owner = github && ownerOf(github);
+    if (owner) owners.set(owner, [...(owners.get(owner) ?? []), { id, name, ...github }]);
+  }
+  return new Map([...owners].sort(([a], [b]) => a.localeCompare(b)));
+}
+
 export async function tokenStatus(ctx: WriteContext, projectId: unknown): Promise<TokenStatus> {
   const chain = "chain" in ctx ? ctx.chain : keychain();
   const now = ctx.now?.() ?? Date.now();
   const p = registered(ctx.home, projectId);
   const owner = (p?.github && ownerOf(p.github)) ?? null;
-  const tools = {} as TokenStatus["tools"];
-  for (const tool of TOOLS) {
-    const { slot, own } = chain && owner ? await slotFor(chain, tool, owner) : { slot: tool, own: false };
+  const each = async (look: (tool: Tool) => Promise<Tokens[Tool]>): Promise<Tokens> => {
+    const [read, write] = await Promise.all([look("github"), look("github.write")]);
+    return { github: read, "github.write": write };
+  };
+  const at = async (slot: Slot, own: boolean) => {
     const present = own || ((await chain?.has(slot)) ?? false);
-    tools[tool] = { present, expires: (present && (await expiryOf(chain, slot))) || null, own };
-  }
+    const expires = (present && (await expiryOf(chain, slot))) || null;
+    return { present, expires, expired: expires !== null && daysLeft(expires, now) < 0, own };
+  };
+  const common = await each((tool) => at(tool, false));
+  const owners = await Promise.all(
+    [...byOwner(ctx.home)].map(async ([name, projects]) => {
+      const tools = await each(async (tool) => {
+        const { slot, own } = chain ? await slotFor(chain, tool, name) : { slot: tool, own: false };
+        return own ? at(slot, own) : common[tool];
+      });
+      return { owner: name, projects, tools };
+    }),
+  );
+  const tools = owners.find((o) => o.owner === owner)?.tools ?? common;
   return {
     keychain: chain !== undefined,
     asks: chain?.asks ?? false,
     tools,
+    common,
+    owners,
     owner,
     repos: p?.github ?? null,
     links: p?.github ? { github: tokenLink(p.name, p.github.state, now), "github.write": tokenLink(p.name, p.github.state, now, true) } : null,

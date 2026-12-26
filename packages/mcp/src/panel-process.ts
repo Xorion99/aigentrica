@@ -26,8 +26,9 @@ import { newProject } from "./new-project.ts";
 import { dataDir } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
 import { clearEnded, pendingQuestions, QUESTION_VERSIONS, writeAnswer } from "./questions.ts";
-import { saveCommon, saveConfig, settingsView } from "./settings-api.ts";
-import { fixedEntries } from "./setup.ts";
+import { projectSettingsView, saveCommon, saveConfig, saveProjectSettings, settingsView } from "./settings-api.ts";
+import { fixedEntries, fixedIn } from "./setup.ts";
+import { choices } from "./switches.ts";
 import { liveSessions, PACKAGE_VERSION, SESSION_VERSIONS } from "./sessions.ts";
 import { OpenSchema, panelPages, SeenSchema, type Pages, type PageTimes } from "./panel-pages.ts";
 import { panelTerminal, type TerminalOptions } from "./terminal.ts";
@@ -283,7 +284,7 @@ interface Routes {
   /** F158: the open pages, the opening codes and the decision to open another page. */
   pages: Pages;
 }
-type Reply = { status: number; result: unknown };
+type Reply = { status: number; result?: unknown; text?: string };
 
 const json = (res: ServerResponse, value: unknown, status = 200) => send(res, status, JSON.stringify(value), "application/json; charset=utf-8");
 const ok = (result: unknown): Reply => ({ status: 200, result });
@@ -306,14 +307,17 @@ const READS = new Map<string, (routes: Routes, query: URLSearchParams) => Reply 
   ["/api/update", ({ home, ctx }) => ok(autoUpdateView(home, ctx.kind, ctx.latest()))],
   // F161-21: config.json and new-projects.json for «Common settings», read only.
   ["/api/settings", ({ home, outdated }) => ok(settingsView(home, outdated()))],
+  // F166-07: one project's language, squad and panel with where they come from, read only.
+  ["/api/projects/settings", ({ home }, q) => projectSettingsView(home, q.get("project"))],
 ]);
 
 /** Answers a GET route; false if the path is not one. */
 async function readRoute(routes: Routes, url: URL, res: ServerResponse): Promise<boolean> {
   const read = READS.get(url.pathname);
   if (!read) return projectRoute(routes.ctx, url.pathname, url.searchParams, res);
-  const { status, result } = await read(routes, url.searchParams);
-  json(res, result, status);
+  const { status, result, text } = await read(routes, url.searchParams);
+  if (text === undefined) json(res, result, status);
+  else send(res, status, text);
   return true;
 }
 
@@ -384,7 +388,8 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
   if (setup) return reply(await setup(writeCtx, body));
   // F161-21: «Common settings», one save per file, refused if the file changed since the page read it.
   // F161-04: new-project writes nothing; a POST for its defences, because the form's values carry paths.
-  const form = { "/api/settings/config": saveConfig, "/api/settings/new-projects": saveCommon, "/api/new-project": newProject }[url.pathname];
+  // F166-07: the squad and panel of a registered project (as `projects agents` and `projects panel`), null for the common value.
+  const form = { "/api/projects/settings": saveProjectSettings, "/api/settings/config": saveConfig, "/api/settings/new-projects": saveCommon, "/api/new-project": newProject }[url.pathname];
   if (form) return reply(await form(home, sent));
   // F151-06: «Add project» in two steps, only the path written and then the real path confirmed (S151-02..05).
   if (url.pathname === "/api/projects/check") return reply(checkFolder(home, body.path));
@@ -476,7 +481,13 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
   const ctx: ApiContext = {
     home,
     catalog: options.catalog ?? directory(loadCatalog(lang)),
-    historyOn: options.historyOn ?? recorded,
+    // F166-07: a project whose own settings decide the panel is read as it is now; the others as this panel started.
+    historyOn: (root) => {
+      if (options.historyOn !== undefined || root === undefined) return options.historyOn ?? recorded;
+      // Who decides the panel does not depend on the command's options, so Claude Code's file, large, is read only if needed.
+      const own = choices(home, {}, root).project !== undefined;
+      return own ? choices(home, fixedIn(home, root), root).history === "on" : recorded;
+    },
     latest: () => latest,
     update: () => (latest ? updateMessage(VERSION, latest, kind) : undefined),
     installed,

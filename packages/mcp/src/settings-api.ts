@@ -1,4 +1,4 @@
-// The panel's «Common settings» (F161-21): GET /api/settings and the two saves, of config.json and new-projects.json.
+// The settings of one project (F166-07, at the end) and the panel's «Common settings» (F161-21): GET /api/settings and the two saves, of config.json and new-projects.json.
 // Only the panel's process imports this module: no MCP tool writes the common values or the rules, which become
 // instructions for the agents (R-161-27; settings-api.test.ts checks it). Answers never carry the registered command,
 // only the name and value of the entries it fixes. Contract: aigentrica-state docs/f161-impostazioni.md §2-§4.
@@ -11,10 +11,13 @@ import { canUseConfig, configPath, DEFAULTS, MAX_AGENTS, MAX_WAIT_HOURS, MIN_WAI
 import { historyActive } from "./history.ts";
 import { safeDir, takeLock, writePrivate } from "./local-files.ts";
 import { parentFolder } from "./new-project.ts";
-import { dataDir } from "./projects.ts";
+import { resolveProject } from "./panel-api.ts";
+import { effective, readProjectSettings, SettingsError, settingsProblem, type ProjectSettings, type Source } from "./project-settings.ts";
+import { dataDir, readRegistry, setProjectSettings } from "./projects.ts";
 import { squadProblem } from "./prompt.ts";
-import { fixedEntries } from "./setup.ts";
-import { lang, T } from "./texts/index.ts";
+import { fixedEntries, fixedIn } from "./setup.ts";
+import { choices } from "./switches.ts";
+import { chooseLang, lang, T, type Lang } from "./texts/index.ts";
 
 type State = "ok" | "missing" | "invalid" | "newer" | "locked";
 interface FileView<V> {
@@ -179,4 +182,84 @@ export function saveCommon(home: string, sent: unknown, now = new Date(), platfo
   } finally {
     release?.();
   }
+}
+
+interface EntryView<V> {
+  /** The project's own value; null when it follows the common one. */
+  own: V | null;
+  /** What the next session in its folder uses, and where it comes from (R4). */
+  value: V;
+  from: Source;
+  /** The name of the project that decides, when it is another one, which contains this folder. */
+  above: string | null;
+  /** What it would use without its own value: «Common value (…)». */
+  common: V;
+}
+export interface ProjectSettingsView {
+  lang: EntryView<Lang>;
+  /** "" is every agent. */
+  agents: EntryView<string>;
+  panel: EntryView<boolean>;
+  /** Whether its sessions are recorded, and whether those that follow the common values are. */
+  history: { here: boolean; common: boolean };
+  /** Why project-settings.json cannot be used: no project has a squad or panel of its own, and nothing is saved over it. */
+  problem: string | null;
+}
+
+function ownSettings(home: string, id: string): ProjectSettings {
+  try {
+    return readProjectSettings(home)[id] ?? {};
+  } catch (error) {
+    if (error instanceof SettingsError) return {};
+    throw error;
+  }
+}
+
+/** GET /api/projects/settings: a registered project's language, squad and panel, each with where it comes from. */
+export function projectSettingsView(home: string, id: unknown): Reply {
+  const project = typeof id === "string" ? resolveProject(home, id) : null;
+  if (!project) return { status: 404, text: T.panel.unknownProject };
+  if (project.missing) return { status: 409, text: T.panel.folderMissing };
+  const read = readRegistry(home);
+  const projects = "projects" in read ? read.projects : [];
+  const catalog = loadCatalog(lang);
+  const goodSquad = (agents: string) => agents === "" || squadProblem(catalog, agents) === undefined;
+  const fixed = fixedIn(home, project.root);
+  const now = effective(home, fixed, project.root, goodSquad);
+  // From the folder above, so what the project itself says does not count.
+  const without = effective(home, fixed, dirname(project.root), goodSquad);
+  const own = { lang: projects.find((p) => p.id === project.id)?.lang, ...ownSettings(home, project.id) };
+  const entry = <K extends "lang" | "agents" | "panel">(key: K) => {
+    const at = now[key];
+    const above = at.from === "project" && at.project !== project.id ? (projects.find((p) => p.id === at.project)?.name ?? null) : null;
+    return { own: own[key] ?? null, value: at.value, from: at.from, above, common: without[key].value };
+  };
+  const { value, common, ...rest } = entry("lang");
+  const language = { ...rest, value: chooseLang(undefined, value), common: chooseLang(undefined, common) };
+  const history = { here: choices(home, fixed, project.root).history === "on", common: choices(home).history === "on" };
+  const view = { lang: language, agents: entry("agents"), panel: entry("panel"), history, problem: settingsProblem(home) ?? null };
+  return { status: 200, result: view as ProjectSettingsView };
+}
+
+const OwnChanges = z.strictObject({
+  project: z.string().max(100),
+  agents: z.string().max(MAX_AGENTS).nullable().optional(),
+  panel: z.boolean().nullable().optional(),
+});
+
+/** POST /api/projects/settings: the project's own squad or panel, null to follow the common value again (R3). */
+export function saveProjectSettings(home: string, sent: unknown): Reply {
+  const parsed = OwnChanges.safeParse(sent);
+  if (!parsed.success) return bad();
+  const { project: id, agents, panel } = parsed.data;
+  if (!resolveProject(home, id)) return { status: 404, text: T.panel.unknownProject };
+  const squad = agents ? squadProblem(loadCatalog(lang), agents) : undefined;
+  if (squad) return { status: 422, result: { errors: { agents: squad } } };
+  try {
+    setProjectSettings(home, id, { ...(agents === undefined ? {} : { agents: agents && agents.trim() }), ...(panel === undefined ? {} : { panel }) });
+  } catch (error) {
+    if (error instanceof SettingsError) return { status: 409, text: error.message };
+    throw error;
+  }
+  return projectSettingsView(home, id);
 }

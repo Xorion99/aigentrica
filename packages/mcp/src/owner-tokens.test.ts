@@ -172,8 +172,29 @@ test("K2: doctor and the page take the expiry from the item of the token they us
   assert.ok(common.some((c) => c.level === "warn" && c.text === g.expiring(inDays(2), 2) && !c.fix!.includes("--owner")), JSON.stringify(common));
   const ctx: WriteContext = { home: p.home, chain, resolve: (id) => resolveProject(p.home, id) };
   const a = await tokenStatus(ctx, p.id("a"));
-  assert.deepEqual([a.owner, a.tools.github, a.tools["github.write"]], ["acme", { present: true, expires: inDays(60), own: true }, { present: true, expires: inDays(3), own: false }]);
-  assert.deepEqual((await tokenStatus(ctx, p.id("b"))).tools.github, { present: true, expires: inDays(2), own: false });
+  assert.deepEqual([a.owner, a.tools.github, a.tools["github.write"]], ["acme", { present: true, expires: inDays(60), expired: false, own: true }, { present: true, expires: inDays(3), expired: false, own: false }]);
+  assert.deepEqual((await tokenStatus(ctx, p.id("b"))).tools.github, { present: true, expires: inDays(2), expired: false, own: false });
+});
+
+test("F166-07: the page gets each owner's projects and tokens, the common ones apart, and which have expired", async () => {
+  const p = place("list", { ...TWO, c: { state: "acme/c-state", code: "acme/c" } });
+  const { chain } = fakeChain({ github: COMMON, "github.expires": inDays(9), "github:acme": ACME, "github:acme.expires": inDays(-1), "github.write:beta": BETA, "github.write:beta.expires": inDays(5) });
+  const status = await tokenStatus({ home: p.home, chain, resolve: (id) => resolveProject(p.home, id) }, p.id("a"));
+  const none = { present: false, expires: null, expired: false, own: false };
+  const common = { github: { present: true, expires: inDays(9), expired: false, own: false }, "github.write": none };
+  assert.deepEqual(status.common, common);
+  assert.deepEqual(status.owners, [
+    { owner: "acme", projects: [{ id: p.id("a"), name: "a", ...TWO.a }, { id: p.id("c"), name: "c", state: "acme/c-state", code: "acme/c" }], tools: { github: { present: true, expires: inDays(-1), expired: true, own: true }, "github.write": none } },
+    { owner: "beta", projects: [{ id: p.id("b"), name: "b", ...TWO.b }], tools: { github: common.github, "github.write": { present: true, expires: inDays(5), expired: false, own: true } } },
+  ]);
+  assert.deepEqual(status.tools, status.owners[0]!.tools);
+});
+
+test("F166-07: a read token GitHub does not accept is marked for the page's row; one merely without permission is not", async () => {
+  const p = place("refused", TWO);
+  const { chain } = fakeChain({ "github:acme": ACME, "github:acme.expires": inDays(30) });
+  const refused = async (status: number) => (await githubChecks(p.root("a"), p.home, { chain, get: fakeGitHub(status).get })).some((c) => c.refused);
+  assert.deepEqual([await refused(401), await refused(403)], [true, false]);
 });
 
 test("K4: a registry with the two repositories of different owners: no request anywhere, and the project is to be linked again", async () => {

@@ -34,7 +34,7 @@ function place() {
 const context = (home: string, historyOn = true): ApiContext => ({
   home,
   catalog: [],
-  historyOn,
+  historyOn: () => historyOn,
   latest: () => undefined,
   update: () => undefined,
   kind: "source",

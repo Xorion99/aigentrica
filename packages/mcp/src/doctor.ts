@@ -52,6 +52,8 @@ export interface Check {
   text: string;
   /** What to run or do, for warn and fail. */
   fix?: string;
+  /** F166-07: GitHub does not accept the read token (401), for the page's row of that token. */
+  refused?: true;
 }
 
 export interface DoctorDeps {
@@ -418,7 +420,7 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
  */
 function skipped(invalid: boolean, out: Check[], fix: string): Check[] {
   const g = T.doctor.github;
-  return invalid ? [{ level: "warn", text: g.invalid, fix }, ...out.slice(1)] : [...out, { level: "warn", text: g.unreachable }];
+  return invalid ? [{ level: "warn", text: g.invalid, fix, refused: true }, ...out.slice(1)] : [...out, { level: "warn", text: g.unreachable }];
 }
 
 const MARK = { ok: "✓", warn: "!", fail: "✗" } as const;

@@ -31,8 +31,8 @@ import { claudeProjectDir, subagentRuns, usageReport } from "./usage.ts";
 export interface ApiContext {
   home: string;
   catalog: readonly CatalogEntry[];
-  /** The history setting of config.json: off, the panel has no agents or activity to show (§2.9). */
-  historyOn: boolean;
+  /** Whether sessions are recorded, in one project (F166-07: its own panel counts) or as the common values say: if not, there are no agents or activity to show (§2.9). */
+  historyOn: (root?: string) => boolean;
   /** The registry's newer version, once known (the panel's own check, with updateCheck on). */
   latest: () => string | undefined;
   update: () => string | undefined;
@@ -177,7 +177,7 @@ export async function panelState(ctx: ApiContext, id: string | null, refresh = f
     update: ctx.update() ?? null,
     restart: ctx.installed?.() ?? null,
     // F82, PRIV-HIST-06: the page always says whether the history is on, where and for how long.
-    history: { on: ctx.historyOn, path: shownHistoryPath, days: MAX_DAYS, sessions: MAX_SESSIONS },
+    history: { on: ctx.historyOn(current?.root), path: shownHistoryPath, days: MAX_DAYS, sessions: MAX_SESSIONS },
     registry: "error" in read ? read.error : "ok",
     // F140-07: live sessions whose files this panel cannot read, by their package version.
     otherSessions: otherSessions(home, now),
@@ -200,8 +200,9 @@ const keychainless = async (root: string, state: State) => (state.keychain === f
 
 async function projectState(ctx: ApiContext, p: Resolved, live: SessionFile[], refresh: boolean) {
   const history = projectHistory(p.id, ctx.home);
+  const recorded = ctx.historyOn(p.root);
   const sessions = live
-    .map((s) => ({ session: s.session, startedAt: s.startedAt, packageVersion: s.packageVersion, activity: ctx.historyOn ? (history.session(s.session)?.activity ?? []) : ([] as Activity[]) }))
+    .map((s) => ({ session: s.session, startedAt: s.startedAt, packageVersion: s.packageVersion, activity: recorded ? (history.session(s.session)?.activity ?? []) : ([] as Activity[]) }))
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
   const firstStart = Math.min(...live.map((s) => Date.parse(s.startedAt)));
   // Claude Code's subagents since the oldest live session (F34-06): the project's folder of Claude Code is one for all.
@@ -218,7 +219,7 @@ async function projectState(ctx: ApiContext, p: Resolved, live: SessionFile[], r
   // The Projects views read /api/plan again when plan/ changes or GitHub is read again (F80-02, F141-06).
   const planAt = Math.max(cached.planAt, cached.github ? cached.readAt : 0);
   // F39-02: plan/ changed while sessions run and none of them loaded an agent.
-  const noAgent = live.length > 0 && ctx.historyOn && sessions.every((s) => s.activity.length === 0) && planAt > firstStart;
+  const noAgent = live.length > 0 && recorded && sessions.every((s) => s.activity.length === 0) && planAt > firstStart;
   const project = { ...(await readProject(p.root, lastTaskId(p.root, ctx.home), state)), root: p.root, problems: list("error"), contradictions: list("contradiction") };
   return { ...base, project, source, planAt, designAt: changedAt(p.root, "design"), noAgent };
 }

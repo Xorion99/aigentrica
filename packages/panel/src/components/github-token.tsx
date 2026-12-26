@@ -5,32 +5,54 @@
 // registry's repositories and doctor's GitHub checks, in the server's language. Since F142-09 the rest of the setup
 // without a shell (plan «Collegamento GitHub dal pannello»): «Link» and «Unlink» the repositories as `projects github`,
 // «Remove» a token as `token remove`, «Check» as doctor's GitHub items; each change after a confirmation in the page.
+// Since F166-07 one token per owner: every row names whose token it is, and «All saved tokens» lists them with the common
+// ones (aigentrica-state docs/f166-design.md §3).
 import { CircleAlertIcon, CircleCheckIcon, CircleXIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "@/components/toaster";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useResource } from "@/hooks/use-panel";
 import { NoKeychain } from "@/components/no-keychain";
 import { usePanelContext } from "@/components/panel-context";
 import { getJson, post } from "@/lib/api";
-import { currentProject } from "@/lib/route";
-import { day, serverLang, t } from "@/lib/i18n";
+import { currentProject, href } from "@/lib/route";
+import { day, list, serverLang, t } from "@/lib/i18n";
 
 type Tool = "github" | "github.write";
 const TOOLS: readonly Tool[] = ["github", "github.write"];
 
+/** The version of the first release with one token per owner: an earlier one finds only the common tokens. */
+const OWNERS_SINCE = "2.22.0";
+
+/** `own`: the token of the projects' owner, not the common one (F166-05). */
+interface Token {
+  present: boolean;
+  expires: string | null;
+  expired: boolean;
+  own: boolean;
+}
+type Tokens = Record<Tool, Token>;
+interface Owner {
+  owner: string;
+  projects: { id: string; name: string; state: string; code: string }[];
+  tools: Tokens;
+}
 /** writes.ts TokenStatus. */
 interface TokenStatus {
   keychain: boolean;
   asks: boolean;
-  /** `own`: the token of the project's owner, not the common one (F166-05). */
-  tools: Record<Tool, { present: boolean; expires: string | null; own: boolean }>;
+  /** The tokens this project uses; `common` and `owners`: all those of the registry (F166-07). */
+  tools: Tokens;
+  common: Tokens;
+  owners: Owner[];
   owner: string | null;
   repos: { state: string; code: string } | null;
   links: Record<Tool, string> | null;
@@ -40,6 +62,8 @@ interface Check {
   level: "ok" | "warn" | "fail";
   text: string;
   fix?: string;
+  /** GitHub does not accept the read token (F166-07). */
+  refused?: true;
 }
 interface Saved {
   tool: Tool;
@@ -106,10 +130,54 @@ function Result({ saved }: { saved: Saved }) {
   );
 }
 
+/** «Read token of acme», «Common read token»: whose token a row, a title or a notice is about. */
+const nameOf = (tool: Tool, token: Token, owner: string | null) => t.ghToken.name(tool, token.own ? owner : null);
+
+/** What a row says of the token in use, and whether it needs the user (F166 K3: an unusable own token has no substitute). */
+function stateOf(tool: Tool, token: Token, owner: string | null, refused: boolean): { text: string; warn: boolean } {
+  const g = t.ghToken;
+  const { present, own, expired } = token;
+  const expires = token.expires && day(token.expires);
+  if (!present) return { text: g.absent, warn: false };
+  if (own && refused) return { text: g.refused, warn: true };
+  if (owner === null) return { text: g.present(expires), warn: false };
+  if (expired && expires) return { text: own ? g.expired(tool, expires) : g.commonExpired(tool, expires), warn: true };
+  return { text: own ? g.present(expires) : g.common(expires), warn: false };
+}
+
+/** Deletes the tokens an owner has of their own; false if one stays. */
+async function dropTokens({ owner, tools }: Owner): Promise<boolean> {
+  let all = true;
+  for (const tool of TOOLS) if (tools[tool].own && (await post("/api/github/token/remove", { tool, owner })).status !== 200) all = false;
+  return all;
+}
+const removeCommands = ({ owner, tools }: Owner) => TOOLS.filter((tool) => tools[tool].own).map((tool) => `aigentrica-mcp token remove ${tool} --owner ${owner}`).join("; ");
+
+/** «Also delete acme's tokens»: off until the user ticks it. */
+function DropBox({ owner, checked, onChange }: { owner: string; checked: boolean; onChange: (on: boolean) => void }) {
+  const g = t.ghToken;
+  return (
+    <div className="flex items-start gap-2.5">
+      <Checkbox id="gh-drop" aria-describedby="gh-drop-help" checked={checked} onCheckedChange={(on) => onChange(on)} className="mt-0.5" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <FieldLabel htmlFor="gh-drop">{g.dropTokens(owner)}</FieldLabel>
+        <p id="gh-drop-help" className="text-body-sm text-muted-foreground">
+          {g.dropTokensHelp}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool; status: TokenStatus; open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
   const g = t.ghToken;
   // What is saved is the owner's token, so the common one is not replaced (F166-05).
-  const present = status.tools[tool].present && (status.tools[tool].own || status.owner === null);
+  const { owner } = status;
+  const present = status.tools[tool].present && (status.tools[tool].own || owner === null);
+  const name = g.name(tool, owner);
+  const projects = status.owners.find((each) => each.owner === owner)?.projects ?? [];
+  // The token serves every project of the owner, so its repositories are all theirs.
+  const repos = projects.flatMap(({ state, code }) => (tool === "github" ? [state, code] : [state]));
   const [step, setStep] = useState<"replace" | "form" | "done">(present ? "replace" : "form");
   const [token, setToken] = useState("");
   const [expires, setExpires] = useState(status.expiry[tool]);
@@ -140,7 +208,7 @@ function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool;
       setSaved(result);
       setStep("done");
       onSaved();
-      toast(g.saved(g.names[tool]));
+      toast(g.saved(name));
     } else setFailed(result?.reason ?? (reply.status === 0 ? "offline" : "failed"));
   };
 
@@ -156,7 +224,7 @@ function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool;
         {step === "replace" && (
           <>
             <DialogHeader>
-              {head(g.replaceTitle(g.names[tool]))}
+              {head(g.replaceTitle(g.inText(name)))}
               <DialogDescription className="text-body-md">{g.replaceText(status.tools[tool].expires && day(status.tools[tool].expires))}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -170,24 +238,24 @@ function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool;
         {step === "form" && (
           <form onSubmit={(event) => void submit(event)} className="grid gap-4" noValidate>
             <DialogHeader>
-              {head(g.saveTitle(g.names[tool]))}
-              <DialogDescription className="text-body-md">{g.privacy}</DialogDescription>
+              {head(g.saveTitle(g.inText(name)))}
+              <DialogDescription className="text-body-md">{owner ? g.privacyOwner(owner, list(projects.map((p) => p.name))) : g.privacy}</DialogDescription>
             </DialogHeader>
             <p className="text-body-md">
               {status.links ? (
                 <a href={status.links[tool]} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                  {g.create(g.names[tool])}
+                  {g.create(tool)}
                 </a>
               ) : (
                 g.noLink
               )}{" "}
-              {g.scope[tool]}
+              {(projects.length > 1 ? g.scopeOwner : g.scope)[tool]}
             </p>
             {/* F142-07: GitHub's link cannot preselect repositories, and a read token on the state repository only passed unnoticed in the real test. */}
-            {status.repos && (
+            {repos.length > 0 && (
               <Alert>
                 <CircleAlertIcon aria-hidden className="text-warn" />
-                <AlertDescription className="text-body-md wrap-anywhere text-foreground">{g.pick(tool === "github" ? [status.repos.state, status.repos.code] : [status.repos.state])}</AlertDescription>
+                <AlertDescription className="text-body-md wrap-anywhere text-foreground">{g.pick(repos)}</AlertDescription>
               </Alert>
             )}
             <Field data-invalid={invalid ? true : undefined}>
@@ -236,7 +304,7 @@ function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool;
         {step === "done" && saved && (
           <>
             <DialogHeader>
-              {head(g.savedTitle(g.names[tool]))}
+              {head(g.savedTitle(name))}
               <DialogDescription className="text-body-md">{g.savedText(day(saved.expires), saved.permissions.length > 0, saved.checks.length > 0)}</DialogDescription>
             </DialogHeader>
             <Result saved={saved} />
@@ -252,12 +320,17 @@ function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool;
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
-/** «Link the repositories» (F142-09 L1, L3): two fields, then a confirmation with what goes into the registry. */
-function LinkDialog({ project, repos, open, onOpenChange, onDone }: { project: string; repos: TokenStatus["repos"]; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
+/**
+ * «Link the repositories» (F142-09 L1, L3): two fields, then a confirmation with what goes into the registry. `last`: the
+ * owner left without projects by a change to another one, with tokens of their own to delete or leave (F166-07).
+ */
+function LinkDialog({ project, repos, last, open, onOpenChange, onDone }: { project: string; repos: TokenStatus["repos"]; last: Owner | null; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
   const g = t.ghToken;
   const [state, setState] = useState(repos?.state ?? "");
   const [code, setCode] = useState(repos?.code ?? "");
   const [step, setStep] = useState<"form" | "confirm">("form");
+  const [drop, setDrop] = useState(false);
+  const leaving = last !== null && state.split("/")[0]!.toLowerCase() !== last.owner ? last : null;
   const [invalid, setInvalid] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -281,13 +354,14 @@ function LinkDialog({ project, repos, open, onOpenChange, onDone }: { project: s
     setBusy(true);
     setFailed(null);
     const reply = await post("/api/github/link", { state, code });
-    setBusy(false);
     const result = reply.json as { ok: true; repos: { state: string; code: string } } | { ok: false; reason: string } | null;
     if (result?.ok) {
+      if (leaving && drop && !(await dropTokens(leaving))) toast(g.tokensLeft(leaving.owner, removeCommands(leaving)));
       onOpenChange(false);
       onDone();
       toast(g.linked(result.repos.state, result.repos.code));
     } else setFailed(result?.reason ?? (reply.status === 0 ? "offline" : "failed"));
+    setBusy(false);
   };
 
   return (
@@ -337,6 +411,7 @@ function LinkDialog({ project, repos, open, onOpenChange, onDone }: { project: s
                 <dd className="font-mono break-all">{code}</dd>
               </div>
             </dl>
+            {leaving && <DropBox owner={leaving.owner} checked={drop} onChange={setDrop} />}
             {failed && (
               <p role="alert" className="text-body-md text-destructive">
                 {g.linkFailed(failed)}
@@ -358,21 +433,29 @@ function LinkDialog({ project, repos, open, onOpenChange, onDone }: { project: s
   );
 }
 
-/** A change confirmed in the page (F142-09 L3): «Unlink» and «Remove» say what they change before doing it. */
-function Confirm({ open, onOpenChange, title: heading, text, action, run }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; text: string; action: string; run: () => Promise<string | null> }) {
+const HEAD = "gh-tokens-head";
+/**
+ * A change confirmed in the page (F142-09 L3): «Unlink» and «Remove» say what they change before doing it. `last`: the
+ * owner left without projects, whose tokens can go too. Once done, the button that opened it may be gone with its row:
+ * the focus goes to the card's title.
+ */
+function Confirm({ open, onOpenChange, title: heading, text, action, last = null, run }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; text: string; action: string; last?: Owner | null; run: (drop: boolean) => Promise<string | null> }) {
   const g = t.ghToken;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [drop, setDrop] = useState(false);
+  const done = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg" initialFocus={title}>
+      <DialogContent className="sm:max-w-lg" initialFocus={title} finalFocus={() => (done.current && document.getElementById(HEAD)) || true}>
         <DialogHeader>
           <DialogTitle ref={title} tabIndex={-1} className="outline-none">
             {heading}
           </DialogTitle>
           <DialogDescription className="text-body-md">{text}</DialogDescription>
         </DialogHeader>
+        {last && <DropBox owner={last.owner} checked={drop} onChange={setDrop} />}
         {failed && (
           <p role="alert" className="text-body-md text-destructive">
             {failed}
@@ -387,10 +470,11 @@ function Confirm({ open, onOpenChange, title: heading, text, action, run }: { op
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              const error = await run();
+              const error = await run(drop);
               setBusy(false);
-              if (error) setFailed(error);
-              else onOpenChange(false);
+              if (error) return setFailed(error);
+              done.current = true;
+              onOpenChange(false);
             }}
           >
             {busy && <Spinner aria-hidden />}
@@ -402,6 +486,136 @@ function Confirm({ open, onOpenChange, title: heading, text, action, run }: { op
   );
 }
 
+/** «All saved tokens»: every owner of the registry with their projects, and the common tokens; only with an owner's token. */
+function AllTokens({ owners, common }: { owners: Owner[]; common: Tokens }) {
+  const g = t.ghToken;
+  const cell = (token: Token, own: boolean) => {
+    const expires = token.expires && day(token.expires);
+    if (!token.present) return <span className="text-muted-foreground">{g.absent}</span>;
+    if (!own) return <span className="text-muted-foreground">{g.usesCommon}</span>;
+    if (token.expired && expires) return <span className="text-destructive">{g.expiredOn(expires)}</span>;
+    return expires ?? g.noExpiry;
+  };
+  return (
+    <section aria-labelledby="gh-all" className="grid gap-1">
+      <h3 id="gh-all" className="text-title-md font-medium">
+        {g.allHead}
+      </h3>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{g.allCols.owner}</TableHead>
+            <TableHead>{g.allCols.projects}</TableHead>
+            {TOOLS.map((tool) => (
+              <TableHead key={tool}>{g.allCols[tool]}</TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {owners.map(({ owner, projects, tools }) => (
+            <TableRow key={owner}>
+              <TableHead scope="row" className="font-mono font-normal">
+                {owner}
+              </TableHead>
+              <TableCell className="whitespace-normal">
+                {projects.map(({ id, name }, i) => (
+                  <span key={id}>
+                    {i > 0 && ", "}
+                    <a href={href("system", "", { project: id })} className="underline underline-offset-4">
+                      {name}
+                    </a>
+                  </span>
+                ))}
+              </TableCell>
+              {TOOLS.map((tool) => (
+                <TableCell key={tool}>{cell(tools[tool], tools[tool].own)}</TableCell>
+              ))}
+            </TableRow>
+          ))}
+          <TableRow>
+            <TableHead scope="row" className="font-normal">
+              {g.allCommon}
+            </TableHead>
+            <TableCell className="whitespace-normal text-muted-foreground">{g.allCommonProjects}</TableCell>
+            {TOOLS.map((tool) => (
+              <TableCell key={tool}>{cell(common[tool], true)}</TableCell>
+            ))}
+          </TableRow>
+        </TableBody>
+      </Table>
+    </section>
+  );
+}
+
+/** Every owner of the registry has both tokens, so no project uses the common ones still there. */
+const commonUseless = ({ owners, common }: TokenStatus) => owners.length > 0 && owners.every(({ tools }) => TOOLS.every((tool) => tools[tool].own)) && TOOLS.some((tool) => common[tool].present);
+
+/** This project's owner, if no other project has them and they have tokens of their own (S8). */
+function lastOwner({ owner, owners }: TokenStatus): Owner | null {
+  const mine = owners.find((each) => each.owner === owner);
+  return mine?.projects.length === 1 && TOOLS.some((tool) => mine.tools[tool].own) ? mine : null;
+}
+
+/** What happens to the projects once the token this project uses is gone. */
+function afterwards({ tools, common, owner, owners }: TokenStatus, tool: Tool): string {
+  const g = t.ghToken;
+  if (owner !== null && tools[tool].own) return g.afterOwn(tool, owner, common[tool].present);
+  const users = owners.filter((each) => !each.tools[tool].own).flatMap(({ projects }) => projects.map((p) => p.name));
+  return users.length > 0 ? g.afterCommon(tool, list(users)) : "";
+}
+
+function TokenRow({ tool, token, owner, refused, onRemove, onSave }: { tool: Tool; token: Token; owner: string | null; refused: boolean; onRemove: () => void; onSave: () => void }) {
+  const g = t.ghToken;
+  const { text, warn } = stateOf(tool, token, owner, refused);
+  // Saving writes the owner's token: the common one in use is not replaced by it.
+  const replaces = token.present && (token.own || owner === null);
+  const id = tool === "github" ? "gh-row-read" : "gh-row-write";
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <div className="min-w-0 max-w-prose">
+        <dt id={id} className="text-body-md font-medium wrap-anywhere">
+          {g.name(tool, owner)}
+        </dt>
+        <dd className={`text-body-md ${warn ? "" : "text-muted-foreground"}`}>
+          {warn && <CircleAlertIcon aria-hidden className="mr-1.5 inline size-4 align-[-3px] text-warn" />}
+          {text}
+        </dd>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {token.present && (
+          <Button variant="ghost" size="sm" aria-describedby={id} onClick={onRemove}>
+            {g.remove}
+          </Button>
+        )}
+        <Button variant={token.present ? "outline" : "default"} size="sm" aria-describedby={id} onClick={onSave}>
+          {replaces ? g.replaceButton : g.saveButton(owner)}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+type Checked = Check[] | "busy" | "failed" | null;
+
+/** «Check» and its outcome. */
+function CheckNow({ checks, onCheck }: { checks: Checked; onCheck: () => void }) {
+  const g = t.ghToken;
+  return (
+    <div className="grid gap-2">
+      <div>
+        <Button variant="outline" size="sm" onClick={onCheck} disabled={checks === "busy"}>
+          {checks === "busy" && <Spinner aria-hidden />}
+          {g.check}
+        </Button>
+      </div>
+      <div aria-live="polite">
+        {checks === "failed" && <p className="text-body-md text-destructive">{g.checkFailed}</p>}
+        {Array.isArray(checks) && (checks.length > 0 ? <Checks checks={checks} /> : <p className="text-body-md text-muted-foreground">{g.noChecks}</p>)}
+      </div>
+    </div>
+  );
+}
+
 /** The GitHub card of System: the project's repositories, one row per token, «Check»; each change after a confirmation. */
 export function GitHubTokens() {
   const g = t.ghToken;
@@ -409,9 +623,9 @@ export function GitHubTokens() {
   const status = useResource<TokenStatus>("/api/github/token", true);
   // The Dialogs stay mounted, so they close with their animation; a new opening is a new component (round).
   const [tool, setTool] = useState<Tool>("github");
-  const [dialog, setDialog] = useState<"save" | "link" | "unlink" | "remove" | null>(null);
+  const [dialog, setDialog] = useState<"save" | "link" | "unlink" | "remove" | "common" | null>(null);
   const [round, setRound] = useState(0);
-  const [checks, setChecks] = useState<Check[] | "busy" | "failed" | null>(null);
+  const [checks, setChecks] = useState<Checked>(null);
   const data = status.data;
   const project = state?.project.name ?? "";
   // AISA-12: another project in the address, so the last «Check» is not its own.
@@ -432,13 +646,23 @@ export function GitHubTokens() {
     const reply = await getJson<{ ok: boolean; checks?: Check[] }>("/api/github/check");
     if (currentProject() === id) setChecks(reply?.checks ?? "failed"); // a late answer for the project left
   };
+  const refused = Array.isArray(checks) && checks.some((c) => c.refused);
+  // After a change of the tokens the last «Check» is no longer about them.
+  const changed = () => {
+    status.reload();
+    setChecks(null);
+  };
+  const owner = data?.owner ?? null;
+  const last = data && lastOwner(data);
   const failure = (reply: { status: number; json: unknown }) => g.changeFailed((reply.json as { reason?: string } | null)?.reason ?? (reply.status === 0 ? "offline" : "failed"));
 
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
         <CardTitle>
-          <h2 className="text-headline-md font-semibold">{g.head}</h2>
+          <h2 id={HEAD} tabIndex={-1} className="text-headline-md font-semibold outline-none">
+            {g.head}
+          </h2>
         </CardTitle>
         <CardDescription>{g.hint}</CardDescription>
       </CardHeader>
@@ -465,27 +689,9 @@ export function GitHubTokens() {
                 </div>
               </div>
               {data.keychain &&
-                TOOLS.map((each) => {
-                  const { present, expires } = data.tools[each];
-                  return (
-                    <div key={each} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <div>
-                        <dt className="text-body-md font-medium">{g.names[each]}</dt>
-                        <dd className="text-body-md text-muted-foreground">{present ? g.present(expires && day(expires)) : g.absent}</dd>
-                      </div>
-                      <div className="flex gap-2">
-                        {present && (
-                          <Button variant="ghost" size="sm" onClick={() => show("remove", each)}>
-                            {g.remove}
-                          </Button>
-                        )}
-                        <Button variant={present ? "outline" : "default"} size="sm" onClick={() => show("save", each)}>
-                          {present ? g.replaceButton : g.saveButton}
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
+                TOOLS.map((each) => (
+                  <TokenRow key={each} tool={each} token={data.tools[each]} owner={owner} refused={each === "github" && refused} onRemove={() => show("remove", each)} onSave={() => show("save", each)} />
+                ))}
             </dl>
             {!data.keychain && (
               <Alert>
@@ -495,35 +701,31 @@ export function GitHubTokens() {
             )}
             {!data.keychain && data.repos && <NoKeychain actionsOnly />}
             {data.keychain && !data.asks && <p className="text-body-md text-warn">{g.noSecondGesture}</p>}
-            {data.repos && (
-              <div className="grid gap-2">
-                <div>
-                  <Button variant="outline" size="sm" onClick={() => void check()} disabled={checks === "busy"}>
-                    {checks === "busy" && <Spinner aria-hidden />}
-                    {g.check}
-                  </Button>
-                </div>
-                <div aria-live="polite">
-                  {checks === "failed" && <p className="text-body-md text-destructive">{g.checkFailed}</p>}
-                  {Array.isArray(checks) && (checks.length > 0 ? <Checks checks={checks} /> : <p className="text-body-md text-muted-foreground">{g.noChecks}</p>)}
-                </div>
-              </div>
+            {data.repos && <CheckNow checks={checks} onCheck={() => void check()} />}
+            {data.keychain && data.owners.some(({ tools }) => TOOLS.some((each) => tools[each].own)) && <AllTokens owners={data.owners} common={data.common} />}
+            {commonUseless(data) && (
+              <Alert className="flex flex-wrap items-center justify-between gap-3">
+                <AlertDescription className="text-body-md text-foreground">{g.useless}</AlertDescription>
+                <Button variant="outline" size="sm" onClick={() => show("common")}>
+                  {g.removeCommon}
+                </Button>
+              </Alert>
             )}
-            {data.keychain && <SaveDialog key={`save-${round}`} tool={tool} status={data} open={dialog === "save"} onOpenChange={close} onSaved={status.reload} />}
-            <LinkDialog key={`link-${round}`} project={project} repos={data.repos} open={dialog === "link"} onOpenChange={close} onDone={() => (status.reload(), setChecks(null))} />
+            {data.keychain && <SaveDialog key={`save-${round}`} tool={tool} status={data} open={dialog === "save"} onOpenChange={close} onSaved={changed} />}
+            <LinkDialog key={`link-${round}`} project={project} repos={data.repos} last={last} open={dialog === "link"} onOpenChange={close} onDone={changed} />
             <Confirm
               key={`unlink-${round}`}
               open={dialog === "unlink"}
               onOpenChange={close}
               title={g.unlinkTitle(project)}
-              text={g.unlinkText}
+              text={last ? g.unlinkLastText : g.unlinkText}
               action={g.unlink}
-              run={async () => {
+              last={last}
+              run={async (drop) => {
                 const reply = await post("/api/github/link", { remove: true });
                 if (reply.status !== 200) return failure(reply);
-                status.reload();
-                setChecks(null);
-                toast(g.unlinked(project));
+                toast(last && drop && !(await dropTokens(last)) ? g.tokensLeft(last.owner, removeCommands(last)) : g.unlinked(project));
+                changed();
                 return null;
               }}
             />
@@ -531,14 +733,35 @@ export function GitHubTokens() {
               key={`remove-${round}`}
               open={dialog === "remove"}
               onOpenChange={close}
-              title={g.removeTitle(g.names[tool])}
-              text={g.removeText}
+              title={g.removeTitle(g.inText(nameOf(tool, data.tools[tool], owner)))}
+              text={[g.removeText, afterwards(data, tool)].filter(Boolean).join(" ")}
               action={g.remove}
               run={async () => {
-                const reply = await post("/api/github/token/remove", data.tools[tool].own ? { tool, owner: data.owner } : { tool });
+                const reply = await post("/api/github/token/remove", data.tools[tool].own ? { tool, owner } : { tool });
                 if (reply.status !== 200) return failure(reply);
-                status.reload();
-                toast(g.removed(g.names[tool]));
+                toast(g.removed(nameOf(tool, data.tools[tool], owner)));
+                changed();
+                return null;
+              }}
+            />
+            <Confirm
+              key={`common-${round}`}
+              open={dialog === "common"}
+              onOpenChange={close}
+              title={g.removeCommonTitle}
+              text={g.removeCommonText(OWNERS_SINCE)}
+              action={g.removeCommon}
+              run={async () => {
+                const there = TOOLS.filter((each) => data.common[each].present);
+                for (const [i, each] of there.entries()) {
+                  const reply = await post("/api/github/token/remove", { tool: each });
+                  if (reply.status === 200) continue;
+                  if (i === 0) return failure(reply);
+                  changed();
+                  return g.commonHalf;
+                }
+                toast(g.commonRemoved);
+                changed();
                 return null;
               }}
             />

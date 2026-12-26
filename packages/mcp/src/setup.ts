@@ -291,6 +291,12 @@ export function entryArgs(entry: unknown): string[] {
  */
 export const fixedEntries = (home: string): Partial<Config> => fixedBy(clientServers(home, home).user[NAME]);
 
+/** F166-07 (K11): the same for the command a session in `root` starts, the closest to the project: local, .mcp.json, user. */
+export function fixedIn(home: string, root: string): Partial<Config> {
+  const { local, project, user } = clientServers(home, root);
+  return fixedBy(local[NAME] ?? project[NAME] ?? user[NAME]);
+}
+
 /** The same for one registered command. */
 export function fixedBy(entry: unknown): Partial<Config> {
   try {
