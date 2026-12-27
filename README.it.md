@@ -8,7 +8,7 @@
 
 Questo repository contiene:
 
-1. **Il server MCP** `@aigentrica/mcp`: gli agenti usabili come strumenti in qualsiasi progetto (Claude Code o un altro client MCP), senza copiarne a mano i prompt. Si installa una volta per computer con `npx -y @aigentrica/mcp@2.23.0 install` e dalla 2.13.0 si aggiorna da sola (vedi [packages/mcp/README.it.md](packages/mcp/README.it.md)). Chi non usa il terminale scarica l'installatore per Mac o Windows da [aigentrica.it/it/scarica](https://aigentrica.it/it/scarica).
+1. **Il server MCP** `@aigentrica/mcp`: gli agenti usabili come strumenti in qualsiasi progetto (Claude Code o un altro client MCP), senza copiarne a mano i prompt. Si installa una volta per computer con `npx -y @aigentrica/mcp@2.24.0 install` e dalla 2.13.0 si aggiorna da sola (vedi [packages/mcp/README.it.md](packages/mcp/README.it.md)). Chi non usa il terminale scarica l'installatore per Mac o Windows da [aigentrica.it/it/scarica](https://aigentrica.it/it/scarica).
 2. **Il catalogo**: i file di ruolo in [`agents/`](agents/) e il pacchetto `packages/catalog` che li legge. Il sito https://aigentrica.it presenta gli agenti a partire da questo catalogo.
 
 Sito e server MCP leggono la **stessa fonte**: i file Markdown di [`agents/`](agents/). Un ruolo si modifica in un solo punto e cambia in entrambi. Da F17 il codice del sito è in un repository privato, che legge il catalogo da `@aigentrica/mcp/catalog`: un ruolo modificato arriva sul sito con la versione successiva del pacchetto.
@@ -153,6 +153,7 @@ Le agenzie servono due volte: sono il **contenuto** del prodotto e sono anche il
 | F165 | Pannello facoltativo: `aigentrica-mcp panel --off` e `--on` e scelta durante l'installazione; a pannello spento le domande arrivano in chat; cronologia con un interruttore suo (`history --off` e `--on`) | completata (2.21.0) |
 | F166 | Impostazioni per progetto sopra quelle comuni: lingua, squadra, pannello, chiave di Stitch e un token GitHub per ogni proprietario; provenienza di ogni valore in `status`, `doctor` e nel pannello | completata (2.22.0) |
 | F167 | Pannello: qualunque fase in Piano, Backlog e Kanban con un selettore comune, «Tutti» corretto nei filtri, novità di ogni versione in Sistema e istruzioni degli agenti nell'ispettore | completata (2.23.0) |
+| F168 | Pannello: ogni progetto è a sé, con domande, avvisi, numeri e terminali solo suoi e degli altri il numero di domande in attesa; domande degli agenti in cima a Operazioni; Workspace come elenco dei progetti | completata (2.24.0) |
 | F119 | Repository pubblico pulito: storia fino a F86 più un commit, licenza MIT, CI su Linux, Mac e Windows, rilascio con provenance, `@aigentrica/mcp` 2.0.0 | completata (2.0.0) |
 | F118 | Pannello: Sistema nell'header, barra di Progetto in basso sugli schermi stretti, aggiornamento della versione dal pannello, Studio Design con stato e attivazione di Stitch | completata |
 
