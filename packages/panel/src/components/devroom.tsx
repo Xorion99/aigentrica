@@ -1,10 +1,14 @@
 // F153-09, F153-14, F154: the parts of the Dev Room around the terminals (f153-design.md §2, §3): the studio inside the view,
 // the agents' questions in a full-height column beside it, the full-window studio over them, and below 1024 px the strip with the questions
 // and the revisions waiting. Answers go to the panel, never to the terminal: nothing here writes in a terminal (plan/153).
-import { GripVerticalIcon, LayoutTemplateIcon, MessageCircleQuestionIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { MessageCircleQuestionIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CONTROL } from "@/components/forms";
 import { answerOf, usePanelContext } from "@/components/panel-context";
+import { SheetHandle, useOpener } from "@/components/sheet-edge";
+import { dropLinkToasts } from "@/components/toaster";
+import { DesignRequestRow, useDesignRequests } from "@/components/design-request";
+import { requestTitle } from "@/lib/design-requests";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,59 +18,10 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { t, time } from "@/lib/i18n";
 import { asker, optionLabel, sessionStart, type PanelQuestion } from "@/lib/model";
-import { navigate, studioHref, withoutStudio } from "@/lib/route";
-import { pendingReviews } from "@/lib/studio";
+import { navigate, previewOpen, studioHref, studioOpen, withoutStudio } from "@/lib/route";
 import { cn } from "@/lib/utils";
-import { useDesigns, Prototypes } from "@/views/prototypes";
-
-/**
- * The handle on the panel's left edge (F153-A11Y-03): dragged to the right the panel follows the pointer and beyond a third
- * of its width it closes, else it goes back; a click, Enter or Space closes it.
- */
-function Handle({ onClose }: { onClose: () => void }) {
-  const drag = useRef<{ x: number; dx: number } | null>(null);
-  const dragged = useRef(false);
-  const panel = (e: ReactPointerEvent<HTMLElement>) => e.currentTarget.parentElement!;
-  return (
-    <button
-      type="button"
-      aria-label={t.devroom.closeStudio}
-      className="absolute top-1/2 left-0 z-30 grid h-16 w-6 -translate-y-1/2 cursor-grab touch-none place-items-center rounded-r-md border border-l-0 bg-sidebar text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { x: e.clientX, dx: 0 };
-        dragged.current = false;
-        panel(e).style.transition = "none";
-      }}
-      onPointerMove={(e) => {
-        if (!drag.current) return;
-        drag.current.dx = Math.max(0, e.clientX - drag.current.x);
-        panel(e).style.transform = `translateX(${drag.current.dx}px)`;
-      }}
-      onPointerUp={(e) => {
-        const d = drag.current;
-        drag.current = null;
-        const el = panel(e);
-        el.style.transition = "";
-        if (!d || d.dx < 4) return; // a click: onClick closes
-        dragged.current = true;
-        if (d.dx > el.offsetWidth / 3) onClose();
-        else el.style.transform = "";
-      }}
-      onPointerCancel={(e) => {
-        drag.current = null;
-        panel(e).style.transition = "";
-        panel(e).style.transform = "";
-      }}
-      onClick={() => {
-        if (dragged.current) dragged.current = false;
-        else onClose();
-      }}
-    >
-      <GripVerticalIcon aria-hidden className="size-4" />
-    </button>
-  );
-}
+import { useDesigns } from "@/hooks/use-designs";
+import { Prototypes } from "@/views/prototypes";
 
 /**
  * The Design Studio over the Dev Room (§3), open with «studio=1» in the address: so Back closes it and a copied address
@@ -75,21 +30,15 @@ function Handle({ onClose }: { onClose: () => void }) {
  */
 export function StudioSheet() {
   const { route } = usePanelContext();
-  const open = route.view === "devroom" && route.params.get("studio") === "1";
+  const open = studioOpen(route);
   const close = () => navigate(withoutStudio(route));
-  // F153-A11Y-04: at the close the focus goes back where the studio was opened from («Design Studio», «Open in the
-  // studio»), taken when it opens; an address opened directly goes back to the view's title.
-  const [wasOpen, setWasOpen] = useState(open);
-  const [opener, setOpener] = useState<HTMLElement | null>(null);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setOpener(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
-  }
+  const back = useOpener(open);
   // F168 (A8): another project chosen in the studio's bar takes the whole Dev Room away, and this sheet with it, before
   // it can give the focus back: it goes to the title of the new one.
   const shown = useRef(open);
   useEffect(() => {
     shown.current = open;
+    if (open) dropLinkToasts();
   }, [open]);
   useEffect(
     () => () => {
@@ -97,7 +46,6 @@ export function StudioSheet() {
     },
     [],
   );
-  const back = () => (opener?.isConnected ? opener : document.getElementById("view-title"));
   return (
     <Sheet open={open} onOpenChange={(next) => !next && close()}>
       <SheetContent
@@ -106,12 +54,13 @@ export function StudioSheet() {
         initialFocus={() => document.getElementById("studio-title")}
         finalFocus={back}
         aria-labelledby="studio-title"
-        className="w-full! max-w-none! gap-0 border-l-0 p-0"
+        // F169-UX-05: the notices clear of the bar with «Answer» below 1024 px, and of the form in the right column above it.
+        className="w-full! max-w-none! gap-0 border-l-0 p-0 [--toast-bottom:6rem] lg:[--toast-bottom:1rem] lg:[--toast-left:1rem] lg:[--toast-right:auto]"
       >
         {open && (
           <>
             <Prototypes key={route.params.get("design") ?? ""} onClose={close} />
-            <Handle onClose={close} />
+            <SheetHandle edge="left" label={t.devroom.closeStudio} onClose={close} />
           </>
         )}
       </SheetContent>
@@ -122,24 +71,27 @@ export function StudioSheet() {
 
 /**
  * F153-14: the studio inside the Dev Room, above the terminals (the F152 mockup), always there, empty without prototypes.
- * Not mounted while the studio is at full window: one studio at a time, so its shortcuts are not doubled.
+ * Not mounted while the studio is at full window or the preview is open: one at a time, so its shortcuts are not doubled and
+ * the app runs in one frame.
  */
 export function EmbeddedStudio({ barSlot }: { barSlot: HTMLElement | null }) {
   const { route } = usePanelContext();
-  if (route.params.get("studio") === "1") return null;
+  if (studioOpen(route) || previewOpen(route)) return null;
   return <Prototypes key={route.params.get("design") ?? ""} embedded barSlot={barSlot} onClose={() => navigate(studioHref(Object.fromEntries(route.params)))} />;
 }
 
 const OTHER = "\u0000other";
 
+/** The tab of the questions in the right column (devroom-tabs.tsx). */
+export const QUESTIONS_TAB = "devroom-questions";
+
 /**
  * One question (F154-08, the user's choice 2026-12-24): the options one under the other, as in Claude Code's list, then
  * «Other» with a field always in view, then «Details» on the left and «Send» on the right. Choosing does not send. The
  * draft is the attention Sheet's: «Other» is its note, alone (its radio clears the options) or as a note on the chosen
- * option. A question of the design tool (a review, the notice, the authorisation: approving needs the screen in view)
- * keeps only «Details». The descriptions only in the column (`stacked`): the strip keeps the terminals' height.
+ * option. The requests of the design tool are not here: they are answered in the studio (F169). The descriptions only in the column (`stacked`): the strip keeps the terminals' height.
  */
-function QuestionRow({ question, index, count, stacked = false }: { question: PanelQuestion; index: number; count: number; stacked?: boolean }) {
+export function QuestionRow({ question, index, count, stacked = false }: { question: PanelQuestion; index: number; count: number; stacked?: boolean }) {
   const ctx = usePanelContext();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -157,7 +109,6 @@ function QuestionRow({ question, index, count, stacked = false }: { question: Pa
     setError(null);
     ctx.setAnswer(question.id, { ...draft, ...patch });
   };
-  const list = question.kind !== "design";
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (draft.choices.length === 0 && draft.note.trim() === "") return setError(t.devroom.pickOrOther);
@@ -170,9 +121,9 @@ function QuestionRow({ question, index, count, stacked = false }: { question: Pa
     sentFrom.current = failed ? from : null;
     setError(failed);
     if (failed) return;
-    // F154-08 (2.4.3): the question goes, so the focus moves to the next one, else to the column's title or the terminal.
+    // F154-08 (2.4.3): the question goes, so the focus moves to the next one, else to the column's tab or the terminal.
     const next = form.nextElementSibling?.querySelector<HTMLElement>("input:not([type=hidden]), button");
-    (next ?? (stacked ? document.getElementById(QUESTIONS_TITLE) : document.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) textarea")))?.focus();
+    (next ?? (stacked ? document.getElementById(QUESTIONS_TAB) : document.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) textarea")))?.focus();
   };
   const choice = (o: PanelQuestion["options"][number], control: ReactNode) => {
     const { text, recommended } = optionLabel(o.label);
@@ -229,48 +180,44 @@ function QuestionRow({ question, index, count, stacked = false }: { question: Pa
             </span>
           </div>
         </div>
-        {list && (
-          <div className={cn("flex flex-col pl-5", !stacked && "max-h-28 overflow-y-auto")}>
-            {question.multiple ? (
-              <>
-                {question.options.map((o) =>
-                  choice(
-                    o,
-                    <Checkbox
-                      className={CONTROL}
-                      checked={draft.choices.includes(o.label)}
-                      onCheckedChange={(checked) => set({ choices: checked ? [...draft.choices, o.label] : draft.choices.filter((c) => c !== o.label) })}
-                    />,
-                  ),
-                )}
-                {other}
-              </>
-            ) : (
-              <RadioGroup
-                className="gap-0"
-                value={draft.choices[0] ?? (otherPicked || draft.note.trim() !== "" ? OTHER : "")}
-                onValueChange={(value) => {
-                  setOtherPicked(value === OTHER);
-                  set({ choices: value === OTHER || !value ? [] : [String(value)] });
-                }}
-              >
-                {question.options.map((o) => choice(o, <RadioGroupItem value={o.label} className={CONTROL} />))}
-                {other}
-              </RadioGroup>
-            )}
-          </div>
-        )}
+        <div className={cn("flex flex-col pl-5", !stacked && "max-h-28 overflow-y-auto")}>
+          {question.multiple ? (
+            <>
+              {question.options.map((o) =>
+                choice(
+                  o,
+                  <Checkbox
+                    className={CONTROL}
+                    checked={draft.choices.includes(o.label)}
+                    onCheckedChange={(checked) => set({ choices: checked ? [...draft.choices, o.label] : draft.choices.filter((c) => c !== o.label) })}
+                  />,
+                ),
+              )}
+              {other}
+            </>
+          ) : (
+            <RadioGroup
+              className="gap-0"
+              value={draft.choices[0] ?? (otherPicked || draft.note.trim() !== "" ? OTHER : "")}
+              onValueChange={(value) => {
+                setOtherPicked(value === OTHER);
+                set({ choices: value === OTHER || !value ? [] : [String(value)] });
+              }}
+            >
+              {question.options.map((o) => choice(o, <RadioGroupItem value={o.label} className={CONTROL} />))}
+              {other}
+            </RadioGroup>
+          )}
+        </div>
       </fieldset>
       <div className="flex flex-wrap items-center justify-between gap-2 pl-5">
         <Button type="button" size="sm" variant="ghost" onClick={() => ctx.setAttentionOpen(true)}>
           {t.devroom.details}
         </Button>
-        {list && (
-          <Button type="submit" size="sm" disabled={busy || ctx.offline} aria-describedby={error ? `${id}-error` : undefined}>
-            {busy && <Spinner aria-hidden />}
-            {t.devroom.send}
-          </Button>
-        )}
+        <Button type="submit" size="sm" disabled={busy || ctx.offline} aria-describedby={error ? `${id}-error` : undefined}>
+          {busy && <Spinner aria-hidden />}
+          {t.devroom.send}
+        </Button>
       </div>
       {error && (
         <p id={`${id}-error`} role="alert" className="pl-5 text-body-sm text-destructive">
@@ -282,43 +229,19 @@ function QuestionRow({ question, index, count, stacked = false }: { question: Pa
 }
 
 /**
- * F153-A11Y-07: a polite live region says only what arrived (the first question, else the first revision waiting); the
+ * F153-A11Y-07: a polite live region says only what arrived (the first question, else the first design request); the
  * focus does not move by itself. One for the whole Dev Room, whether the questions are in the strip or in the side column.
  */
 export function DevRoomAnnouncer() {
   const { panel } = usePanelContext();
-  const reviews = pendingReviews(useDesigns().data ?? []);
-  const first = panel?.questions[0];
-  const announce = first ? t.devroom.announceQuestion(first.question) : reviews[0] ? t.devroom.announceReview(t.devroom.review(reviews[0].n, reviews[0].name)) : "";
+  const designs = useDesigns().data ?? [];
+  const first = panel?.questions.find((q) => q.kind !== "design");
+  const request = useDesignRequests()[0];
+  const announce = first ? t.devroom.announceQuestion(first.question) : request ? t.devroom.announceRequest(requestTitle(designs, request)) : "";
   return (
     <p role="status" className="sr-only">
       {announce}
     </p>
-  );
-}
-
-const QUESTIONS_TITLE = "devroom-questions";
-
-/**
- * The agents' questions in the Dev Room's right column, 1/3 of the width at full height (F154, the user's choice
- * 2026-12-24): every open question, with its list and «Details».
- */
-export function QuestionsColumn() {
-  const { panel } = usePanelContext();
-  const questions = panel?.questions ?? [];
-  return (
-    <aside aria-labelledby={QUESTIONS_TITLE} className="flex min-h-0 min-w-0 flex-1 flex-col border-l bg-sidebar">
-      <h2 id={QUESTIONS_TITLE} tabIndex={-1} className="eyebrow border-b px-3 py-2 outline-none">
-        {t.devroom.questions}
-      </h2>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {questions.length === 0 ? (
-          <p className="p-3 text-body-sm text-muted-foreground">{t.devroom.noQuestions}</p>
-        ) : (
-          questions.map((q, i) => <QuestionRow key={q.id} question={q} index={i} count={questions.length} stacked />)
-        )}
-      </div>
-    </aside>
   );
 }
 
@@ -330,24 +253,18 @@ export function QuestionsColumn() {
  */
 export function DevRoomStrip({ className }: { className?: string }) {
   const { panel } = usePanelContext();
-  const questions = panel?.questions ?? [];
-  const reviews = pendingReviews(useDesigns().data ?? []);
+  const questions = (panel?.questions ?? []).filter((q) => q.kind !== "design");
+  const requests = useDesignRequests();
   const [open, setOpen] = useState(false);
   const first = questions[0];
-  const count = (first ? 1 : 0) + reviews.length;
+  const count = (first ? 1 : 0) + requests.length;
   if (count === 0) return null;
-  const shown = open ? reviews : first ? [] : reviews.slice(0, 1);
+  const shown = open ? requests : first ? [] : requests.slice(0, 1);
   return (
     <section aria-label={t.devroom.strip} className={cn("max-h-60 shrink-0 overflow-y-auto", className)}>
       {first && <QuestionRow key={first.id} question={first} index={0} count={questions.length} />}
-      {shown.map((r) => (
-        <div key={`${r.design}/${r.screen}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warn/30 bg-warn/5 px-3 py-1.5">
-          <LayoutTemplateIcon aria-hidden className="size-4 shrink-0 text-warn" />
-          <span className="min-w-0 flex-1 text-body-sm">{t.devroom.review(r.n, r.name)}</span>
-          <Button size="sm" variant="outline" onClick={() => navigate(studioHref({ design: r.design, screen: r.screen, rev: String(r.n), compare: "" }))}>
-            {t.devroom.openInStudio}
-          </Button>
-        </div>
+      {shown.map((q) => (
+        <DesignRequestRow key={q.id} question={q} />
       ))}
       {count > 1 && (
         <Button variant="ghost" size="sm" aria-expanded={open} className="w-full justify-start rounded-none border-b border-warn/30" onClick={() => setOpen(!open)}>

@@ -13,6 +13,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { lastTaskId, newSessionId, openHistory, projectHistory, projectKey, savedSessions } from "./history.ts";
 import { agentSession, pageFiles, parseAnswer, PREVIEW_FORWARD, sessionPanel, withForward } from "./panel.ts";
+import { questionsDir } from "./projects.ts";
 import { pendingQuestions, writeAnswer } from "./questions.ts";
 import { startSession } from "./sessions.ts";
 import { VERSION } from "./prompt.ts";
@@ -234,7 +235,7 @@ test("with --panel: open_panel on the single panel, ask_user answered through th
   );
   try {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ["agent", "ask_user", "check", "design", "eval", "library", "list_agents", "open_panel", "report"]);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ["agent", "ask_user", "ask_user_design", "check", "design", "eval", "library", "list_agents", "open_panel", "report"]);
     const texts = (result: Record<string, unknown>) => (result.content as { text: string }[]).map((c) => c.text);
     const waitOpened = async (n: number) => {
       for (let i = 0; i < 300 && opened().length < n; i++) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -347,7 +348,23 @@ test("F108-04: the design tool with a real client: the server asks through the f
     assert.equal(file().notice.version, 1);
     assert.match(text(await design({ action: "store", screen: "home", name: "Home", device: "mobile", html: "<p>1</p>", source: "stitch", stitch_screen: "s1" })), /Revisione 1 archiviata/);
 
-    const review = design({ action: "review", screen: "home" });
+    // F169: the questions have their own tool, and the file says what the studio opens on.
+    const asks = (args: Record<string, unknown>) => client.callTool({ name: "ask_user_design", arguments: { project: "shop", ...args } });
+    const pending = async () => {
+      for (let i = 0; i < 200 && pendingQuestions(dir).length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+      return pendingQuestions(dir)[0]!;
+    };
+    // F169-UX-01: a panel before 2.25.0 lets a note go without an option: the agent gets the words, nothing is recorded.
+    const lone = asks({ action: "review", screen: "home" });
+    const q = await pending();
+    assert.deepEqual("design" in q && q.design, { action: "review", project: "shop", screen: "home", revision: 1 });
+    assert.equal(writeAnswer(dir, { project: q.project, session: q.session, qid: q.qid }, { choices: [], note: "Totale più grande" }), "bad");
+    writeFileSync(join(questionsDir(dir), q.project, `${q.session}-${q.qid}.answer.json`), JSON.stringify({ version: 1, packageVersion: "2.24.0", qid: q.qid, choices: [], note: "Totale più grande", answeredAt: new Date().toISOString() }));
+    assert.match(text(await lone), /senza scegliere un'opzione: «Totale più grande»/);
+    assert.equal(file().screens.home.revisions[0].state, "in_review");
+    assert.equal((await asks({ action: "brief", text: "x" })).isError, true, "only the actions that ask");
+
+    const review = asks({ action: "review", screen: "home" });
     assert.match(await answer("Approva", "Chiara"), /revisione 1 della schermata «home»/);
     assert.match(text(await review), /^Revisione approvata\.\nNota dell'utente: Chiara$/);
     assert.deepEqual([file().screens.home.revisions[0].state, file().screens.home.revisions[0].reason], ["approved", "Chiara"]);

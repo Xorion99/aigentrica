@@ -2,6 +2,25 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.25.0 — 2026-12-27
+
+### Nuovo
+- **Il design si approva in Studio Design.** Una scheda nuova, «Da approvare», ha le richieste di design degli agenti del progetto. Ne scegli una e hai la sua schermata e la sua revisione sulla tela, con accanto approva, chiedi modifiche o rifiuta. Sul telefono il modulo si apre dal basso, con la schermata ancora in vista. F169.
+- **Il pulsante «Studio Design» dice quando c'è qualcosa da approvare**: cambia colore, mostra quante richieste aspettano e ti porta alla più vecchia. L'avviso di una richiesta nuova ha un link che porta lì. F169.
+- **Richieste scadute.** Quando un agente non aspetta più la tua risposta, lo studio lo dice e ti dà la frase per riavere la richiesta. F169.
+- **Conversazione e Decisioni nella Dev Room**, in due schede accanto alle domande degli agenti: gli ultimi 10 messaggi delle sessioni accese, le decisioni da prendere e le tue ultime 5 risposte. F169.
+- **Anteprima a tutta vista.** «Tutta vista», sulla tela della Dev Room, apre la tua app, il prototipo o tutti e due a grandezza reale su tutta la finestra. I terminali continuano. Da 1024 px in su. F169.
+- **Il tool `ask_user_design`**, con cui gli agenti chiedono revisioni, import da Stitch, avviso su Stitch e autorizzazione a sviluppare. `design` accetta ancora quelle azioni, quindi gli `AGENTS.md` dei tuoi progetti non vanno cambiati. F169.
+
+### Cambiato
+- **La Dev Room serve a sviluppare.** Progetti e percorsi stanno solo in Studio Design; sotto «Vista» una riga dice quale schermata e revisione stai guardando. F169.
+- Una richiesta di design in Operazioni, nella Dev Room, in «Serve la tua attenzione» e nei dettagli di un agente è una riga che apre lo studio, non più un modulo. F169.
+- «Collega» è un'icona sulla stessa riga della porta. F169.
+
+### Corretto
+- **Una richiesta di design con la sola nota andava persa**: il pannello la dava per inviata, ma l'agente non riceveva la risposta. Ora serve un'opzione, e il pannello lo dice. F169.
+- Con un pannello laterale aperto, gli avvisi si raggiungono e si chiudono da tastiera. F169.
+
 ## 2.24.0 — 2026-12-27
 
 ### Nuovo

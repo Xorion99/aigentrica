@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appLabel, appShown, appState, canvasMode, chooseCanvas, onRoute, savedApps } from "./app.ts";
+import { appLabel, appShown, appState, besideFits, canvasMode, chooseCanvas, deviceChange, modeChange, onRoute, savedApps } from "./app.ts";
 import type { Version } from "./studio.ts";
 
 const PANEL = 29_990;
@@ -55,4 +55,24 @@ test("the canvas's device and the screen beside the app; why a view cannot be us
   assert.deepEqual(on({ canvas: "compare" }), ["compare", "mobile", "/pay-mobile", {}]);
   assert.deepEqual(on({}, 0, []), ["app", "mobile", undefined, { prototype: "noPrototypes", compare: "noPrototypes" }]);
   assert.deepEqual(on({ canvas: "compare" }, null, [], false), ["compare", "mobile", undefined, {}], "nothing is refused while the prototypes are read");
+});
+
+test("another device or view, for the Dev Room and the preview alike (F169)", () => {
+  const group = { route: "/pay", planned: true, versions: [] as Version[] };
+  const version = (device: Version["device"], toDo = false) => ({ id: `pay-${device}`, device, toDo, group }) as unknown as Version;
+  group.versions = [version("mobile"), version("desktop"), version("tablet", true)];
+  const selection = { versions: group.versions, version: group.versions[0] };
+  assert.deepEqual(deviceChange("app", selection, "tablet"), { device: "tablet" }, "the app shows any device");
+  assert.deepEqual(deviceChange("compare", selection, "desktop"), { screen: "pay-desktop", device: "desktop", rev: "", compare: "", canvas: "compare" });
+  assert.equal(deviceChange("compare", selection, "tablet")?.canvas, "prototype", "nothing to compare with a screen to do");
+  assert.equal(deviceChange("prototype", { versions: [], version: undefined }, "mobile"), null, "no screen of the route on that device");
+  const choice = chooseCanvas({ device: "desktop", canvas: "app" }, selection, 1, true);
+  assert.deepEqual(modeChange("app", choice, selection.version), { canvas: "app", device: "desktop" });
+  assert.deepEqual(modeChange("compare", choice, selection.version), { canvas: "compare", device: "desktop", screen: "pay-desktop", rev: "", compare: "" });
+});
+
+test("side by side in the preview only if both fit at their real size (F169, R56)", () => {
+  assert.deepEqual([875, 876, 1024].map((w) => besideFits("mobile", w)), [false, true, true]);
+  assert.deepEqual([1440, 1735, 1736].map((w) => besideFits("tablet", w)), [false, false, true]);
+  assert.equal(besideFits("desktop", 5000), false);
 });

@@ -2,7 +2,7 @@
 // from the panel's check, the address of a screen in «Compare» and the addresses saved in this browser. The rules of the
 // address itself are the server's too (packages/mcp/src/app-frame.ts).
 import { appAddress, type AppAddress, type AppCheck } from "../../../mcp/src/app-frame.ts";
-import { DEVICES, type Device, type Selection, type Version } from "./studio.ts";
+import { DEVICES, FRAME, GAP, versionFor, type Device, type Selection, type Version } from "./studio.ts";
 
 export const CANVASES = ["prototype", "app", "compare"] as const;
 export type CanvasMode = (typeof CANVASES)[number];
@@ -80,3 +80,23 @@ export function savedApps(raw: unknown, panelPort: number): Record<string, AppAd
     }),
   );
 }
+
+/** What the address takes for another device: the app alone shows any, the prototype needs a screen of the route; null without one. */
+export function deviceChange(shows: CanvasMode, { versions, version }: Pick<Selection, "versions" | "version">, device: Device): Record<string, string> | null {
+  if (shows === "app") return { device };
+  const target = versionFor(version?.group, device);
+  if (!target) return null;
+  const stored = versions.some((v) => v.id === target.id && !v.toDo);
+  return { screen: target.id, device, rev: "", compare: "", canvas: shows === "compare" && stored ? "compare" : "prototype" };
+}
+
+/** What the address takes for another view: the device chosen for the app stays if the route has it; only «Compare» may need the screen of another route. */
+export function modeChange(next: CanvasMode, { wanted, beside, device }: CanvasChoice, version: Version | undefined): Record<string, string> {
+  const target = { app: undefined, prototype: versionFor(version?.group, wanted) ?? version, compare: beside }[next];
+  // The revision in view stays, unless the screen changes with the device.
+  return { canvas: next, device: target?.device ?? device, ...(target && target.id !== version?.id ? { screen: target.id, rev: "", compare: "" } : {}) };
+}
+
+/** F169 (R56): the space around the frames of the full-view preview, and whether two of a device fit side by side at their real size. A desktop takes all the room, so never. */
+export const PREVIEW_MARGIN = 24;
+export const besideFits = (device: Device, width: number): boolean => device !== "desktop" && FRAME[device].w * 2 + GAP + PREVIEW_MARGIN * 2 <= width;

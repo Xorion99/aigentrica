@@ -37,7 +37,7 @@ For each tool, command and page: whether it stays on your computer or what leave
 | `check`, tool and command | nothing: they read `plan/` and `audit/` of the project folder; for a project registered with `projects github`, read-only requests to `api.github.com` with your token for its state (milestones, issues, labels, dependencies, last Actions run) |
 | `eval`, tool and command | nothing: they copy a test case of the package into a temporary folder and write the result in `~/.aigentrica/eval/` |
 | `report`, `ask_user`, `open_panel` and the [panel](#local-panel) | nothing: a page on `127.0.0.1`, one for every project, which reads `plan/`, `audit/`, `git status` and Claude Code's token counts of the projects you registered; from 1.16.0 calls, reports, questions and answers also go to the [session history](#session-history) in `~/.aigentrica/history/`; from 2.8.0 questions and answers pass through files in `~/.aigentrica/questions/`; for a project registered with `projects github`, Plan, Roadmap, Backlog and Kanban read its state from `api.github.com`, every 5 minutes or with «Refresh from GitHub»; from 2.11.0 the writes you approve in its page go to the state repository on `api.github.com` ([Approved writes on GitHub](#approved-writes-on-github)); from 2.15.1, without a keychain, «Update plan/» runs `git pull --ff-only` in the state folder after your confirmation: git contacts that folder's remote with your own credentials; from 2.16.0 the [Dev Room](#dev-room-and-terminal) asks the port of your app, on this computer, whether it answers |
-| `design` (with the panel) | nothing: it writes `design/<project>/` of the project folder (brief, screens' HTML, `design.json`) and asks your approvals in the panel. Stitch is an MCP server of your client: AIgentrica never calls it. In the panel the preview of a screen loads Tailwind's CDN and Google Fonts, which the screens of Stitch use (see [Design Studio](#design-studio)) |
+| `design` (with the panel) | nothing: it writes `design/<project>/` of the project folder (brief, screens' HTML, `design.json`), and `ask_user_design` asks your approvals in the panel. Stitch is an MCP server of your client: AIgentrica never calls it. In the panel the preview of a screen loads Tailwind's CDN and Google Fonts, which the screens of Stitch use (see [Design Studio](#design-studio)) |
 | `history` | nothing: it shows or deletes the [session history](#session-history) |
 | `projects` | nothing: it lists, adds or removes projects in `~/.aigentrica/projects.json`, the registry the [panel](#one-panel-for-every-project) reads; `projects github` writes there the names of the two GitHub repositories; from 2.22.0 `projects agents` and `projects panel` write the [settings of one project](#settings-of-one-project) in `~/.aigentrica/project-settings.json` |
 | `token` | `token set` checks the token's permissions with a few read requests to `api.github.com` on the repositories in the registry that the token is for (`token set github.write`: Metadata and Issues on the state repository only); the tokens stay in the system keychain (macOS, Linux), never in a file or an environment variable; `token status` and `token remove` send nothing |
@@ -64,7 +64,7 @@ You need Node 22 or later, with npm. The [automatic update](#automatic-update) n
 **Once per computer (recommended)**, for Claude Code:
 
 ```sh
-npx -y @aigentrica/mcp@2.24.0 install
+npx -y @aigentrica/mcp@2.25.0 install
 ```
 
 From 2.13.0 it installs the package with `npm install -g` (the `aigentrica-mcp` command of your terminal), places a small launcher in `~/.aigentrica/launcher/`, installs a first verified version in `~/.aigentrica/versions/` and registers the launcher in Claude Code with `user` scope: every project you open already has AIgentrica, and nothing of AIgentrica's installation goes into your projects. From then on AIgentrica [updates by itself](#automatic-update), without reinstalling, reconnecting or reloading the window. Restart Claude Code once and check with `claude mcp list`. Run again, it leaves a registration that is already right as it is; one to replace keeps its options and variables. From 2.20.2, over an older version it installs its own at once, with the same checks as the automatic update; if it cannot, the older one stays in use and it says why. At the end, from 2.21.0, the first installation asks whether to use the [panel](#local-panel): with a yes it makes the icon and opens the page, with a no it does neither. Run again it asks only about the icon, and nothing if the panel is off; without an interactive terminal the panel is on and it prints the commands.
@@ -76,7 +76,7 @@ The server options (`--lang`, `--agents`, `--no-panel`, `--no-history`, `--no-up
 **Without installing anything**, for Claude Code, without the automatic update:
 
 ```sh
-npx -y @aigentrica/mcp@2.24.0 add
+npx -y @aigentrica/mcp@2.25.0 add
 ```
 
 It registers the server started with npx (on Windows `cmd /c npx`), which downloads the package to its cache on first start, with `user` scope. The version stays the one you set: the server only tells you when a new one is out.
@@ -84,10 +84,10 @@ It registers the server started with npx (on Windows `cmd /c npx`), which downlo
 **By hand in Claude Code**, without `install` or `add` and without the automatic update:
 
 ```sh
-claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.24.0
+claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.25.0
 ```
 
-On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.24.0`.
+On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.25.0`.
 
 **Other MCP clients**: add the server to the client configuration, usually a JSON file like this:
 
@@ -96,7 +96,7 @@ On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica
   "mcpServers": {
     "aigentrica": {
       "command": "npx",
-      "args": ["-y", "@aigentrica/mcp@2.24.0"]
+      "args": ["-y", "@aigentrica/mcp@2.25.0"]
     }
   }
 }
@@ -109,7 +109,7 @@ On Windows:
   "mcpServers": {
     "aigentrica": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.24.0"]
+      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.25.0"]
     }
   }
 }
@@ -118,7 +118,7 @@ On Windows:
 **Least privilege.** Without the launcher, so without the automatic update: you update by hand as before. Install the package in its own folder and start it with Node's permission model: the server can only read that folder, and Node blocks file writes, network connections and child processes. The server needs none of them, so it works the same; the permissions limit the damage of any future defect. With these permissions the version check does not run: add `--no-update-check` at the end of the command. The [panel](#local-panel) does not start with these permissions. The `check` tool cannot read `plan/` and `audit/` and says so, instead of answering «no format problems»: to use it add another `--allow-fs-read` with the project folder.
 
 ```sh
-npm install -g --ignore-scripts @aigentrica/mcp@2.24.0
+npm install -g --ignore-scripts @aigentrica/mcp@2.25.0
 npm root -g
 ```
 
@@ -211,7 +211,7 @@ Put the task in quotes: Claude Code splits arguments on spaces.
 **Squad.** With `--agents` the server loads only the agents you list: agent ids and department codes, comma-separated, case-insensitive. For example the whole software department plus the accessibility agent:
 
 ```sh
-npx -y @aigentrica/mcp@2.24.0 install --agents aisa,aiwda-08
+npx -y @aigentrica/mcp@2.25.0 install --agents aisa,aiwda-08
 ```
 
 The command menu shows only the squad's prompts, and `list_agents` and `agent` see only those agents too. Without `--agents` all the agents are available. An unknown id or code stops the server with a message naming it, in the client's logs. In Claude Code prompts do not enter the model's context (we checked with `/context`): a squad makes the menu shorter, it does not save tokens.
@@ -515,7 +515,7 @@ aigentrica-mcp panel --on
 
 - **Questions** arrive in the chat, with the client's choice menu if it has one. `ask_user` stays among the tools and tells the model to ask there: the `AGENTS.md` files of your projects need no change.
 - **Agent calls and reports** are still saved on your computer, in the [session history](#session-history), which has a switch of its own. Questions asked in the chat are not saved.
-- **The [Design Studio](#design-studio)** needs the panel: `design` says so and does nothing.
+- **The [Design Studio](#design-studio)** needs the panel: `design` and `ask_user_design` say so and do nothing.
 - **To see the page once**, use `aigentrica-mcp panel` or the icon: it stays off for the sessions.
 
 The `--no-panel` or `--panel` option in the server command wins over this choice: if there is one, `panel --on` and `--off` say so and print the command that removes it.
@@ -546,7 +546,8 @@ For the panel the model has four more tools; with the panel off they answer as d
 | `open_panel` | none | opens the page in the browser; with a page already open, it shows a notice there with «Go to the project» instead of opening another; from 2.14.0 it returns an address, with a one-time code, only if the browser does not start |
 | `ask_user` | `question`, 2–4 `options` (`label`, `description`), optional `header` and `multiple` | shows the choice in the page and returns the answer |
 | `report` | agent `id`, `summary` (at most 4000 characters) | saves in the panel the report of what the agent did; each agent's text asks to send it at the end of the task. From 0.15.0, if the handover lacks an outcome, findings or open questions, it saves it anyway and tells the model |
-| `design` | `action` (`brief`, `screens`, `notice`, `store`, `review`, `authorise`, `import`), `project` and the fields of the action | the [Design Studio](#design-studio): saves briefs and screens in `design/`, reads the screens of the plan, asks the notice, the reviews, the authorisation and the imports from Stitch in the page |
+| `design` | `action` (`brief`, `screens`, `store`), `project` and the fields of the action | the [Design Studio](#design-studio): saves briefs and screens in `design/` and reads the screens of the plan; it still accepts the actions of `ask_user_design`, which were here until 2.24.0 |
+| `ask_user_design` | `action` (`notice`, `import`, `review`, `authorise`), `project`, `screen` for a review, `screens` for an import | from 2.25.0, asks you in the page the notice about Stitch, the imports from Stitch, the reviews and the authorisation, and returns your answer |
 
 If the page is not open, `ask_user` opens it. The client waits for the answer as long as the server sends progress notifications (up to 4 hours; 25 minutes with a client that does not request them), then the agent asks in the terminal. The client's own questions, such as tool permissions, stay in the client.
 
@@ -589,7 +590,9 @@ From the project's terminal, or in Claude Code with `!aigentrica-mcp panel` (the
 
 From 2.15.0 Project › Dev Room opens your computer's shell in a registered project's folder, as in the VS Code terminal: zsh or bash on macOS, PowerShell, cmd or Git Bash on Windows (a Git Bash installed for your user only is found with `CLAUDE_CODE_GIT_BASH_PATH`). There you write `claude`, or anything else, with your own access and its costs: the panel starts no commands, never writes in the terminal, and neither saves nor sends its text. On Linux the terminal is not available yet.
 
-- **The view.** From 2.16.0, from 1024 px up, two columns under the studio's bar. On the left, two thirds of the width: «Environment» and «Projects» (the studio's Layers) beside the canvas, and below them the terminals in tabs, with a handle for their height (drag, ↑ ↓, double click), remembered in the browser. On the right the agents' questions at full height, answered without leaving the view: the options as a list, «Other» for an answer of your own or a note, then «Send». The panel's sidebar is collapsed there unless you open it. A revision waiting opens in the full-window studio, where it is approved. Below 1024 px only the terminals, with a bar for the studio, the app and the questions.
+- **The view.** From 2.16.0, from 1024 px up, two columns under the studio's bar. On the left, two thirds of the width: «Environment» beside the canvas, and below them the terminals in tabs, with a handle for their height (drag, ↑ ↓, double click), remembered in the browser. On the right, at full height, from 2.25.0 three tabs: **Agents' questions**, answered without leaving the view (the options as a list, «Other» for an answer of your own or a note, then «Send»), **Conversation**, with the last 10 messages of the live sessions, and **Decisions**, with those to make and your last 5 answers. A new question does not change the tab you are on: its number goes up. The panel's sidebar is collapsed there unless you open it. Below 1024 px only the terminals, with a bar for the studio, the app and the questions.
+- **Designs are approved in the studio.** From 2.25.0 the Dev Room is for development: projects, routes and design approvals are only in the [Design Studio](#design-studio). With «Prototype» or «Compare», under «View», a line says which screen and revision you are looking at, with «Change». A design request is a row with «Open in Design Studio»; the «Design Studio» button changes colour and says how many there are, and leads to the oldest.
+- **Full-view preview.** From 2.25.0, from 1024 px up, «Full view» at the top right of the canvas opens the app, the prototype or both at their real size, without zoom: phone and tablet in the middle, the computer over the whole window. Device and view change from the bar at the top and stay after you close it. «Compare» puts them side by side if they fit, otherwise it shows one at a time. Close it with the ×, with the handle at the top (a click, or drag it down), with Esc or with Back; with the focus inside the app Esc goes to the app. The terminals go on; the app starts again from the address you wrote.
 - **Your app.** From 2.16.0 the canvas also shows the project's app. Start it yourself in the terminal, then write its port in «Environment» (`3000`, or an address such as `localhost:5173/app`) and press «Connect»: the panel does not start or stop the server and does not read its output, it only asks the port whether it answers, every 5 seconds until it does. «View» chooses Prototype, App or Compare, where the app opens on the route of the screen beside it; the device applies to both. The address is saved per project in the browser, only `localhost` and never the panel's port. If the app forbids being shown inside another page (`X-Frame-Options`, `frame-ancestors`) the panel says so and offers «Open in the browser»; use it also to sign in, because the browser does not send the app's `SameSite` Lax (the default) or Strict cookies in the frame.
 - **The app's frame.** The app runs in a sandboxed frame of another origin, which reaches neither the panel nor the terminal. After you click in it, though, its code can take the keyboard focus: the terminal takes it back when the pointer is elsewhere in the page, but the first keys, or all of them if the pointer stays over the studio or outside the window, may reach the app. Connect only apps whose code you trust.
 - **Terminals.** «New terminal» opens in the project you have open; the arrow beside it chooses the shell. They stay alive while you move between views and projects, and close with the page, after the browser's confirmation. A paste of several lines, or with control characters, asks to confirm before reaching the shell. Ctrl+Shift+E brings the focus to the terminals; a screen reader mode shows the buffer as text. From 2.24.0 you see only those of the project you have open. The limit of 8 is for the whole panel: when you reach it, «New terminal» says in which projects they are open.
@@ -609,11 +612,11 @@ From 2.15.0 Project › Dev Room opens your computer's shell in a registered pro
 
 From 1.30.0 AIBPD and AIWDA design the screens of a feature before AISA implements it, in `design/<project>/` of the project folder, next to `plan/`, versioned in git: `brief.md` (Product Brief and Design Brief), `screens/<screen>/<n>.html` (one file per revision, never overwritten) and `design.json` (closed schema: states, notice, approvals). The screens can come from [Google Stitch](https://stitch.google.com/), configured as an MCP server of your client next to AIgentrica, or be written by the model: Stitch is optional.
 
-- Before the first screen from Stitch of a project the `design` tool shows a notice in the panel: prompts and screens go to Google, a sample may be read by human reviewers, training stays off unless you turn it on, the feedback sends the content. Only sample data, never real data. `design.json` records the text's version and the date, nothing about you.
-- Approving a revision and authorising the implementation are two separate questions, asked in the panel by the server: what is recorded is your answer.
+- Before the first screen from Stitch of a project `ask_user_design` shows a notice in the panel: prompts and screens go to Google, a sample may be read by human reviewers, training stays off unless you turn it on, the feedback sends the content. Only sample data, never real data. `design.json` records the text's version and the date, nothing about you.
+- Approving a revision and authorising the implementation are two separate questions, asked in the panel by the server: what is recorded is your answer. From 2.25.0 they are answered only in the studio, in the «To approve» tab, with the screen and the revision on the canvas: approve, ask for changes or reject, with a note. An option is always needed: the note alone is not enough. If the agent is no longer waiting, the revision is among the «Expired requests», with the sentence to paste into the session to get it back.
 - From 2.3.0 the screens come from the plan: `screens` reads the «## Screens» tables of `plan/` (route, phase, optional device; the id comes from the route), writes them in `design.json` and one prompt per screen in `brief.md` › Screens. `store` refuses an id outside that list unless `extra` gives the reason, and takes the HTML from a file with `path`, so it does not pass through the model's context; the answer gives its bytes and sha256. `import`, with Stitch's `list_screens`, asks you in the panel where each screen not yet stored goes: a screen of the plan, off plan with a reason, or discarded. `brief` with `section` changes one section of `brief.md`. `check` warns about screens of the plan without revisions and screens off plan without a reason.
 - From 2.7.0 mobile first: a plan row without a device is the mobile version, and a tablet or desktop version of a route is stored only after its mobile one; an off-plan screen joins its route's versions with `route`. The Stitch entry written by the panel has `timeout: 600000`, because Claude Code waits 60 s per request on an HTTP server and a generation can last minutes: if you configured Stitch before 2.7.0, add `"timeout": 600000` to its entry in `~/.claude.json`. After a timeout do not call Stitch again: the generation goes on at Google, check with `list_screens`.
-- From 2.7.0 a full-screen studio (from 2.15.0 «Design Studio» under «Dev Room» in the sidebar, and at the top of the [Dev Room](#dev-room-and-terminal)): Layers with the routes and their device versions, a canvas with the screen at its device's real size (zoom, fit, pan by keyboard or mouse) and an Inspector with revisions, comparison and brief; it updates by itself when `design/` changes. From 2.15.1 the left button drags the canvas, also over the screen, and «Interact» (I) gives the clicks to the prototype; zoom goes from 25 % to 200 %, and in the studio Ctrl/⌘ + `+` `-` `0`, Ctrl/⌘ + wheel and pinch zoom the canvas, not the page.
+- From 2.7.0 a full-screen studio (from 2.15.0 «Design Studio» under «Dev Room» in the sidebar, and at the top of the [Dev Room](#dev-room-and-terminal)): Layers with the routes and their device versions, a canvas with the screen at its device's real size (zoom, fit, pan by keyboard or mouse) and an Inspector with the requests to approve, revisions, comparison and brief; it updates by itself when `design/` changes. From 2.15.1 the left button drags the canvas, also over the screen, and «Interact» (I) gives the clicks to the prototype; zoom goes from 25 % to 200 %, and in the studio Ctrl/⌘ + `+` `-` `0`, Ctrl/⌘ + wheel and pinch zoom the canvas, not the page.
 - The studio shows projects, screens and revisions, read only: the plan's screens in its order, with «To do» for those without revisions, then those stored off plan with the reason, with the preview and the comparison of two revisions. The preview runs in a sandboxed frame that cannot read the panel; it loads styles from `cdn.tailwindcss.com` and fonts from Google Fonts, as the HTML of Stitch requires: your browser contacts them, without the screen's content and without referrer.
 
 #### Session history

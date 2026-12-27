@@ -8,6 +8,7 @@ import { usePanel, type PanelData } from "@/hooks/use-panel";
 import { post } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { type PanelQuestion } from "@/lib/model";
+import { reviewKey } from "@/lib/studio";
 import { motionReduced } from "@/lib/prefs";
 import { holdLeaving } from "@/lib/settings-store";
 import { usePreparation } from "@/lib/preparation";
@@ -51,6 +52,8 @@ interface Ctx extends PanelData {
   /** The project shown, or the folder of «New project»; "" in the Workspace. */
   own: string;
   closed: Closed[];
+  /** F169-03: the revisions answered in this page (reviewKey), which design.json still says «in_review» for a moment. */
+  decided: string[];
   /** Forms are disabled while the session is not connected (F66-UX-05). */
   offline: boolean;
   /** F151-06: «Add project» is open; a single Dialog at the root, since the selector and the phone menu close as it opens. */
@@ -108,16 +111,22 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState<Record<string, AnswerDraft>>({});
   const [closed, setClosed] = useState<Closed[]>([]);
+  const [decided, setDecided] = useState<{ scope: string | null; key: string }[]>([]);
   const [known, setKnown] = useState<{ scope: string | null; questions: PanelQuestion[] }>({ scope: null, questions: [] });
   // `from` stays after the closing: the Dialog asks where the focus goes back once it is already closed.
   const [adding, setAdding] = useState<{ open: boolean; from: HTMLElement | null; folder: string }>({ open: false, from: null, folder: "" });
 
   useEffect(() => {
     let view = parseHash(location.hash).view;
+    let studio = false;
     const onHash = () => {
       const next = parseHash(currentHash());
       // F161-23: with changes not saved in «Common settings» the view stays until the user answers (unsaved.tsx).
       if (holdLeaving(next.view === "workspace" && next.sub === "settings")) return;
+      // F169 (UX-02): the studio opens in place of the attention sheet, not under it.
+      const opened = next.view === "devroom" && next.params.get("studio") === "1";
+      if (opened && !studio) setAttentionOpen(false);
+      studio = opened;
       // F153-12: the address when the change applies, not when it arrived. A view transition applies it later, after the
       // hashchange of a location.replace (the studio's alias, the default project) that a stale address would undo.
       const update = () =>
@@ -196,12 +205,16 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const sendAnswer = async (question: PanelQuestion): Promise<string | null> => {
     const draft = answers[question.id] ?? EMPTY_ANSWER;
     if (draft.choices.length === 0 && draft.note.trim() === "") return t.pickOrNote;
+    // F169-UX-01: a design request records the option; the server refuses a note alone.
+    if (question.kind === "design" && draft.choices.length === 0) return t.pickOption;
     // The question's own project and session (F140-05): in the Workspace each folder has its own.
     const reply = await post("/api/answer", { project: question.project, session: question.session, id: question.id, choices: draft.choices, note: draft.note });
     if (reply.status === 0) return t.noResponse;
     if (reply.status !== 204) return reply.text || t.noResponse;
     const text = [...draft.choices, draft.note.trim()].filter(Boolean).join(", ");
     setClosed((list) => [...list, { question, kind: "answered", text, scope }]);
+    const target = question.design;
+    if (target?.action === "review") setDecided((list) => [...list, { scope, key: reviewKey({ design: target.project, screen: target.screen, n: target.revision }) }]);
     // Not in another project, opened while the answer was on its way.
     if (currentProject() === project) toast(t.answerSent(text), false, true);
     void data.refresh();
@@ -223,6 +236,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     setAnswer: (id, draft) => setAnswers((a) => ({ ...a, [id]: draft })),
     sendAnswer,
     closed: closed.filter((c) => c.scope === scope),
+    decided: decided.filter((d) => d.scope === scope).map((d) => d.key),
     project,
     creating,
     own: project || preparing,

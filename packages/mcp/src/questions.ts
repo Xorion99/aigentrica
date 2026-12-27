@@ -3,12 +3,13 @@
 // server checks for the answer once a second, with the timeout and cancellation of its caller, and removes both files at
 // the end; the single panel lists the questions of live sessions and cleans the rest when it starts (F138-P6). Only
 // `ask_user` and `design` pass through here: approvals of writes never do (F138-S1). Contract: aigentrica-state
-// docs/f140-pannello-per-progetto.md §2.4 and §2.5.
+// docs/f140-pannello-per-progetto.md §2.4 and §2.5; version 2 (F169-02) adds to a design request what it is about.
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { SLUG } from "./design.ts";
 import { KEY, SESSION } from "./history.ts";
 import { pidAlive, safeDir, writePrivate } from "./local-files.ts";
 import type { Answer, Question, QuestionInput } from "./panel.ts";
@@ -17,7 +18,11 @@ import { VERSION } from "./prompt.ts";
 import { liveSessions } from "./sessions.ts";
 
 /** The versions of question files this package reads (F138-S8); panel.json lists them in `contracts`. */
-export const QUESTION_VERSIONS = [1] as const;
+export const QUESTION_VERSIONS = [1, 2] as const;
+/** The versions a panel must read to be usable: a design request falls back to version 1, so an older panel still is (F169-02). */
+export const QUESTION_NEEDED = [1] as const;
+/** The version of a question file with `design`. */
+export const DESIGN_VERSION = 2;
 export const POLL_MS = 1_000;
 const MAX_NOTE = 2000;
 const MAX_FILE_BYTES = 20_000;
@@ -26,7 +31,14 @@ const QID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** `design` asks the notice, the reviews and the authorisation to send data to Stitch (F140-A-01). A new kind is a security decision. */
 export type QuestionKind = "ask_user" | "design";
 
-const QuestionFileSchema = z.strictObject({
+/** What a design request is about (F169, R50): the panel opens the studio on it. Only a review has a screen in view. */
+const DesignTargetSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("review"), project: z.string().regex(SLUG), screen: z.string().regex(SLUG), revision: z.number().int().positive() }),
+  z.strictObject({ action: z.enum(["notice", "import", "authorise"]), project: z.string().regex(SLUG) }),
+]);
+export type DesignTarget = z.infer<typeof DesignTargetSchema>;
+
+const QuestionV1Schema = z.strictObject({
   version: z.literal(1),
   packageVersion: z.string().max(50),
   kind: z.enum(["ask_user", "design"]),
@@ -40,7 +52,11 @@ const QuestionFileSchema = z.strictObject({
   options: z.array(z.strictObject({ label: z.string().min(1).max(80), description: z.string().max(500) })).min(2).max(4),
   multiple: z.boolean(),
 });
-export type QuestionFile = z.infer<typeof QuestionFileSchema>;
+const QuestionFileSchema = z.discriminatedUnion("version", [
+  QuestionV1Schema,
+  QuestionV1Schema.extend({ version: z.literal(DESIGN_VERSION), kind: z.literal("design"), design: DesignTargetSchema }),
+]);
+export type QuestionFile = z.infer<typeof QuestionV1Schema> | (Omit<z.infer<typeof QuestionV1Schema>, "version" | "kind"> & { version: typeof DESIGN_VERSION; kind: "design"; design: DesignTarget });
 
 const AnswerFileSchema = z.strictObject({
   version: z.literal(1),
@@ -97,7 +113,7 @@ function projectDir(home: string, project: string): string | null {
  * deleted without effect (§2.4). Both files are removed at the end. Throws at once if the folder is not usable.
  */
 export async function askThroughFile(
-  where: { home?: string; project: string; session: string; kind: QuestionKind; expiresAt: Date },
+  where: { home?: string; project: string; session: string; kind: QuestionKind; expiresAt: Date; design?: DesignTarget | undefined },
   question: Question,
   signal: AbortSignal,
   poll = POLL_MS,
@@ -106,7 +122,8 @@ export async function askThroughFile(
   const dir = projectDir(home, where.project);
   if (!dir) throw new Error("questions folder not safe");
   const { id, askedAt, header, question: text, options, multiple } = question;
-  const file: QuestionFile = { version: 1, packageVersion: VERSION, kind: where.kind, qid: id, session: where.session, project: where.project, askedAt, expiresAt: where.expiresAt.toISOString(), header, question: text, options: options.map(({ label, description }) => ({ label, description })), multiple };
+  const base = { packageVersion: VERSION, qid: id, session: where.session, project: where.project, askedAt, expiresAt: where.expiresAt.toISOString(), header, question: text, options: options.map(({ label, description }) => ({ label, description })), multiple };
+  const file: QuestionFile = where.design ? { version: DESIGN_VERSION, kind: "design", ...base, design: where.design } : { version: 1, kind: where.kind, ...base };
   // F140-CR-02: a question outside the contract (design's import can offer more than 4 screens) is not written: the
   // panel would refuse it and this loop would write it again every second. It stays in the session's own page.
   if (!QuestionFileSchema.safeParse(file).success) throw new Error("question outside the file contract");
@@ -139,7 +156,7 @@ export async function askThroughFile(
 
 /**
  * The questions waiting for an answer: valid, of a live session and not expired. With `clean` (the panel's start) the
- * questions of ended sessions, expired or invalid ones of version 1 and the answers without a question are deleted.
+ * questions of ended sessions, expired or invalid ones of a version it reads and the answers without a question are deleted.
  */
 export function pendingQuestions(home = homedir(), now = Date.now(), clean = false): QuestionFile[] {
   const root = questionsDir(home);
@@ -163,7 +180,7 @@ export function pendingQuestions(home = homedir(), now = Date.now(), clean = fal
     }
     for (const name of names.filter((n) => n.endsWith(".question.json"))) {
       const raw = readOwn(join(dir, name));
-      if ((raw as { version?: unknown } | null)?.version !== 1) continue;
+      if (!(QUESTION_VERSIONS as readonly unknown[]).includes((raw as { version?: unknown } | null)?.version)) continue;
       const parsed = QuestionFileSchema.safeParse(raw);
       const q = parsed.success ? parsed.data : null;
       const ok = q !== null && q.project === project && name === questionName(q.session, q.qid) && live.has(`${project}-${q.session}`) && Date.parse(q.expiresAt) > now;
@@ -195,7 +212,8 @@ export function writeAnswer(home: string, target: { project?: unknown; session?:
   const parsed = QuestionFileSchema.safeParse(readOwn(join(dir, questionName(session, qid))));
   if (!parsed.success || parsed.data.qid !== qid || parsed.data.session !== session || parsed.data.project !== project || Date.parse(parsed.data.expiresAt) <= now.getTime()) return "missing";
   const answer = parseAnswer(parsed.data, body);
-  if (!answer) return "bad";
+  // F169-UX-01: a design request records the option chosen; a note alone would be lost.
+  if (!answer || (parsed.data.kind === "design" && answer.choices.length === 0)) return "bad";
   writePrivate(dir, answerName(session, qid), `${JSON.stringify({ version: 1, packageVersion: VERSION, qid, ...answer, answeredAt: now.toISOString() })}\n`);
   return "ok";
 }

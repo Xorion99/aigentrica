@@ -35,7 +35,7 @@ Per ogni tool, comando e pagina, se resta sul tuo computer o cosa esce, verso ch
 | `check`, tool e comando | niente: leggono `plan/` e `audit/` della cartella del progetto; per un progetto registrato con `projects github`, richieste di sola lettura a `api.github.com` con il tuo token per il suo stato (milestone, issue, etichette, dipendenze, ultima esecuzione di Actions) |
 | `eval`, tool e comando | niente: copiano un caso di prova del pacchetto in una cartella temporanea e scrivono il risultato in `~/.aigentrica/eval/` |
 | `report`, `ask_user`, `open_panel` e il [pannello](#pannello-locale) | niente: una pagina su `127.0.0.1`, una per tutti i progetti, che legge `plan/`, `audit/`, `git status` e i conteggi di token di Claude Code dei progetti che hai registrato; da 1.16.0 chiamate, resoconti, domande e risposte vanno anche nella [cronologia delle sessioni](#cronologia-delle-sessioni) in `~/.aigentrica/history/`; dalla 2.8.0 domande e risposte passano da file in `~/.aigentrica/questions/`; per un progetto registrato con `projects github`, Piano, Roadmap, Backlog e Kanban leggono il suo stato da `api.github.com`, ogni 5 minuti o con «Aggiorna da GitHub»; dalla 2.11.0 le scritture che approvi nella sua pagina vanno al repository dello stato su `api.github.com` ([Scritture approvate su GitHub](#scritture-approvate-su-github)); dalla 2.15.1, senza portachiavi, «Aggiorna plan/» esegue `git pull --ff-only` nella cartella dello stato dopo la tua conferma: git contatta il remoto di quella cartella con le tue credenziali; dalla 2.16.0 la [Dev Room](#dev-room-e-terminale) chiede alla porta della tua app, su questo computer, se risponde |
-| `design` (con il pannello) | niente: scrive `design/<progetto>/` della cartella del progetto (brief, HTML delle schermate, `design.json`) e chiede le tue approvazioni nel pannello. Stitch è un server MCP del tuo client: AIgentrica non lo chiama mai. Nel pannello l'anteprima di una schermata carica la CDN di Tailwind e Google Fonts, che le schermate di Stitch usano (vedi [Design Studio](#design-studio)) |
+| `design` (con il pannello) | niente: scrive `design/<progetto>/` della cartella del progetto (brief, HTML delle schermate, `design.json`), e `ask_user_design` chiede le tue approvazioni nel pannello. Stitch è un server MCP del tuo client: AIgentrica non lo chiama mai. Nel pannello l'anteprima di una schermata carica la CDN di Tailwind e Google Fonts, che le schermate di Stitch usano (vedi [Design Studio](#design-studio)) |
 | `history` | niente: mostra o cancella la [cronologia delle sessioni](#cronologia-delle-sessioni) |
 | `projects` | niente: elenca, aggiunge o toglie progetti in `~/.aigentrica/projects.json`, il registro che il [pannello](#un-pannello-per-tutti-i-progetti) legge; `projects github` vi scrive i nomi dei due repository di GitHub; dalla 2.22.0 `projects agents` e `projects panel` scrivono le [impostazioni di un progetto](#impostazioni-di-un-progetto) in `~/.aigentrica/project-settings.json` |
 | `token` | `token set` verifica i permessi del token con poche richieste di lettura a `api.github.com` sui repository del registro a cui il token serve (`token set github.write`: Metadata e Issues sul solo repository dello stato); i token restano nel portachiavi del sistema (macOS, Linux), mai in un file o in una variabile d'ambiente; `token status` e `token remove` non inviano niente |
@@ -62,7 +62,7 @@ Serve Node 22 o successivo, con npm. L'[aggiornamento automatico](#aggiornamento
 **Una volta per computer (consigliato)**, per Claude Code:
 
 ```sh
-npx -y @aigentrica/mcp@2.24.0 install
+npx -y @aigentrica/mcp@2.25.0 install
 ```
 
 Dalla 2.13.0 installa il pacchetto con `npm install -g` (il comando `aigentrica-mcp` del terminale), mette un piccolo lanciatore in `~/.aigentrica/launcher/`, installa una prima versione verificata in `~/.aigentrica/versions/` e registra il lanciatore in Claude Code con ambito `user`: ogni progetto che apri ha già AIgentrica, e nei tuoi progetti non finisce niente dell'installazione di AIgentrica. Da lì AIgentrica [si aggiorna da sola](#aggiornamento-automatico), senza reinstallare, riconnettere né ricaricare la finestra. Riavvia Claude Code una volta e controlla con `claude mcp list`. Lanciato di nuovo, lascia com'è una registrazione già giusta; una da sostituire conserva le sue opzioni e le sue variabili. Dalla 2.20.2, se trova una versione più vecchia installa subito la sua, con gli stessi controlli dell'aggiornamento automatico; se non ci riesce resta in uso la vecchia e dice perché. Alla fine, dalla 2.21.0, la prima installazione chiede se usare il [pannello](#pannello-locale): con un sì crea l'icona e apre la pagina, con un no non fa né l'una né l'altra cosa. Rilanciato, chiede solo dell'icona, e niente se il pannello è spento; senza un terminale interattivo il pannello è acceso e stampa i comandi.
@@ -74,7 +74,7 @@ Le opzioni del server (`--lang`, `--agents`, `--no-panel`, `--no-history`, `--no
 **Senza installare nulla**, per Claude Code, senza aggiornamento automatico:
 
 ```sh
-npx -y @aigentrica/mcp@2.24.0 add
+npx -y @aigentrica/mcp@2.25.0 add
 ```
 
 Registra il server avviato con npx (su Windows `cmd /c npx`), che al primo avvio scarica il pacchetto nella sua cache, con ambito `user`. La versione resta quella indicata: il server ti dice solo quando ne esce una nuova.
@@ -82,10 +82,10 @@ Registra il server avviato con npx (su Windows `cmd /c npx`), che al primo avvio
 **A mano in Claude Code**, senza `install` né `add` e senza aggiornamento automatico:
 
 ```sh
-claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.24.0
+claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.25.0
 ```
 
-Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.24.0`.
+Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.25.0`.
 
 **Altri client MCP**: aggiungi il server alla configurazione del client, di solito un file JSON come questo:
 
@@ -94,7 +94,7 @@ Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica
   "mcpServers": {
     "aigentrica": {
       "command": "npx",
-      "args": ["-y", "@aigentrica/mcp@2.24.0"]
+      "args": ["-y", "@aigentrica/mcp@2.25.0"]
     }
   }
 }
@@ -107,7 +107,7 @@ Su Windows:
   "mcpServers": {
     "aigentrica": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.24.0"]
+      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.25.0"]
     }
   }
 }
@@ -116,7 +116,7 @@ Su Windows:
 **Permessi minimi.** Senza il lanciatore, quindi senza aggiornamento automatico: aggiorni a mano come prima. Installa il pacchetto in una cartella sua e avvialo con il permission model di Node: il server può solo leggere quella cartella, e Node blocca scritture su file, connessioni di rete e processi figli. Il server non ne ha bisogno, quindi funziona uguale; i permessi limitano i danni di un eventuale difetto futuro. Con questi permessi il controllo della versione non parte: aggiungi `--no-update-check` in fondo al comando. Il [pannello](#pannello-locale) con questi permessi non parte. Il tool `check` non legge `plan/` e `audit/` e lo dice, invece di rispondere «nessun problema di formato»: per usarlo aggiungi un altro `--allow-fs-read` con la cartella del progetto.
 
 ```sh
-npm install -g --ignore-scripts @aigentrica/mcp@2.24.0
+npm install -g --ignore-scripts @aigentrica/mcp@2.25.0
 npm root -g
 ```
 
@@ -209,7 +209,7 @@ Metti il compito fra virgolette: Claude Code separa gli argomenti con gli spazi.
 **Squadra.** Con `--agents` il server carica solo gli agenti che indichi: id di agenti e sigle di reparti, separati da virgole, senza distinguere maiuscole. Per esempio tutto il reparto software più l'agente dell'accessibilità:
 
 ```sh
-npx -y @aigentrica/mcp@2.24.0 install --agents aisa,aiwda-08
+npx -y @aigentrica/mcp@2.25.0 install --agents aisa,aiwda-08
 ```
 
 Nel menu dei comandi restano solo i prompt della squadra, e anche `list_agents` e `agent` vedono solo quelli. Senza `--agents` ci sono tutti gli agenti. Un id o una sigla sconosciuti fermano il server con un messaggio che li nomina, nei log del client. In Claude Code i prompt non entrano nel contesto del modello (lo abbiamo verificato con `/context`): la squadra rende il menu più corto, ma non fa risparmiare token.
@@ -513,7 +513,7 @@ aigentrica-mcp panel --on
 
 - **Le domande** arrivano in chat, con il menu delle scelte del client se ne ha uno. `ask_user` resta fra i tool e dice al modello di chiedere lì: gli `AGENTS.md` dei tuoi progetti non vanno cambiati.
 - **Chiamate agli agenti e resoconti** si salvano comunque sul tuo computer, nella [cronologia delle sessioni](#cronologia-delle-sessioni), che si spegne a parte. Le domande fatte in chat non si salvano.
-- **Il [Design Studio](#design-studio)** ha bisogno del pannello: `design` lo dice e non fa niente.
+- **Il [Design Studio](#design-studio)** ha bisogno del pannello: `design` e `ask_user_design` lo dicono e non fanno niente.
 - **Per vedere la pagina una volta** usa `aigentrica-mcp panel` o l'icona: per le sessioni resta spento.
 
 L'opzione `--no-panel` o `--panel` nel comando del server vince su questa scelta: se c'è, `panel --on` e `--off` lo dicono e stampano il comando che la toglie.
@@ -544,7 +544,8 @@ Per il pannello il modello ha quattro tool in più; a pannello spento rispondono
 | `open_panel` | nessuno | apre la pagina nel browser; con una pagina già aperta, invece di aprirne un'altra, mostra lì un avviso con «Vai al progetto»; dalla 2.14.0 restituisce un indirizzo, con un codice monouso, solo se il browser non parte |
 | `ask_user` | `question`, 2–4 `options` (`label`, `description`), `header` e `multiple` facoltativi | mostra la scelta nella pagina e restituisce la risposta |
 | `report` | `id` dell'agente, `summary` (al più 4000 caratteri) | salva nel pannello il resoconto di ciò che l'agente ha fatto; il testo di ogni agente chiede di mandarlo a fine compito. Dalla 0.15.0, se nel passaggio di consegne non trova esito, rilievi o domande aperte, lo salva lo stesso e lo dice al modello |
-| `design` | `action` (`brief`, `screens`, `notice`, `store`, `review`, `authorise`, `import`), `project` e i campi dell'azione | il [Design Studio](#design-studio): salva brief e schermate in `design/`, legge le schermate del piano, chiede nella pagina l'avviso, le revisioni, l'autorizzazione e gli import da Stitch |
+| `design` | `action` (`brief`, `screens`, `store`), `project` e i campi dell'azione | il [Design Studio](#design-studio): salva brief e schermate in `design/` e legge le schermate del piano; accetta ancora le azioni di `ask_user_design`, che fino alla 2.24.0 erano qui |
+| `ask_user_design` | `action` (`notice`, `import`, `review`, `authorise`), `project`, `screen` per una revisione, `screens` per un import | dalla 2.25.0, ti chiede nella pagina l'avviso su Stitch, gli import da Stitch, le revisioni e l'autorizzazione, e restituisce la tua risposta |
 
 Se la pagina non è aperta, `ask_user` la apre. Il client aspetta la risposta finché il server manda notifiche di avanzamento (fino a 4 ore; 25 minuti con un client che non le chiede), poi l'agente chiede nel terminale. Le domande del client, come i permessi dei tool, restano nel client.
 
@@ -554,7 +555,9 @@ Se la pagina non è aperta, `ask_user` la apre. Il client aspetta la risposta fi
 
 Dalla 2.15.0 Progetto › Dev Room apre la shell del tuo computer nella cartella di un progetto registrato, come il terminale di VS Code: zsh o bash su macOS, PowerShell, cmd o Git Bash su Windows (una Git Bash installata per il solo tuo utente si trova con `CLAUDE_CODE_GIT_BASH_PATH`). Lì scrivi `claude`, o altro, con il tuo accesso e i suoi costi: il pannello non avvia comandi, non scrive nel terminale e non ne salva né invia il testo. Su Linux il terminale non è ancora disponibile.
 
-- **La vista.** Dalla 2.16.0, da 1024 px in su, due colonne sotto la barra dello studio. A sinistra, due terzi della larghezza: «Ambiente» e «Progetti» (i Livelli dello studio) accanto alla tela, e sotto i terminali in schede, con una maniglia per l'altezza (trascinamento, ↑ ↓, doppio clic), ricordata nel browser. A destra le domande degli agenti a tutta altezza, a cui rispondi senza cambiare vista: le opzioni in elenco, «Altro» per una risposta tua o una nota, poi «Invia». La barra laterale del pannello lì è ridotta finché non la apri. Una revisione in attesa si apre nello studio a tutta finestra, dove si approva. Sotto i 1024 px solo i terminali, con una barra per lo studio, l'app e le domande.
+- **La vista.** Dalla 2.16.0, da 1024 px in su, due colonne sotto la barra dello studio. A sinistra, due terzi della larghezza: «Ambiente» accanto alla tela, e sotto i terminali in schede, con una maniglia per l'altezza (trascinamento, ↑ ↓, doppio clic), ricordata nel browser. A destra, a tutta altezza, dalla 2.25.0 tre schede: **Domande degli agenti**, a cui rispondi senza cambiare vista (le opzioni in elenco, «Altro» per una risposta tua o una nota, poi «Invia»), **Conversazione**, con gli ultimi 10 messaggi delle sessioni accese, e **Decisioni**, con quelle da prendere e le tue ultime 5 risposte. Una domanda nuova non cambia la scheda che guardi: sale il numero. La barra laterale del pannello lì è ridotta finché non la apri. Sotto i 1024 px solo i terminali, con una barra per lo studio, l'app e le domande.
+- **Il design si approva nello studio.** Dalla 2.25.0 la Dev Room serve a sviluppare: progetti, percorsi e approvazioni di design stanno solo in [Studio Design](#design-studio). Con «Prototipo» o «Confronto», sotto «Vista», una riga dice quale schermata e revisione stai guardando, con «Cambia». Una richiesta di design è una riga con «Apri in Studio Design»; il pulsante «Studio Design» cambia colore e dice quante ce ne sono, e porta alla più vecchia.
+- **Anteprima a tutta vista.** Dalla 2.25.0, da 1024 px in su, «Tutta vista» in alto a destra sulla tela apre l'app, il prototipo o tutti e due a grandezza reale, senza zoom: telefono e tablet al centro, il computer a tutta finestra. Dispositivo e vista si cambiano dalla barra in alto e restano dopo la chiusura. «Confronto» li affianca se ci stanno, altrimenti li mostra uno alla volta. Si chiude con la ×, con la maniglia in alto (un clic o trascinandola giù), con Esc o con Indietro; con il fuoco dentro l'app Esc va all'app. I terminali continuano; l'app riparte dall'indirizzo che hai scritto.
 - **La tua app.** Dalla 2.16.0 la tela mostra anche l'app del progetto. La avvii tu nel terminale, poi scrivi la sua porta in «Ambiente» (`3000`, o un indirizzo come `localhost:5173/app`) e premi «Collega»: il pannello non avvia né ferma il server e non ne legge l'output, chiede solo alla porta se risponde, ogni 5 secondi finché non lo fa. «Vista» sceglie Prototipo, App o Confronto, dove l'app si apre sul percorso della schermata accanto; il dispositivo vale per tutti e due. L'indirizzo si salva per progetto nel browser, solo `localhost` e mai la porta del pannello. Se l'app vieta di essere mostrata dentro un'altra pagina (`X-Frame-Options`, `frame-ancestors`) il pannello lo dice e offre «Apri nel browser»; usalo anche per il login, perché nella cornice il browser non manda i cookie dell'app con `SameSite` Lax (il predefinito) o Strict.
 - **La cornice dell'app.** L'app gira in una cornice isolata di un'altra origine, che non raggiunge né il pannello né il terminale. Dopo che ci hai cliccato, però, il suo codice può prendersi il fuoco della tastiera: il terminale se lo riprende quando il puntatore è altrove nella pagina, ma i primi tasti, o tutti se il puntatore resta sullo studio o fuori dalla finestra, possono arrivare all'app. Collega solo app di cui ti fidi.
 - **Terminali.** «Nuovo terminale» apre nel progetto che hai aperto; la freccia accanto sceglie la shell. Restano vivi cambiando vista e progetto, e si chiudono con la pagina, dopo la conferma del browser. Un incolla su più righe, o con caratteri di controllo, chiede conferma prima di arrivare alla shell. Ctrl+Shift+E porta il fuoco ai terminali; la modalità lettore di schermo mostra il contenuto come testo. Dalla 2.24.0 vedi solo quelli del progetto che hai aperto. Il limite di 8 vale per tutto il pannello: quando lo raggiungi, «Nuovo terminale» dice in quali progetti sono aperti.
@@ -574,11 +577,11 @@ Dalla 2.15.0 Progetto › Dev Room apre la shell del tuo computer nella cartella
 
 Da 1.30.0 AIBPD e AIWDA progettano le schermate di una funzione prima che AISA la realizzi, in `design/<progetto>/` della cartella del progetto, accanto a `plan/`, versionato in git: `brief.md` (Product Brief e Design Brief), `screens/<schermata>/<n>.html` (un file per revisione, mai sovrascritto) e `design.json` (schema chiuso: stati, avviso, approvazioni). Le schermate possono venire da [Google Stitch](https://stitch.google.com/), configurato come server MCP del tuo client accanto ad AIgentrica, oppure scriverle il modello: Stitch è facoltativo.
 
-- Prima della prima schermata da Stitch di un progetto il tool `design` mostra un avviso nel pannello: prompt e schermate vanno a Google, un campione può essere letto da revisori umani, l'addestramento resta spento salvo che tu lo attivi, il feedback invia i contenuti. Solo dati d'esempio, mai dati veri. `design.json` registra la versione del testo e la data, niente su di te.
-- Approvare una revisione e autorizzare l'implementazione sono due domande distinte, che il server fa nel pannello: si registra la tua risposta.
+- Prima della prima schermata da Stitch di un progetto `ask_user_design` mostra un avviso nel pannello: prompt e schermate vanno a Google, un campione può essere letto da revisori umani, l'addestramento resta spento salvo che tu lo attivi, il feedback invia i contenuti. Solo dati d'esempio, mai dati veri. `design.json` registra la versione del testo e la data, niente su di te.
+- Approvare una revisione e autorizzare l'implementazione sono due domande distinte, che il server fa nel pannello: si registra la tua risposta. Dalla 2.25.0 si risponde solo nello studio, nella scheda «Da approvare», con la schermata e la revisione sulla tela: approva, chiedi modifiche o rifiuta, con una nota. Un'opzione va sempre scelta: la nota da sola non basta. Se l'agente non aspetta più, la revisione è fra le «Richieste scadute», con la frase da incollare nella sessione per riaverla.
 - Da 2.3.0 le schermate vengono dal piano: `screens` legge le tabelle «## Schermate» di `plan/` (rotta, fase, dispositivo facoltativo; l'id viene dalla rotta), le scrive in `design.json` e un prompt per schermata in `brief.md` › Schermate. `store` rifiuta un id fuori da quell'elenco salvo che `extra` ne dia il motivo, e prende l'HTML da un file con `path`, così non passa dal contesto del modello; la risposta ne dà byte e sha256. `import`, con `list_screens` di Stitch, ti chiede nel pannello dove va ogni schermata non ancora archiviata: una schermata del piano, fuori piano con un motivo, o scartata. `brief` con `section` cambia una sola sezione di `brief.md`. `check` avvisa delle schermate del piano senza revisioni e di quelle fuori piano senza motivo.
 - Da 2.7.0 prima il mobile: una riga del piano senza dispositivo è la versione mobile, e la versione tablet o desktop di una rotta si archivia solo dopo quella mobile; una schermata fuori piano si unisce alle versioni della sua rotta con `route`. La voce di Stitch scritta dal pannello ha `timeout: 600000`, perché Claude Code aspetta 60 s per richiesta un server HTTP e una generazione può durare minuti: se hai configurato Stitch prima della 2.7.0, aggiungi `"timeout": 600000` alla sua voce in `~/.claude.json`. Dopo un timeout non richiamare Stitch: la generazione prosegue da Google, controlla con `list_screens`.
-- Da 2.7.0 uno studio a schermo pieno (dalla 2.15.0 «Studio Design» sotto «Dev Room» nella barra laterale, e in alto nella [Dev Room](#dev-room-e-terminale)): Livelli con le rotte e le loro versioni per dispositivo, un'area di lavoro con la schermata alla dimensione reale del dispositivo (zoom, adatta, spostamento con tastiera o mouse) e i Dettagli con revisioni, confronto e brief; si aggiorna da sola quando cambia `design/`. Dalla 2.15.1 il tasto sinistro trascina la tela, anche sopra la schermata, e «Interagisci» (I) dà i clic al prototipo; lo zoom va dal 25 % al 200 %, e nello studio Ctrl/⌘ + `+` `-` `0`, Ctrl/⌘ + rotellina e il pizzico ingrandiscono la tela, non la pagina.
+- Da 2.7.0 uno studio a schermo pieno (dalla 2.15.0 «Studio Design» sotto «Dev Room» nella barra laterale, e in alto nella [Dev Room](#dev-room-e-terminale)): Livelli con le rotte e le loro versioni per dispositivo, un'area di lavoro con la schermata alla dimensione reale del dispositivo (zoom, adatta, spostamento con tastiera o mouse) e i Dettagli con le richieste da approvare, revisioni, confronto e brief; si aggiorna da sola quando cambia `design/`. Dalla 2.15.1 il tasto sinistro trascina la tela, anche sopra la schermata, e «Interagisci» (I) dà i clic al prototipo; lo zoom va dal 25 % al 200 %, e nello studio Ctrl/⌘ + `+` `-` `0`, Ctrl/⌘ + rotellina e il pizzico ingrandiscono la tela, non la pagina.
 - Lo studio mostra progetti, schermate e revisioni, in sola lettura: le schermate del piano nel suo ordine, con «Da fare» per quelle senza revisioni, poi quelle archiviate fuori piano con il motivo, con l'anteprima e il confronto di due revisioni. L'anteprima gira in un riquadro isolato che non può leggere il pannello; carica gli stili da `cdn.tailwindcss.com` e i font da Google Fonts, come chiede l'HTML di Stitch: il tuo browser li contatta, senza il contenuto della schermata e senza referrer.
 
 #### Un pannello per tutti i progetti
