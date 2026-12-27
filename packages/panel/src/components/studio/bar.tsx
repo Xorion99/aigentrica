@@ -2,6 +2,7 @@
 // Dev Room: «Back to the panel» became the × at the end of the bar, top right (f153-design.md §3).
 import type { DesignView, RouteGroup } from "../../../../mcp/src/design.ts";
 import { usePanelContext } from "@/components/panel-context";
+import { ProjectSelector } from "@/components/project-selector";
 import type { Canvas } from "@/components/studio/canvas";
 import { deviceName, ICON, missingText, ProjectBadge, S } from "@/components/studio/common";
 import { Button } from "@/components/ui/button";
@@ -102,15 +103,18 @@ export function StudioBar({
   onSheet: (column: Column) => void;
 }) {
   const { panel, setAttentionOpen } = usePanelContext();
-  // Every project's questions (F140-IA-01), like the attention button of the shell.
+  // The project's questions (F168), like the attention button of the shell.
   const waiting = panel?.questions.length ?? 0;
   const { percent } = canvas;
   return (
-    <header className="@container flex h-12 shrink-0 items-center border-b bg-sidebar px-2">
+    <header className="@container flex min-h-12 shrink-0 items-center border-b bg-sidebar px-2">
       {/* F154: the bar follows its own width, not the window's: in the Dev Room it is 2/3 of the view. The right group keeps
-          its content's width, so it never runs over the devices. */}
-      <div className={cn("flex w-full min-w-0 items-center justify-between gap-2", !embedded && "@min-[48rem]:grid @min-[48rem]:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]")}>
+          its content's width, so it never runs over the devices. F168: at full window below 640 px two rows, the project
+          and the way out above, the canvas's tools below, so everything stays in a phone's width. */}
+      <div className={cn("flex w-full min-w-0 items-center justify-between gap-2", !embedded && "@max-[40rem]:flex-wrap @max-[40rem]:gap-y-1.5 @max-[40rem]:py-1.5 @min-[48rem]:grid @min-[48rem]:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]")}>
         <div className="flex min-w-0 shrink-0 items-center gap-2 @min-[48rem]:shrink">
+          {/* F168-UX-02: at full window the studio covers the sidebar, and the other projects' number with it. */}
+          {!embedded && <ProjectSelector compact />}
           {view && (
             <span className="flex min-w-0 items-center gap-2 @max-[48rem]:hidden">
               <span className="truncate font-medium">{view.design.name}</span>
@@ -118,46 +122,57 @@ export function StudioBar({
             </span>
           )}
         </div>
-        {!embedded && <Devices device={version?.device} group={version?.group} onDevice={onDevice} />}
-        <div className="flex shrink-0 items-center justify-end gap-1 @min-[48rem]:min-w-0 @min-[48rem]:shrink">
-          {/* Below 640 px the canvas starts fitted and only «Fit» stays; the levels are in the wider bar. */}
-          <span className="contents @max-[40rem]:hidden">
-            <IconButton label={S.zoomOut} icon={MinusIcon} onClick={canvas.zoomOut} disabled={levelBelow(percent) === undefined} />
-          </span>
-          <output aria-label={S.zoomLevel(percent)} className="w-12 text-center font-mono text-body-sm tabular-nums @max-[40rem]:hidden">
-            {percent} %
-          </output>
-          <span className="contents @max-[40rem]:hidden">
-            <IconButton label={S.zoomIn} icon={PlusIcon} onClick={canvas.zoomIn} disabled={levelAbove(percent) === undefined} />
-          </span>
-          <IconButton label={S.zoomFit} icon={ScanIcon} onClick={canvas.fit} />
-          {/* F155-08 (#70): the clicks go to the prototype; the canvas's outline says the mode too (UX-155-01, A11Y-155-03). */}
-          <Tooltip>
-            <TooltipTrigger render={<Toggle size="sm" variant="outline" pressed={canvas.interact} onPressedChange={canvas.setInteract} />}>
-              <MousePointerClickIcon aria-hidden />
-              <span className="@max-[48rem]:sr-only">{S.interact}</span>
-            </TooltipTrigger>
-            <TooltipContent>{S.interactHint}</TooltipContent>
-          </Tooltip>
-          <Separator orientation="vertical" className="mx-1 h-5 @max-[40rem]:hidden" />
-          <IconButton label={t.design.refresh} icon={RefreshCwIcon} onClick={designs.reload} disabled={designs.loading} />
-          <span className="contents @max-[64rem]:hidden">
-            <IconButton label={S.shortcuts} icon={KeyboardIcon} onClick={onHelp} />
-          </span>
-          {waiting > 0 && !embedded && (
-            <Button variant="outline" size="sm" onClick={() => setAttentionOpen(true)} aria-label={S.questions(waiting)}>
-              <MessageCircleQuestionIcon aria-hidden data-icon="inline-start" className="text-warn" />
-              <span className="tabular-nums">{waiting}</span>
-            </Button>
-          )}
-          {!isWide && (
-            <>
-              <IconButton label={S.openLayers} icon={PanelLeftIcon} onClick={() => onSheet("layers")} />
-              <IconButton label={S.openInspector} icon={PanelRightIcon} onClick={() => onSheet("inspector")} />
-            </>
-          )}
-          <Separator orientation="vertical" className="mx-1 h-5" />
-          {embedded ? <StudioButton size="sm" /> : <IconButton label={t.devroom.closeStudio} icon={XIcon} onClick={onClose} />}
+        {!embedded && (
+          <>
+            <span aria-hidden className="order-1 h-0 basis-full @min-[40rem]:hidden" />
+            <div className="@max-[40rem]:order-1">
+              <Devices device={version?.device} group={version?.group} onDevice={onDevice} />
+            </div>
+          </>
+        )}
+        <div className={cn("flex shrink-0 items-center justify-end gap-1 @min-[48rem]:min-w-0 @min-[48rem]:shrink", !embedded && "@max-[40rem]:contents")}>
+          <div className={cn("flex items-center gap-1", !embedded && "@max-[40rem]:order-1")}>
+            {/* Below 640 px the canvas starts fitted and only «Fit» stays; the levels are in the wider bar. */}
+            <span className="contents @max-[40rem]:hidden">
+              <IconButton label={S.zoomOut} icon={MinusIcon} onClick={canvas.zoomOut} disabled={levelBelow(percent) === undefined} />
+            </span>
+            <output aria-label={S.zoomLevel(percent)} className="w-12 text-center font-mono text-body-sm tabular-nums @max-[40rem]:hidden">
+              {percent} %
+            </output>
+            <span className="contents @max-[40rem]:hidden">
+              <IconButton label={S.zoomIn} icon={PlusIcon} onClick={canvas.zoomIn} disabled={levelAbove(percent) === undefined} />
+            </span>
+            <IconButton label={S.zoomFit} icon={ScanIcon} onClick={canvas.fit} />
+            {/* F155-08 (#70): the clicks go to the prototype; the canvas's outline says the mode too (UX-155-01, A11Y-155-03). */}
+            <Tooltip>
+              <TooltipTrigger render={<Toggle size="sm" variant="outline" pressed={canvas.interact} onPressedChange={canvas.setInteract} />}>
+                <MousePointerClickIcon aria-hidden />
+                <span className="@max-[48rem]:sr-only">{S.interact}</span>
+              </TooltipTrigger>
+              <TooltipContent>{S.interactHint}</TooltipContent>
+            </Tooltip>
+            <Separator orientation="vertical" className="mx-1 h-5 @max-[40rem]:hidden" />
+            <IconButton label={t.design.refresh} icon={RefreshCwIcon} onClick={designs.reload} disabled={designs.loading} />
+            <span className="contents @max-[64rem]:hidden">
+              <IconButton label={S.shortcuts} icon={KeyboardIcon} onClick={onHelp} />
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            {waiting > 0 && !embedded && (
+              <Button variant="outline" size="sm" onClick={() => setAttentionOpen(true)} aria-label={S.questions(waiting)}>
+                <MessageCircleQuestionIcon aria-hidden data-icon="inline-start" className="text-warn" />
+                <span className="tabular-nums">{waiting}</span>
+              </Button>
+            )}
+            {!isWide && (
+              <>
+                <IconButton label={S.openLayers} icon={PanelLeftIcon} onClick={() => onSheet("layers")} />
+                <IconButton label={S.openInspector} icon={PanelRightIcon} onClick={() => onSheet("inspector")} />
+              </>
+            )}
+            <Separator orientation="vertical" className={cn("mx-1 h-5", !embedded && "@max-[40rem]:hidden")} />
+            {embedded ? <StudioButton size="sm" /> : <IconButton label={t.devroom.closeStudio} icon={XIcon} onClick={onClose} />}
+          </div>
         </div>
       </div>
     </header>

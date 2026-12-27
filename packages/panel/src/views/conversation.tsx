@@ -19,11 +19,13 @@ import { alerts, conversation, sessionSource, unreadCount, type Alert, type Mess
 import { href, navigate } from "@/lib/route";
 import { cn } from "@/lib/utils";
 
+// F168 (R66): one entry per project, so reading one leaves the new messages of another. The entry shared before is dropped.
 const SEEN_KEY = "aigentrica.panel.seen";
+const seenKey = (project: string) => `${SEEN_KEY}.${project}`;
 
-function readSeen(): Record<string, string> {
+function readSeen(project: string): Record<string, string> {
   try {
-    const raw = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as unknown;
+    const raw = JSON.parse(localStorage.getItem(seenKey(project)) ?? "{}") as unknown;
     return raw && typeof raw === "object" ? (raw as Record<string, string>) : {};
   } catch {
     return {};
@@ -173,12 +175,14 @@ function usePastSession(id: string): PastSession | null | undefined {
  * others count from their own time. localStorage is read at each render, which an update of the state brings anyway.
  */
 function useUnread(state: PanelState | null, session: string, channel: string, latest: string): (channel: string) => number {
-  const seen = readSeen();
+  const { project } = usePanelContext();
+  const seen = readSeen(project);
   useEffect(() => {
-    const before = readSeen();
+    const before = readSeen(project);
     if (session || !latest || (before[channel] ?? "") >= latest) return;
-    localStorage.setItem(SEEN_KEY, JSON.stringify({ ...before, [channel]: latest }));
-  }, [session, channel, latest]);
+    localStorage.removeItem(SEEN_KEY);
+    localStorage.setItem(seenKey(project), JSON.stringify({ ...before, [channel]: latest }));
+  }, [project, session, channel, latest]);
   return (c) => (session || !state || c === channel ? 0 : unreadCount(conversation(sessionSource(state), { dept: c }), seen[c] ?? ""));
 }
 

@@ -205,9 +205,9 @@ export function NewMark() {
 
 /**
  * A number of Operations (F76-05, F76-DS-02): label in label-sm, value in mono, a line of context; a link when the number
- * has a view behind it. Not a live region: an update changes it silently (F76-A11Y-01).
+ * has a view behind it, a button when it leads to a place in this one (`go`, F168). Not a live region: an update changes it silently (F76-A11Y-01).
  */
-export function Metric({ label, value, note, to, tone }: { label: string; value: ReactNode; note?: ReactNode; to?: string | undefined; tone?: "warn" | "ok" | undefined }) {
+export function Metric({ label, value, note, to, go, tone }: { label: string; value: ReactNode; note?: ReactNode; to?: string | undefined; go?: (() => void) | undefined; tone?: "warn" | "ok" | undefined }) {
   const body = (
     <>
       <span className="eyebrow">{label}</span>
@@ -227,6 +227,10 @@ export function Metric({ label, value, note, to, tone }: { label: string; value:
     <a href={to} data-slot="metric" className={cn(box, "no-underline transition-colors duration-(--duration-state) hover:bg-secondary")}>
       {body}
     </a>
+  ) : go ? (
+    <button type="button" onClick={go} data-slot="metric" className={cn(box, "cursor-pointer text-left transition-colors duration-(--duration-state) hover:bg-secondary")}>
+      {body}
+    </button>
   ) : (
     <div className={box}>{body}</div>
   );

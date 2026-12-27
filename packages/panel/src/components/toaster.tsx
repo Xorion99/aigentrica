@@ -9,6 +9,8 @@ import { t } from "@/lib/i18n";
 interface Toast {
   id: number;
   text: string;
+  /** It says something of the project shown (F168). */
+  own: boolean;
 }
 
 let toasts: Toast[] = [];
@@ -21,9 +23,10 @@ function dismiss(id: number) {
   emit();
 }
 
-export function toast(text: string, notifyInBackground = false) {
+/** `own`: about the project shown, such as a new question or its answer; it goes away with the project (dropOwnToasts). */
+export function toast(text: string, notifyInBackground = false, own = notifyInBackground) {
   const id = next++;
-  toasts = [...toasts.slice(-2), { id, text }];
+  toasts = [...toasts.slice(-2), { id, text, own }];
   emit();
   setTimeout(() => dismiss(id), 6000);
   if (notifyInBackground && document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
@@ -33,6 +36,13 @@ export function toast(text: string, notifyInBackground = false) {
       notification.close();
     };
   }
+}
+
+/** Another project opens: the notices of the one left do not follow there (F168, R66). */
+export function dropOwnToasts() {
+  if (!toasts.some((x) => x.own)) return;
+  toasts = toasts.filter((x) => !x.own);
+  emit();
 }
 
 const subscribe = (l: () => void) => {

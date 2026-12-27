@@ -18,15 +18,17 @@ type Link = "connecting" | "live" | "lost";
 export interface PanelData {
   /** The chosen project as the views read it; null while loading, in the Workspace or when its folder is missing. */
   state: PanelState | null;
-  /** /api/state as the panel process writes it (F140-06): every project's signals and questions. */
+  /** /api/state as the panel process writes it (F140-06): every project's signals, the questions of this one (F168). */
   panel: PanelGlobal | null;
+  /** What `panel` was read for: the project, or the folder of «New project»; null until the first read of the one shown. */
+  scope: string | null;
   link: Link;
   updatedAt: Date | null;
   /** `github`: read the state from GitHub again (F141-06), which the server allows at most every 15 seconds. */
   refresh: (github?: boolean) => Promise<void>;
 }
 
-/** What changed between two reads, as short notices: a new agent in this project, a new question in any project. */
+/** What changed between two reads of the same project (F168), as short notices: a new agent, a new question. */
 function announce(before: PanelGlobal, now: PanelGlobal) {
   const was = projectState(before);
   const is = projectState(now);
@@ -39,31 +41,36 @@ function announce(before: PanelGlobal, now: PanelGlobal) {
   for (const q of now.questions) if (!asked.has(q.id)) toast(t.newQuestion(q.question), true);
 }
 
-/** `project`: the id of the address; the state is read again when it changes, and the old one is not shown meanwhile. */
-export function usePanel(project: string): PanelData {
-  const [read, setRead] = useState<{ project: string; panel: PanelGlobal } | null>(null);
+/**
+ * `project`: the id of the address; the state is read again when it changes, and the old one is not shown meanwhile.
+ * `preparing`: without a project, the folder of «New project», whose questions are read before it is registered (R65).
+ */
+export function usePanel(project: string, preparing: string): PanelData {
+  const scope = `${project} ${preparing}`;
+  const [read, setRead] = useState<{ scope: string; panel: PanelGlobal } | null>(null);
   const [link, setLink] = useState<Link>("connecting");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const last = useRef<PanelGlobal | null>(null);
+  const last = useRef<{ scope: string; panel: PanelGlobal } | null>(null);
   // The project asked last: a read of the project left behind that answers late is dropped.
-  const wanted = useRef(project);
+  const wanted = useRef(scope);
   useEffect(() => {
-    wanted.current = project;
-  }, [project]);
+    wanted.current = scope;
+  }, [scope]);
 
   const refresh = useCallback(async (github = false) => {
-    const next = await getJson<PanelGlobal>(`/api/state?${new URLSearchParams({ project, ...(github ? { refresh: "1" } : {}) })}`);
-    if (project !== wanted.current) return;
+    const next = await getJson<PanelGlobal>(`/api/state?${new URLSearchParams({ project, ...(preparing ? { new: preparing } : {}), ...(github ? { refresh: "1" } : {}) })}`);
+    if (scope !== wanted.current) return;
     if (!next) {
       if (last.current) setLink("lost");
       return;
     }
-    if (last.current) announce(last.current, next);
-    last.current = next;
-    setRead({ project, panel: next });
+    // F168: the questions of the project just opened were there before: only a second read of it can say what is new.
+    if (last.current?.scope === scope) announce(last.current.panel, next);
+    last.current = { scope, panel: next };
+    setRead(last.current);
     setUpdatedAt(new Date());
     setLink("live");
-  }, [project]);
+  }, [project, preparing, scope]);
 
   // A new project makes a new callback and reads its state; the connection does not depend on the project (F158).
   useEffect(() => {
@@ -79,11 +86,11 @@ export function usePanel(project: string): PanelData {
     };
   }, [refresh]);
 
-  // The signals of the other projects stay while the chosen one is read; its own data does not.
-  const panel = read?.panel ?? null;
-  const fresh = read?.project === project;
-  const state = useMemo(() => (panel && fresh ? projectState(panel) : null), [panel, fresh]);
-  return { state, panel: panel && (fresh ? panel : { ...panel, current: null, unknown: false }), link, updatedAt, refresh };
+  // The signals of the other projects stay while the chosen one is read; its own data and questions do not.
+  const fresh = read?.scope === scope;
+  const panel = useMemo(() => read && (fresh ? read.panel : { ...read.panel, current: null, unknown: false, questions: [] }), [read, fresh]);
+  const state = useMemo(() => (panel ? projectState(panel) : null), [panel]);
+  return { state, panel, scope: fresh ? scope : null, link, updatedAt, refresh };
 }
 
 export interface Resource<T> {

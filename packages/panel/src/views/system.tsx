@@ -103,11 +103,17 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function System() {
-  const { state } = usePanelContext();
+  const { state, panel } = usePanelContext();
   const prefs = usePrefs();
   return (
     <>
-      <ViewHeader view="system" />
+      <ViewHeader view="system">
+        {/* F168 (R67): what is the same in every project and what is only of this one. */}
+        <ul className="mt-2 flex flex-col gap-1 text-body-sm">
+          <li>{t.ws.shared}</li>
+          {panel?.current && <li>{t.ws.own(panel.current.name)}</li>}
+        </ul>
+      </ViewHeader>
       <div className="grid gap-6 lg:grid-cols-2">
         <ProjectSettings />
         <GitHubTokens />
