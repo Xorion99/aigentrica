@@ -3,7 +3,7 @@
 // of the data never erases it.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { toast } from "@/components/toaster";
+import { dropOwnToasts, toast } from "@/components/toaster";
 import { usePanel, type PanelData } from "@/hooks/use-panel";
 import { post } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -11,7 +11,7 @@ import { type PanelQuestion } from "@/lib/model";
 import { motionReduced } from "@/lib/prefs";
 import { holdLeaving } from "@/lib/settings-store";
 import { usePreparation } from "@/lib/preparation";
-import { href, isNewProject, parseHash, parseInspect, setProject, studioAlias, withInspect, type Inspect, type Route } from "@/lib/route";
+import { currentProject, href, isNewProject, parseHash, parseInspect, setProject, studioAlias, withInspect, type Inspect, type Route } from "@/lib/route";
 
 export interface AnswerDraft {
   choices: string[];
@@ -23,6 +23,8 @@ export interface Closed {
   question: PanelQuestion;
   kind: "answered" | "withdrawn";
   text: string;
+  /** The project shown when it closed: its line stays there (F168). */
+  scope: string | null;
 }
 
 interface Ctx extends PanelData {
@@ -46,6 +48,8 @@ interface Ctx extends PanelData {
   project: string;
   /** The Dev Room of «New project» (F161-07), without a project. */
   creating: boolean;
+  /** The project shown, or the folder of «New project»; "" in the Workspace. */
+  own: string;
   closed: Closed[];
   /** Forms are disabled while the session is not connected (F66-UX-05). */
   offline: boolean;
@@ -94,13 +98,17 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const project = route.view === "workspace" ? "" : (route.params.get("project") ?? "");
   // F140-IA-03: href() and the API read it, so it is set before any child renders a link.
   setProject(project);
-  const data = usePanel(project);
+  const creating = isNewProject(route);
+  const preparation = usePreparation();
+  // F168 (R65): until the server says the folder's id, one that no folder has: never the questions of another.
+  const preparing = creating ? preparation.id || "-" : "";
+  const data = usePanel(project, preparing);
   const [seenUntil, setSeenUntil] = useState(() => new Date().toISOString());
   const [attentionOpen, setAttentionOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState<Record<string, AnswerDraft>>({});
   const [closed, setClosed] = useState<Closed[]>([]);
-  const [known, setKnown] = useState<PanelQuestion[] | null>(null);
+  const [known, setKnown] = useState<{ scope: string | null; questions: PanelQuestion[] }>({ scope: null, questions: [] });
   // `from` stays after the closing: the Dialog asks where the focus goes back once it is already closed.
   const [adding, setAdding] = useState<{ open: boolean; from: HTMLElement | null; folder: string }>({ open: false, from: null, folder: "" });
 
@@ -133,8 +141,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   // §1.3: without a project in the address, the only project of the registry, else the last one chosen here, else the
   // Workspace. The address is replaced, so Back does not return to the address without a project.
   const projects = data.panel?.projects;
-  const creating = isNewProject(route);
-  const prepared = usePreparation().form !== null;
+  const prepared = preparation.form !== null;
   useEffect(() => {
     if (!projects || route.view === "workspace" || route.params.get("project")) return;
     // UX-161-01: «New project» has no project yet. Without a preparation (another window's address, or one just ended) it
@@ -162,17 +169,20 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     }
   }, [project, projects]);
 
+  useEffect(() => dropOwnToasts, [project, preparing]);
+
   // F66-UX-06: a question that disappears without an answer from this page was withdrawn by the session (the agent's
-  // call ended): a line says so, with the note written so far. Derived from the data during render. All projects'
-  // questions (F140-IA-01), since the attention Sheet shows them all.
-  const questions = data.panel?.questions ?? null;
-  if (questions !== known) {
-    setKnown(questions);
-    if (known && questions) {
+  // call ended): a line says so, with the note written so far. Derived from the data during render. Only between two
+  // reads of the same project (F168): the questions of the one left are not withdrawn.
+  const { scope } = data;
+  const questions = data.panel?.questions ?? [];
+  if (scope !== null && data.panel && (questions !== known.questions || scope !== known.scope)) {
+    setKnown({ scope, questions });
+    if (known.scope === scope) {
       const ids = new Set(questions.map((q) => q.id));
       const answered = new Set(closed.map((c) => c.question.id));
-      const gone = known.filter((q) => !ids.has(q.id) && !answered.has(q.id));
-      if (gone.length > 0) setClosed((list) => [...list, ...gone.map((q) => ({ question: q, kind: "withdrawn" as const, text: answers[q.id]?.note.trim() ?? "" }))]);
+      const gone = known.questions.filter((q) => !ids.has(q.id) && !answered.has(q.id));
+      if (gone.length > 0) setClosed((list) => [...list, ...gone.map((q) => ({ question: q, kind: "withdrawn" as const, text: answers[q.id]?.note.trim() ?? "", scope }))]);
     }
   }
 
@@ -186,13 +196,14 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const sendAnswer = async (question: PanelQuestion): Promise<string | null> => {
     const draft = answers[question.id] ?? EMPTY_ANSWER;
     if (draft.choices.length === 0 && draft.note.trim() === "") return t.pickOrNote;
-    // The question's own project and session (F140-05): the Sheet answers questions of any project.
+    // The question's own project and session (F140-05): in the Workspace each folder has its own.
     const reply = await post("/api/answer", { project: question.project, session: question.session, id: question.id, choices: draft.choices, note: draft.note });
     if (reply.status === 0) return t.noResponse;
     if (reply.status !== 204) return reply.text || t.noResponse;
     const text = [...draft.choices, draft.note.trim()].filter(Boolean).join(", ");
-    setClosed((list) => [...list, { question, kind: "answered", text }]);
-    toast(t.answerSent(text));
+    setClosed((list) => [...list, { question, kind: "answered", text, scope }]);
+    // Not in another project, opened while the answer was on its way.
+    if (currentProject() === project) toast(t.answerSent(text), false, true);
     void data.refresh();
     return null;
   };
@@ -211,9 +222,10 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     answers,
     setAnswer: (id, draft) => setAnswers((a) => ({ ...a, [id]: draft })),
     sendAnswer,
-    closed,
+    closed: closed.filter((c) => c.scope === scope),
     project,
     creating,
+    own: project || preparing,
     offline: data.link !== "live",
     addingProject: adding.open,
     openAddProject: (from, folder = "") => setAdding({ open: true, from, folder }),

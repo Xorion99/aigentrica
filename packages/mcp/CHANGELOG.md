@@ -2,6 +2,24 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.24.0 — 2026-12-27
+
+### Added
+- **The agents' questions at the top of Operations.** A section of its own has every open question of the project, whichever session it comes from, the oldest first, and you answer there. A session's card says how many questions wait and takes you to them, without repeating them. F168.
+- **The number of questions waiting in the other projects** is always in view, on the selector: with the sidebar closed, on a phone and in the full-window studio too. Open it to see which project they belong to. F168.
+- **Folders not registered** have a card each in the Workspace, where you answer their questions. F168.
+
+### Changed
+- **Each project is on its own in the panel.** Questions, attention, notices, notifications, window title, conversation, Dev Room and terminals are only those of the project you have open. Of the others you see how many questions wait, never their text. To answer, switch to that project. F168.
+- **Terminals** are listed by project. Those of another project keep running and you find them when you go back to it. The limit of 8 is for the whole panel: when you reach it, the panel says in which projects they are open. F168.
+- **The Workspace is the list of your projects**, one card each. Its Activity and Usage tabs are gone: every project has its own. F168.
+- «New project» shows only its own terminal and the questions of the folder being prepared. F168.
+- Messages already seen in Conversation are remembered for each project. Once, after the update, some old messages may show as new. F168.
+
+### Fixed
+- Reading a project's conversation could mark another project's messages as seen. F168.
+- The yellow of the notices was too pale on the light theme. F168.
+
 ## 2.23.0 — 2026-12-27
 
 ### Added

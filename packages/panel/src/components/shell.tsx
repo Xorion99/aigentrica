@@ -38,6 +38,7 @@ import { currentLang, date, t, time } from "@/lib/i18n";
 import { countByPriority, type PanelState } from "@/lib/model";
 import { resolvedTheme, setPrefs, usePrefs } from "@/lib/prefs";
 import type { GitState } from "../../../mcp/src/project.ts";
+import { usePreparation } from "@/lib/preparation";
 import { backProject, GROUPS, groupOf, href, PROJECT_VIEWS, studioHref, TOP_VIEWS, WORKSPACE_TABS, type View } from "@/lib/route";
 
 const ICONS: Record<View, LucideIcon> = {
@@ -141,9 +142,9 @@ function Connection({ compact = false }: { compact?: boolean }) {
 const itemName = (view: View, n: number) => (n === 0 ? t.views[view] : view === "devroom" ? t.devroom.navOpen(n) : t.badgeLabel(t.views[view], n));
 
 function NavItems({ views }: { views: readonly View[] }) {
-  const { route, state } = usePanelContext();
+  const { route, state, project } = usePanelContext();
   const { setOpenMobile } = useSidebar();
-  const terminals = useOpenTerminals();
+  const terminals = useOpenTerminals(project);
   const studio = route.view === "devroom" && route.params.get("studio") === "1";
   return (
     <SidebarMenu>
@@ -199,7 +200,7 @@ function NavItems({ views }: { views: readonly View[] }) {
   );
 }
 
-const WORKSPACE_ICONS: Record<(typeof WORKSPACE_TABS)[number], LucideIcon> = { "": LayoutGridIcon, activity: ActivityIcon, usage: BarChart3Icon, settings: SlidersHorizontalIcon };
+const WORKSPACE_ICONS: Record<(typeof WORKSPACE_TABS)[number], LucideIcon> = { "": LayoutGridIcon, settings: SlidersHorizontalIcon };
 
 /** F140-06: with «All projects» the sidebar shows the Workspace's group alone (§1.4). */
 function WorkspaceNav() {
@@ -348,16 +349,16 @@ function Nav() {
   );
 }
 
-/** F140-06: in the Workspace the footer counts the projects and the live sessions (§1.7). */
-function WorkspaceContext() {
-  const { panel } = usePanelContext();
-  if (!panel) return null;
-  const sessions = panel.projects.reduce((n, p) => n + p.sessions, 0) + panel.unregistered.length;
-  return <p className="px-2 text-body-sm text-muted-foreground group-data-[collapsible=icon]:hidden">{t.ws.footer(panel.projects.length, sessions)}</p>;
+/** The footer without a project: in the Workspace how many there are (F168, R64), in «New project» the one being prepared (R67). */
+function NoProjectContext() {
+  const { panel, creating } = usePanelContext();
+  const { form } = usePreparation();
+  const text = creating ? form && t.steps.inPreparation(form.name) : panel && t.ws.footer(panel.projects.length);
+  return text && <p className="px-2 text-body-sm wrap-anywhere text-muted-foreground group-data-[collapsible=icon]:hidden">{text}</p>;
 }
 
 export function AppSidebar() {
-  const { state, panel, route } = usePanelContext();
+  const { state, panel, route, creating } = usePanelContext();
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="gap-1 p-3 group-data-[collapsible=icon]:p-2">
@@ -382,7 +383,7 @@ export function AppSidebar() {
         </nav>
       </SidebarContent>
       <SidebarFooter className="gap-4 border-t p-3 group-data-[collapsible=icon]:p-2">
-        {route.view === "workspace" ? <WorkspaceContext /> : state && <Context state={state} />}
+        {route.view === "workspace" || creating ? <NoProjectContext /> : state && <Context state={state} />}
         <Connection />
       </SidebarFooter>
     </Sidebar>
@@ -441,8 +442,8 @@ function ViewButton({ view, className = "" }: { view: View; className?: string }
  * Same badge and names as the sidebar.
  */
 export function ProjectBar() {
-  const { route, state } = usePanelContext();
-  const terminals = useOpenTerminals();
+  const { route, state, project } = usePanelContext();
+  const terminals = useOpenTerminals(project);
   if (route.view === "workspace") return null;
   return (
     <nav
@@ -482,7 +483,7 @@ export function ProjectBar() {
 }
 
 /** The top bar (F76-02): menu, where you are, then search, language, theme, Usage, Measurements, System and attention.
- * Below 360 px (F118-R1) the brand hides (it is in the menu) and the spacing shrinks, so the header fits 320 px (WCAG 1.4.10).
+ * Below 768 px the project is here too (F168); below 360 px (F118-R1) the spacing shrinks, so the header fits 320 px (WCAG 1.4.10).
  * From 768 to 1023 px, beside the open sidebar, the path is the page's name alone (F145-17). */
 export function TopBar() {
   const { route, panel, project } = usePanelContext();
@@ -491,9 +492,10 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-1 border-b bg-background/95 px-3 backdrop-blur max-[359px]:px-2 sm:gap-2 md:px-6">
       <SidebarTrigger className="size-9 shrink-0" />
-      <a href={href("overview")} className="flex items-center gap-2 font-semibold no-underline max-[359px]:hidden md:hidden" data-slot="brand" aria-label="AIgentrica">
-        <BrandMark className="size-6" />
-      </a>
+      {/* F168-UX-01: the sidebar is in the menu here, and the other projects' number with it. The brand is in the menu. */}
+      <div className="md:hidden">
+        <ProjectSelector compact />
+      </div>
       <nav aria-label={t.breadcrumb} className="hidden min-w-0 flex-1 md:block">
         <ol className="flex items-center gap-2 text-body-md text-muted-foreground">
           {name && (
@@ -521,7 +523,8 @@ export function TopBar() {
         {/* The Workspace has its own Usage in the sidebar. */}
         {route.view !== "workspace" && TOP_VIEWS.map((view) => <ViewButton key={view} view={view} className="hidden md:inline-flex" />)}
         <ViewButton view="system" />
-        <AttentionButton compact />
+        {/* F168: in the Workspace each folder not registered has its questions in its card. */}
+        {route.view !== "workspace" && <AttentionButton compact />}
       </div>
     </header>
   );

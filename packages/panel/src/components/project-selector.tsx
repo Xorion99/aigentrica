@@ -1,8 +1,9 @@
 // The project selector (F140-06, spec §1.2) in the sidebar header: «All projects» (the Workspace) first, then the projects
 // of the registry in alphabetical order, so a row never moves under the pointer, then the folders of live sessions not
 // registered. A Popover with the palette's inline Autocomplete (combobox with a listbox): arrows, Enter, typing filters,
-// Esc closes and gives the focus back to the button. The button carries a dot with the questions of the other projects
-// (F140-IA-01), also with the sidebar collapsed to icons.
+// Esc closes and gives the focus back to the button. The button carries the number of the questions waiting in the other
+// projects, the only sign of them (F168, R63), so it is where the sidebar is not: `compact`, its initial and the number,
+// in the top bar below 768 px and in the bar of the full-window studio.
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { ChevronsUpDownIcon, LayoutGridIcon, MessageCircleQuestionIcon, RadioIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
+import { waitingElsewhere } from "@/lib/model";
 import { href, navigate, PROJECT_VIEWS, type View } from "@/lib/route";
 import { cn } from "@/lib/utils";
 
@@ -25,14 +27,37 @@ interface Row {
   to: string;
 }
 
-export function ProjectSelector() {
-  const { panel, project, route, creating } = usePanelContext();
+/**
+ * F168 (A5, A8): what the selector's number and name say to who does not see them: the project just opened, then the
+ * number of the other projects when it grows, never the text of their questions. Nothing at the first read.
+ */
+export function ProjectStatus() {
+  const { panel, scope, own, route, creating } = usePanelContext();
+  const n = waitingElsewhere(panel, own);
+  const [before, setBefore] = useState<{ scope: string | null; n: number; text: string }>({ scope: null, n: 0, text: "" });
+  if (scope !== null && (scope !== before.scope || n !== before.n)) {
+    // The Workspace says itself: its title takes the focus.
+    const opened = creating ? t.steps.title : panel?.current ? t.ws.changed(panel.current.name, t.views[route.view]) : "";
+    const text = before.scope === null ? "" : scope !== before.scope ? opened : n > before.n ? t.ws.others(n, own !== "") : "";
+    setBefore({ scope, n, text });
+  }
+  return (
+    // aria-live written out: a modal, such as the full-window studio, leaves readable only the regions that have it.
+    <p role="status" aria-live="polite" className="sr-only">
+      {before.text}
+    </p>
+  );
+}
+
+export function ProjectSelector({ compact = false }: { compact?: boolean }) {
+  const { panel, project, own, route, creating } = usePanelContext();
   const [open, setOpen] = useState(false);
   const { state: sidebar, isMobile } = useSidebar();
   const projects = panel?.projects ?? [];
   const current = projects.find((p) => p.id === project);
   const name = current?.name ?? (creating ? t.steps.title : t.ws.allProjects);
-  const others = (panel?.questions ?? []).filter((q) => q.project !== project).length;
+  const others = waitingElsewhere(panel, own);
+  const waiting = t.ws.others(others, own !== "");
   // Choosing a project keeps the view when it is one of a project; the Workspace and System lead to Operations.
   const keep: View = ([...PROJECT_VIEWS, "overview", "activity", "agents", "conversation", "decisions", "usage", "quality"] as View[]).includes(route.view) ? route.view : "overview";
   const rows: Row[] = [
@@ -46,13 +71,13 @@ export function ProjectSelector() {
       note: p.missing ? t.ws.folderNotFound : "",
       to: href(keep, "", { project: p.id }),
     })),
-    ...(panel?.unregistered ?? []).map((u) => ({ value: `new:${u.project}`, name: u.name, label: `${u.name}, ${t.ws.notRegistered}`, questions: 0, sessions: 1, note: t.ws.notRegistered, to: href("workspace") })),
+    ...(panel?.unregistered ?? []).map((u) => ({ value: `new:${u.project}`, name: u.name, label: `${t.ws.row(u.name, u.questions, u.sessions, false)}, ${t.ws.notRegistered}`, questions: u.questions, sessions: u.sessions, note: t.ws.notRegistered, to: href("workspace") })),
   ];
   const choose = (row: Row) => {
     setOpen(false);
     navigate(row.to);
   };
-  const buttonLabel = others > 0 ? `${t.ws.chooseProject}: ${name}, ${t.ws.others(others)}` : `${t.ws.chooseProject}: ${name}`;
+  const buttonLabel = others > 0 ? `${t.ws.chooseProject}: ${name}, ${waiting}` : `${t.ws.chooseProject}: ${name}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip>
@@ -60,9 +85,12 @@ export function ProjectSelector() {
           render={
             <PopoverTrigger
               aria-haspopup="listbox"
-              data-project-selector=""
+              data-project-selector={compact ? undefined : ""}
               aria-label={buttonLabel}
-              className="relative flex h-9 w-full min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-body-md outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+              className={cn(
+                "relative flex items-center rounded-md border bg-background text-left text-body-md outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring",
+                compact ? "h-8 shrink-0 gap-1 px-1.5" : "h-9 w-full min-w-0 gap-2 px-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0",
+              )}
             />
           }
         >
@@ -73,8 +101,8 @@ export function ProjectSelector() {
           ) : (
             <LayoutGridIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           )}
-          <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">{name}</span>
-          <ChevronsUpDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" />
+          {!compact && <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">{name}</span>}
+          <ChevronsUpDownIcon aria-hidden className={cn("size-4 shrink-0 text-muted-foreground", compact ? "size-3.5 max-[359px]:hidden" : "group-data-[collapsible=icon]:hidden")} />
           {others > 0 && (
             <span aria-hidden className="absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-warn px-1 text-center font-mono text-[10px] leading-4 text-background">
               {others > 99 ? "99+" : others}
@@ -82,7 +110,7 @@ export function ProjectSelector() {
           )}
         </TooltipTrigger>
         {/* The name in a tooltip only when the sidebar is collapsed to icons and the name is hidden. */}
-        <TooltipContent side="right" hidden={sidebar !== "collapsed" || isMobile}>{others > 0 ? `${name} · ${t.ws.others(others)}` : name}</TooltipContent>
+        <TooltipContent side={compact ? "bottom" : "right"} hidden={!compact && (sidebar !== "collapsed" || isMobile)}>{others > 0 ? `${name} · ${waiting}` : name}</TooltipContent>
       </Tooltip>
       <PopoverContent align="start" className="w-72 gap-0 p-0">
         {open && (

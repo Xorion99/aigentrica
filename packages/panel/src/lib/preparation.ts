@@ -8,6 +8,8 @@ interface Preparation {
   form: NewProjectForm | null;
   /** The commands copied: a sign, not a check that they were run (R-161-12). */
   copied: readonly CommandKey[];
+  /** The id the project will have, from the server's first answer: its questions arrive before it is registered (F168). */
+  id: string;
 }
 let kept: Preparation | null = null;
 const read = (): Preparation => {
@@ -18,7 +20,7 @@ const read = (): Preparation => {
   } catch {
     // Without storage (private mode) the preparation lasts until the page is reloaded.
   }
-  return (kept = { form, copied: [] });
+  return (kept = { form, copied: [], id: "" });
 };
 const listeners = new Set<() => void>();
 const update = (next: Preparation) => {
@@ -33,6 +35,8 @@ const subscribe = (listener: () => void) => {
 export const preparation = (): NewProjectForm | null => read().form;
 export const usePreparation = (): Preparation => useSyncExternalStore(subscribe, read);
 export const markCopied = (key: CommandKey): void => update({ ...read(), copied: [...new Set([...read().copied, key])] });
+
+export const markId = (id: string): void => void (id !== read().id && update({ ...read(), id }));
 
 /** «start» after «Continue», which also opens the terminal; «resume» from its line. Null after a reload: nothing moves by itself. */
 let arrival: "start" | "resume" | null = null;
@@ -52,5 +56,5 @@ export function prepare(form: NewProjectForm | null): void {
   } catch {
     // Kept in memory only.
   }
-  update({ form, copied: [] });
+  update({ form, copied: [], id: "" });
 }

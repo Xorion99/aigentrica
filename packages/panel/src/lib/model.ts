@@ -71,14 +71,15 @@ export interface ProjectEntry {
 }
 
 /**
- * A question of any project, with its project and session (questions/ files, F140-05); `kind` «design» for the notice,
+ * A question, with its project and session (questions/ files, F140-05); `kind` «design» for the notice,
  * the reviews and the authorisation of the design tool, which the Dev Room's strip does not answer with one click (F153-09).
  */
 export type PanelQuestion = Question & { project: string; session: string; kind?: "ask_user" | "design" };
 
 /**
- * /api/state of the single panel (F140-06): the selector's projects, every project's questions, the live sessions in folders
- * not registered (§2.6) and the chosen project, whose `project` is null when its folder is missing.
+ * /api/state of the single panel (F140-06): the selector's projects, the live sessions in folders not registered (§2.6) and
+ * the chosen project, whose `project` is null when its folder is missing. The questions are those of the chosen project
+ * alone (F168): in the Workspace, of the folders not registered; in «New project», of the folder being prepared.
  */
 export interface PanelGlobal {
   version: string;
@@ -90,7 +91,8 @@ export interface PanelGlobal {
   /** F140-07: the package versions of live sessions whose files this panel cannot read. */
   otherSessions: string[];
   projects: ProjectEntry[];
-  unregistered: { project: string; name: string; root: string; session: string }[];
+  /** `root` is null for a project taken out of the registry while its session is on: it cannot be added from here. */
+  unregistered: { project: string; name: string; root: string | null; session: string; questions: number; sessions: number }[];
   questions: PanelQuestion[];
   unknown: boolean;
   current: {
@@ -108,6 +110,23 @@ export interface PanelGlobal {
     noAgent: boolean;
   } | null;
 }
+
+/** When a session started, from its id («20261227T100000Z-1a2b3c4d»): known also for a folder whose sessions are not read. */
+export const sessionStart = (id: string): string => id.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z-.*$/, "$1-$2-$3T$4:$5:$6Z");
+
+/**
+ * F168 (R31): who asks, as in Activity: the agent its session called last before the question, since the server does not
+ * record it. "" with no call, with the history off or for a folder not registered.
+ */
+export function asker(question: Pick<PanelQuestion, "session" | "askedAt">, sessions: readonly LiveSession[]): string {
+  const calls = sessions.find((s) => s.session === question.session)?.activity.filter((a) => a.time <= question.askedAt) ?? [];
+  const last = calls.reduce<Activity | null>((a, b) => (a && a.time > b.time ? a : b), null);
+  return last?.codeName ?? "";
+}
+
+/** F168 (R63): the questions waiting outside `own`, the project shown or being prepared; "" in the Workspace, so all of them. */
+export const waitingElsewhere = (panel: Pick<PanelGlobal, "projects" | "unregistered"> | null, own: string): number =>
+  [...(panel?.projects ?? []), ...(panel?.unregistered ?? []).map((u) => ({ id: u.project, questions: u.questions }))].filter((p) => p.id !== own).reduce((n, p) => n + p.questions, 0);
 
 /** The chosen project as the views read it: the calls of all its live sessions together (each with its session). */
 export function projectState(g: PanelGlobal): PanelState | null {

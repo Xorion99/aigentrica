@@ -43,7 +43,7 @@ import {
   type PanelQuestion,
 } from "./model.ts";
 import { byState, citedFindings, filterTasks, lanes, phaseGroup, phaseSteps, planTasks, progress, searchPhases, taskCounts } from "./model.ts";
-import { conversation, decisionRows, filterDecisions, projectState, sessionSource, unreadCount, usedDepartments, type AnsweredQuestion, type PanelGlobal } from "./model.ts";
+import { asker, conversation, decisionRows, filterDecisions, projectState, sessionSource, sessionStart, unreadCount, usedDepartments, waitingElsewhere, type AnsweredQuestion, type PanelGlobal } from "./model.ts";
 import { groupOf, href, parseHash, parseInspect, withInspect, agentTab, AGENT_TABS, GROUPS, TOP_VIEWS, VIEWS } from "./route.ts";
 
 const call = (id: string, minute: number, extra: Partial<Activity> = {}): Activity => ({
@@ -598,4 +598,26 @@ test("projectState (F140-06): the chosen project's live sessions together, its q
   assert.deepEqual(s.questions.map((q) => q.id), ["q"]);
   assert.equal(projectState({ ...global, current: { ...global.current!, missing: true, project: null } }), null);
   assert.equal(projectState({ ...global, current: null }), null);
+});
+
+test("F168 (R31): who asks is the agent its session called last before the question, never one of another session", () => {
+  const live = [
+    { session: "s1", startedAt: "2026-12-01T10:00:00.000Z", packageVersion: "2.24.0", activity: [call("AISA-05", 9), call("AISA-02", 3), call("AISA-01", 1)] },
+    { session: "s2", startedAt: "2026-12-01T10:02:00.000Z", packageVersion: "2.24.0", activity: [call("AIWDA-03", 4)] },
+  ];
+  const at = (session: string, minute: number) => ({ session, askedAt: `2026-12-01T10:0${minute}:30.000Z` });
+  assert.equal(asker(at("s1", 5), live), live[0]!.activity[1]!.codeName);
+  assert.equal(asker(at("s2", 5), live), live[1]!.activity[0]!.codeName);
+  assert.equal(asker(at("s1", 0), live), "", "asked before any call");
+  assert.equal(asker(at("s3", 5), live), "", "a folder not registered: its sessions are not read");
+  assert.equal(sessionStart("20261227T100500Z-1a2b3c4d"), "2026-12-27T10:05:00Z");
+});
+
+test("F168 (R63): the selector counts the questions of the other projects and of the folders not registered", () => {
+  const project = (id: string, questions: number) => ({ id, name: id, missing: false, questions, sessions: 1, lang: null });
+  const panel = { projects: [project("a", 2), project("b", 1)], unregistered: [{ project: "c", name: "c", root: "/c", session: "s", questions: 4, sessions: 1 }] };
+  assert.equal(waitingElsewhere(panel, "a"), 5);
+  assert.equal(waitingElsewhere(panel, "c"), 3, "«New project»: the folder being prepared is not elsewhere");
+  assert.equal(waitingElsewhere(panel, ""), 7, "the Workspace: all of them");
+  assert.equal(waitingElsewhere(null, "a"), 0);
 });

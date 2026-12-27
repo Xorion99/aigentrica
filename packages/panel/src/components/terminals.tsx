@@ -27,7 +27,9 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { onHub, openTerm } from "@/lib/hub-client";
 import { t } from "@/lib/i18n";
+import { usePreparation } from "@/lib/preparation";
 import { currentPrefs, setPrefs, usePrefs } from "@/lib/prefs";
+import { href, newProjectHref } from "@/lib/route";
 import { cleanPaste, hasWebgl, inputQueue, isMac, MAX_TERMINALS, pairOutcome, pasteLines, saveTermKey, termKey, termPost, termShells, termStatus, type TermShell, type TermStatus } from "@/lib/terminal";
 import { cn } from "@/lib/utils";
 
@@ -64,7 +66,11 @@ const changed = () => {
 };
 
 const sessions: Session[] = [];
-let active: number | null = null;
+// F168 (R62): a terminal is seen and counted only in its project, "" for «New project»; the others go on working. The tab
+// in view is remembered for each, so going back to a project finds it.
+const active = new Map<string, number>();
+const placeOf = (s: Session) => s.target.project ?? "";
+const inPlace = (place: string) => sessions.filter((s) => placeOf(s) === place);
 let nextKey = 1;
 /** undefined while it is read; null if the panel did not answer. */
 let status: TermStatus | null | undefined;
@@ -81,7 +87,16 @@ type Xterm = typeof import("@/lib/xterm");
 let xterm: Xterm | null = null;
 
 const byId = (id: string) => sessions.find((s) => s.id === id);
+/** Open in the page, in every project: the limit is the panel's. */
 const opened = () => sessions.filter((s) => s.phase !== "closed").length;
+const openIn = (place: string) => inPlace(place).filter((s) => s.phase !== "closed").length;
+/** The first number no terminal of that shell has in that project: closing «zsh» does not rename «zsh 2». */
+function freeNumber(place: string, shell: string): number {
+  const taken = new Set(inPlace(place).filter((s) => s.shell.id === shell).map((s) => s.n));
+  let n = 1;
+  while (taken.has(n)) n++;
+  return n;
+}
 
 // ponytail: a fixed dark theme in both panel themes, as terminals usually are; follow the panel's theme if users ask.
 const THEME = { background: "#0b0d14", foreground: "#e5e7eb", cursor: "#e5e7eb", selectionBackground: "#3b4261" };
@@ -103,10 +118,12 @@ class Session {
 
   readonly target: Target;
   readonly shell: TermShell;
+  n: number;
 
-  constructor(target: Target, shell: TermShell) {
+  constructor(target: Target, shell: TermShell, n = freeNumber(target.project ?? "", shell.id)) {
     this.target = target;
     this.shell = shell;
+    this.n = n;
     this.quiet = target.quiet === true;
     const { Terminal, FitAddon } = xterm!;
     this.fit = new FitAddon();
@@ -119,7 +136,7 @@ class Session {
   }
 
   get label(): string {
-    return `${this.shell.name} · ${this.target.projectName}`;
+    return this.n === 1 ? this.shell.name : `${this.shell.name} ${this.n}`;
   }
 
   private quiet: boolean;
@@ -314,42 +331,62 @@ export async function openTerminal(target: Target): Promise<void> {
   }
   const session = new Session(target, shell);
   sessions.push(session);
-  active = session.key;
-  changed();
+  select(session);
 }
 
 const newProjectSession = () => sessions.findLast((s) => s.target.project === null && s.phase !== "closed");
 /** The «New project» terminal (F161-07): the one already open, or a new one. Nothing is ever written in it. */
 export function openNewProject(quiet = false): void {
   const open = newProjectSession();
-  if (open) select(open.key);
+  if (open) select(open);
   else void openTerminal({ project: null, projectName: t.steps.title, quiet });
 }
 
-function select(key: number): void {
-  active = key;
+/**
+ * «New project» became a project, or its folder was added: its terminals go with it, or they would stay in a Dev Room
+ * that is no longer there (F168).
+ */
+export function adoptTerminals(project: string, projectName: string): void {
+  for (const s of inPlace("")) {
+    const n = freeNumber(project, s.shell.id);
+    Object.assign(s.target, { project, projectName });
+    s.n = n;
+  }
+  const shown = active.get("");
+  if (shown !== undefined) active.set(project, shown);
+  active.delete("");
+  changed();
+}
+
+function select(session: Session): void {
+  active.set(placeOf(session), session.key);
   changed();
 }
 
 function closeSession(session: Session): void {
-  const at = sessions.indexOf(session);
-  if (at < 0) return;
+  if (!sessions.includes(session)) return;
+  const place = placeOf(session);
+  const mine = inPlace(place);
+  const at = mine.indexOf(session);
   if (session.id && session.phase === "open") void termPost("close", { id: session.id });
   session.phase = "closed";
-  sessions.splice(at, 1);
+  sessions.splice(sessions.indexOf(session), 1);
   session.dispose();
-  if (active === session.key) active = (sessions[at] ?? sessions[at - 1])?.key ?? null;
+  if (active.get(place) === session.key) {
+    const next = mine[at + 1] ?? mine[at - 1];
+    if (next) active.set(place, next.key);
+    else active.delete(place);
+  }
   changed();
 }
 
 function reopen(session: Session): void {
   const at = sessions.indexOf(session);
   if (at < 0 || opened() >= MAX_TERMINALS) return;
-  const fresh = new Session({ ...session.target, quiet: false }, session.shell);
+  const fresh = new Session({ ...session.target, quiet: false }, session.shell, session.n);
   sessions.splice(at, 1, fresh);
   session.dispose();
-  active = fresh.key;
-  changed();
+  select(fresh);
 }
 
 async function startPairing(target: Target): Promise<void> {
@@ -435,8 +472,10 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 const useTerms = () => useSyncExternalStore(subscribe, () => version);
-/** F153-09: the terminals open in the page, for the sidebar's Dev Room item. */
-export const useOpenTerminals = (): number => useSyncExternalStore(subscribe, opened);
+/** F153-09: the terminals open in the project (F168), for the sidebar's Dev Room item. */
+export const useOpenTerminals = (project: string): number => useSyncExternalStore(subscribe, () => openIn(project));
+/** The ones open in other projects, which a restart of the panel closes too (F168-UXW-02). */
+export const terminalsElsewhere = (project: string): number => opened() - openIn(project);
 
 /** F161-07: what the steps of «New project» need to know: there can be no terminals here, and the shell of its own one. */
 export function useNewProjectTerminal(): { none: boolean; shell: TermShell | null } {
@@ -640,63 +679,106 @@ function Surface({ session, visible }: { session: Session; visible: boolean }) {
   );
 }
 
-/** «+ New terminal»: a click opens the default shell in the project in use; the arrow chooses project and shell. */
+/**
+ * At the limit (F168, A10): where the terminals are, with the way to each project. Not a disabled button with a tooltip,
+ * which a touch does not open (F168-A11Y-01). Those of a «New project» given up have no Dev Room: they are closed here.
+ */
+function TerminalLimit({ project, children }: { project: string; children: ReactNode }) {
+  const { panel } = usePanelContext();
+  const preparing = usePreparation().form !== null;
+  const places = [...new Set(sessions.filter((s) => s.phase !== "closed").map(placeOf))].map((id) => ({
+    id,
+    n: openIn(id),
+    name: id === "" ? t.steps.title : (panel?.projects.find((p) => p.id === id)?.name ?? inPlace(id)[0]!.target.projectName),
+  }));
+  const row = "flex min-h-9 items-center justify-between gap-3 rounded-md px-2 text-body-md";
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button size="sm" />}>{children}</PopoverTrigger>
+      <PopoverContent align="end" className="w-72 gap-2" aria-labelledby="term-limit" aria-describedby="term-limit-help">
+        <p id="term-limit" className="font-medium">
+          {t.term.limit(MAX_TERMINALS)}
+        </p>
+        <p id="term-limit-help" className="text-body-sm text-muted-foreground">
+          {t.term.limitHelp}
+        </p>
+        <ul className="flex flex-col">
+          {places.map(({ id, name, n }) => {
+            const count = (
+              <span className="shrink-0 font-mono text-body-sm text-muted-foreground">
+                <span aria-hidden>{n}</span>
+                <span className="sr-only">, {t.term.count(n)}</span>
+              </span>
+            );
+            const label = <span className="truncate">{name}</span>;
+            return (
+              <li key={id}>
+                {id === project ? (
+                  <span className={row}>
+                    {label}
+                    {count}
+                  </span>
+                ) : id === "" && !preparing ? (
+                  <span className={row}>
+                    {label}
+                    <Button size="sm" variant="outline" onClick={() => inPlace("").forEach(closeSession)}>
+                      {t.term.closeCount(n)}
+                    </Button>
+                  </span>
+                ) : (
+                  <a href={id === "" ? newProjectHref() : href("devroom", "", { project: id })} className={cn(row, "no-underline outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring")}>
+                    {label}
+                    {count}
+                  </a>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** «+ New terminal», in the project shown (F168): a click opens the default shell; the arrow, with two shells or more, chooses it. */
 function NewTerminal({ disabled }: { disabled: boolean }) {
   const { panel, project, creating } = usePanelContext();
-  // UX-161-03: during «New project» its terminal comes first, also with no project registered.
-  const projects = [...(creating ? [{ id: "", name: t.steps.title }] : []), ...(panel?.projects ?? []).filter((p) => !p.missing)];
-  const current = projects.find((p) => p.id === project) ?? projects[0];
+  const current = creating ? { id: null, name: t.steps.title } : panel?.projects.find((p) => p.id === project && !p.missing);
   const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState({ project: "", shell: "" });
-  const full = opened() >= MAX_TERMINALS;
-  const off = disabled || full || !current;
-  const go = (projectId: string, shellId?: string) => {
-    const p = projects.find((x) => x.id === projectId);
-    if (p) void openTerminal({ project: p.id || null, projectName: p.name, ...(shellId ? { shell: shellId } : {}) });
+  const [shell, setShell] = useState("");
+  const off = disabled || !current;
+  const go = (id?: string) => {
+    if (current) void openTerminal({ project: current.id, projectName: current.name, ...(id ? { shell: id } : {}) });
   };
-  const button = (
-    <Button size="sm" disabled={off} onClick={() => current && go(current.id)} className="rounded-r-none">
+  const label = (
+    <>
       <PlusIcon aria-hidden />
-      {t.term.newTerminal}
-    </Button>
+      <span className="max-sm:sr-only">{t.term.newTerminal}</span>
+    </>
   );
+  if (!off && opened() >= MAX_TERMINALS) return <TerminalLimit project={project}>{label}</TerminalLimit>;
+  const choice = shells && shells.length > 1 ? shells : null;
   return (
     <div className="flex shrink-0">
-      {full ? (
-        <Tooltip>
-          <TooltipTrigger render={<span tabIndex={0} />}>{button}</TooltipTrigger>
-          <TooltipContent>{t.term.limit}</TooltipContent>
-        </Tooltip>
-      ) : (
-        button
-      )}
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (next) setChoice({ project: current?.id ?? "", shell: shells?.[0]?.id ?? "" });
-        }}
-      >
-        <PopoverTrigger render={<Button size="sm" disabled={off} aria-label={t.term.choose} className="rounded-l-none border-l border-primary-foreground/20 px-2" />}>
-          <ChevronDownIcon aria-hidden />
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-72 gap-4">
-          <fieldset className="flex flex-col gap-2">
-            <legend className="eyebrow mb-2">{t.term.project}</legend>
-            <RadioGroup value={choice.project} onValueChange={(v) => setChoice((c) => ({ ...c, project: String(v) }))} className="max-h-48 overflow-y-auto">
-              {projects.map((p) => (
-                <Label key={p.id} className="flex items-center gap-2 font-normal">
-                  <RadioGroupItem value={p.id} />
-                  <span className="truncate">{p.name}</span>
-                </Label>
-              ))}
-            </RadioGroup>
-          </fieldset>
-          {shells && shells.length > 1 && (
+      <Button size="sm" disabled={off} onClick={() => go()} className={cn(choice && "rounded-r-none")}>
+        {label}
+      </Button>
+      {choice && (
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (next) setShell(choice[0]!.id);
+          }}
+        >
+          <PopoverTrigger render={<Button size="sm" disabled={off} aria-label={t.term.choose} className="rounded-l-none border-l border-primary-foreground/20 px-2" />}>
+            <ChevronDownIcon aria-hidden />
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-60 gap-4">
             <fieldset className="flex flex-col gap-2">
               <legend className="eyebrow mb-2">{t.term.shell}</legend>
-              <RadioGroup value={choice.shell} onValueChange={(v) => setChoice((c) => ({ ...c, shell: String(v) }))}>
-                {shells.map((s, i) => (
+              <RadioGroup value={shell} onValueChange={(v) => setShell(String(v))}>
+                {choice.map((s, i) => (
                   <Label key={s.id} className="flex items-center gap-2 font-normal">
                     <RadioGroupItem value={s.id} />
                     <span>
@@ -707,36 +789,36 @@ function NewTerminal({ disabled }: { disabled: boolean }) {
                 ))}
               </RadioGroup>
             </fieldset>
-          )}
-          <Button
-            onClick={() => {
-              setOpen(false);
-              go(choice.project, choice.shell || undefined);
-            }}
-          >
-            {t.term.open}
-          </Button>
-        </PopoverContent>
-      </Popover>
+            <Button
+              onClick={() => {
+                setOpen(false);
+                go(shell);
+              }}
+            >
+              {t.term.open}
+            </Button>
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }
 
 /** The tabs (F153-A11Y-06): arrows move between them, × closes, the state written in the name. */
-function Tabs() {
+function Tabs({ mine, active }: { mine: readonly Session[]; active: number | undefined }) {
   const move = (e: ReactKeyboardEvent, at: number) => {
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? sessions.length - 1 : null;
-    if (to === null || !sessions.length) return;
+    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? mine.length - 1 : null;
+    if (to === null || !mine.length) return;
     e.preventDefault();
-    const s = sessions[(to + sessions.length) % sessions.length]!;
-    select(s.key);
+    const s = mine[(to + mine.length) % mine.length]!;
+    select(s);
     document.querySelector<HTMLElement>(`[data-term-tab="${s.key}"]`)?.focus();
   };
   return (
     <div className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto">
       {/* A tablist holds only tabs: it owns them from here, the × buttons stay out of it. */}
-      <div role="tablist" aria-label={t.term.tabs} aria-owns={sessions.map((s) => `term-tab-${s.key}`).join(" ") || undefined} className="absolute" />
-      {sessions.map((s, i) => {
+      <div role="tablist" aria-label={t.term.tabs} aria-owns={mine.map((s) => `term-tab-${s.key}`).join(" ") || undefined} className="absolute" />
+      {mine.map((s, i) => {
         const selected = s.key === active;
         return (
           <div key={s.key} className={cn("flex shrink-0 items-center rounded-md border", selected ? "border-border bg-secondary" : "border-transparent")}>
@@ -748,7 +830,7 @@ function Tabs() {
               aria-selected={selected}
               aria-controls={`term-panel-${s.key}`}
               tabIndex={selected ? 0 : -1}
-              onClick={() => select(s.key)}
+              onClick={() => select(s)}
               onKeyDown={(e) => move(e, i)}
               className="flex h-8 items-center gap-1.5 rounded-l-md px-2 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -848,26 +930,29 @@ function SplitHandle({ height, setHeight, box }: { height: number; setHeight: (h
 /** The terminals themselves: tabs, the one in view, the way out; `empty`, what the empty area says and offers. */
 function TerminalPane({ blocked, tools, empty, className = "min-h-0" }: { blocked: boolean; tools?: ReactNode; empty?: ReactNode; className?: string }) {
   const prefs = usePrefs();
-  const current = sessions.find((s) => s.key === active);
+  const { panel, project } = usePanelContext();
+  const mine = inPlace(project);
+  const shown = active.get(project);
+  const current = mine.find((s) => s.key === shown);
   return (
     <>
       <div className="flex items-center gap-2 border-b p-1.5">
-        <Tabs />
+        <Tabs mine={mine} active={shown} />
         <NewTerminal disabled={blocked} />
         {tools}
       </div>
       <div className={cn("relative flex-1 bg-[#0b0d14]", className)}>
-        {sessions.length === 0 && (
+        {mine.length === 0 && (
           <div className="absolute inset-0 grid place-items-center p-6 text-center">
             <div className="flex flex-col items-center gap-1">
               <p className="text-body-md text-neutral-200">{t.term.emptyTitle}</p>
-              {empty ?? <p className="text-body-sm text-neutral-400">{t.term.emptyText}</p>}
+              {empty ?? <p className="text-body-sm text-neutral-400">{t.term.emptyText(panel?.current?.name ?? "")}</p>}
             </div>
           </div>
         )}
-        {sessions.map((s) => (
-          <div key={s.key} id={`term-panel-${s.key}`} role="tabpanel" aria-labelledby={`term-tab-${s.key}`} hidden={s.key !== active} className="absolute inset-0">
-            <Surface session={s} visible={s.key === active} />
+        {mine.map((s) => (
+          <div key={s.key} id={`term-panel-${s.key}`} role="tabpanel" aria-labelledby={`term-tab-${s.key}`} hidden={s.key !== shown} className="absolute inset-0">
+            <Surface session={s} visible={s.key === shown} />
             {s.phase === "starting" && (
               <p role="status" className="absolute top-2 right-3 z-10 flex items-center gap-2 text-body-sm text-neutral-400">
                 <Spinner aria-hidden />
