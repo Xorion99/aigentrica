@@ -198,8 +198,9 @@ export function clientServers(home: string, cwd: string, read = (path: string) =
 
 /**
  * The git repository `folder` is in, for a worktree the main one; null outside git. Claude Code keeps the local scope there,
- * for every subfolder and worktree (F166 K10, tried with 2.1.358 on 2026-12-26). Without running git, whose environment and
- * configuration would count too. ponytail: a submodule or the worktree of a bare repository counts as its own root, not tried.
+ * for every subfolder and worktree (F166 K10, tried with 2.1.358 on 2026-12-26). A submodule is its own root; the worktrees of
+ * a bare repository, or of a submodule, share the git folder itself (F166-09, 2026-12-27). Without running git, whose
+ * environment and configuration would count too.
  */
 export function repositoryRoot(folder: string): string | null {
   for (let dir = folder; isAbsolute(dir); dir = dirname(dir)) {
@@ -209,7 +210,7 @@ export function repositoryRoot(folder: string): string | null {
         if (!statSync(git).isFile()) return dir;
         const own = resolve(dir, /^gitdir: (.+)$/m.exec(readFileSync(git, "utf8"))![1]!.trim());
         const common = resolve(own, readFileSync(join(own, "commondir"), "utf8").trim());
-        return basename(common) === ".git" ? dirname(common) : dir;
+        return basename(common) === ".git" ? dirname(common) : common;
       } catch {
         return dir;
       }

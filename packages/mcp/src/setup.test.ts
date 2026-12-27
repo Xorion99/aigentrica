@@ -182,6 +182,12 @@ test("K10 (F166-06): the local scope is the git repository's, from a subfolder a
     writeFileSync(join(temp, ".claude.json"), JSON.stringify({ projects: { [repo]: { mcpServers: { stitch: {} } }, [plain]: { mcpServers: { other: {} } } } }));
     const local = (dir: string) => Object.keys(clientServers(temp, dir).local);
     assert.deepEqual([repo, join(repo, "sub"), wt, plain, join(plain, "sub")].map(local), [["stitch"], ["stitch"], ["stitch"], ["other"], []]);
+    // F166-09, tried with claude 2.1.358: a submodule is its own root, the worktree of a bare repository has the bare folder.
+    const [bare, bareWt, sub] = [join(temp, "bare.git"), join(temp, "bare-wt"), join(repo, "module")];
+    git("clone", "-q", "--bare", repo, bare);
+    git("--git-dir", bare, "worktree", "add", "-q", bareWt, "-b", "other");
+    git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", bare, "module");
+    assert.deepEqual([bareWt, sub].map(repositoryRoot), [bare, sub]);
     // A .git file that leads nowhere is its own root, not an error.
     writeFileSync(join(plain, ".git"), "gitdir: /nowhere\n");
     assert.equal(repositoryRoot(plain), plain);
