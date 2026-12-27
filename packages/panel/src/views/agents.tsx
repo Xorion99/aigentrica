@@ -35,7 +35,7 @@ import {
   type GraphNode,
   type PanelState,
 } from "@/lib/model";
-import { agentTab, AGENT_TABS, href, navigate, pick, type AgentTab, type Route } from "@/lib/route";
+import { agentTab, AGENT_TABS, href, navigate, pick, pickOrAll, type AgentTab, type Route } from "@/lib/route";
 import { cn } from "@/lib/utils";
 
 const firstLine = (text: string) => {
@@ -134,8 +134,8 @@ function Directory({ calls, route }: { calls: Call[]; route: Route }) {
   // «#/agents/departments» (the F66 tab) is the directory of the agents used in the session.
   const filter: DirectoryFilter = {
     q: route.params.get("q") ?? "",
-    dept: route.params.get("dept") ?? "",
-    status: route.params.get("status") ?? (route.sub === "departments" ? "used" : ""),
+    dept: pickOrAll(route.params.get("dept"), DEPARTMENTS),
+    status: pickOrAll(route.params.get("status") ?? (route.sub === "departments" ? "used" : ""), DIRECTORY_STATUSES),
     sort: pick(route.params.get("sort"), DIRECTORY_SORTS),
   };
   const address = (patch: Partial<DirectoryFilter>) => {

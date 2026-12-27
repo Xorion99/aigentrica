@@ -2,6 +2,23 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.23.0 — 2026-12-27
+
+### Nuovo
+- **Qualunque fase in Piano.** Sopra la scheda c'è una riga con i numeri delle fasi; i puntini fra i numeri aprono una ricerca per numero o titolo. La fase resta nell'indirizzo, quindi funzionano Indietro, la ricarica e i link copiati, e «Torna alla fase in corso» riporta a quella attuale. F167.
+- **Filtri per fase in Backlog e Kanban**, con la stessa ricerca. Il Backlog ha anche «Aperte», cioè tutte le attività tranne fatte e annullate; il Kanban ha reparto e priorità. F167.
+- **Le novità nel pannello.** Sistema mostra che cosa è cambiato in ogni versione, da leggere anche senza rete, e il link alla release di una versione più nuova non ancora installata. Dopo un aggiornamento un avviso nella barra laterale porta lì, finché non lo leggi o lo chiudi. F167.
+- **Le istruzioni di un agente.** Nel suo dettaglio, la scheda «Istruzioni» mostra il ruolo, le regole comuni del reparto e le schede della biblioteca con fonte, versione e data: è il testo che il modello riceve, in sola lettura. F167.
+
+### Cambiato
+- La tabella con tutte le fasi in fondo a Piano non c'è più: al suo posto l'avanzamento e il link alla Roadmap, che ha le stesse righe con la ricerca. F167.
+- Il dettaglio di un agente, di un'attività o di un rilievo usa tutta la larghezza del telefono, e più spazio sul computer. F167.
+
+### Corretto
+- **«Tutti» nei filtri del pannello.** Non risultava scelto, e a premerlo l'elenco si svuotava invece di mostrare tutto. I link salvati con quell'errore ora mostrano l'elenco completo. F167.
+- Nel Backlog, con lo stesso id di attività scritto due volte nel piano, una riga poteva restare nell'elenco dopo un cambio di filtro. F167.
+- Con la tastiera, il contenuto di una scheda ora si vede quando ha il fuoco. F167.
+
 ## 2.22.0 — 2026-12-27
 
 ### Nuovo

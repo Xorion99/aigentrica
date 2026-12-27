@@ -242,6 +242,20 @@ export const en = {
     never: "never",
     now: "To update now without waiting for the next check or the hours after publication (the checks stay), run in a terminal:",
   },
+  /** F167-12: System › «What's new», from the package's changelog, and the sidebar's notice after an update. */
+  news: {
+    head: "What's new",
+    hint: "What changed in each version of AIgentrica. The text is in the installed package, so you can read it offline.",
+    inUse: "in use",
+    all: (n: number) => `Show all ${n} versions`,
+    out: (v: string) => `v${v} is out, not installed yet.`,
+    outLink: (v: string) => `What's new in v${v} on GitHub`,
+    unreadable: "What's new cannot be read: the file is missing from the installed package.",
+    allLink: "All versions on GitHub",
+    updated: (v: string) => `AIgentrica is now at v${v}.`,
+    read: "Read what's new",
+    close: (v: string) => `Close the notice about v${v}`,
+  },
   /** F166-07: System › «This project's settings» (docs/f166-design.md §2, §5), with the project's Stitch key. */
   projectSettings: {
     title: "This project's settings",
@@ -656,6 +670,20 @@ export const en = {
   // Plan (F66-IA-06)
   openPhase: "Phase in progress",
   alsoInProgress: "Also in progress",
+  notOpenPhase: "Not the phase in progress",
+  backToOpen: (id: string) => `Back to the phase in progress (${id})`,
+  // F167: the navigation between phases in Plan and the phase selector, also in Backlog and Kanban.
+  phaseNav: {
+    label: "Plan phases",
+    dots: (from: string, to: string) => `Find a phase between ${from} and ${to}`,
+    goTo: "Go to phase",
+    hint: "Number or title",
+    none: (q: string, first: string, last: string) => `No phase for “${q}”. The plan goes from ${first} to ${last}.`,
+    shown: (id: string, status: string) => `Phase ${id}, ${status}`,
+    missing: (id: string, open: string | undefined): string => (open ? `Phase ${id} is not in the plan. This is the one in progress, ${open}.` : `Phase ${id} is not in the plan and no phase is in progress: choose one below.`),
+    close: "Close the notice",
+    roadmap: "See all phases in the Roadmap",
+  },
   noOpenPhase: "No phase in progress: all phases are completed, on hold or to open.",
   // F128: resume the phase in a new Claude Code session; the messages are read by Claude Code.
   /** F141-06: where the state of the Project views comes from. */
@@ -762,8 +790,9 @@ export const en = {
   tasksTotal: (shown: number, total: number) => (shown === total ? `${total} ${plural(total, "task", "tasks")}` : `${shown} of ${total} tasks`),
   backlogHead: ["Task", "Description", "Phase", "State", "Department", "Priority"],
   phaseFilter: "Phase",
-  clearPhase: (id: string) => `Only phase ${id}: show all`,
   stateFilter: "State",
+  openTasks: "Open",
+  openTasksHint: "All except done and cancelled",
   allPhasesOption: "All phases",
   searchTasks: "Search tasks",
   searchTasksHint: "Id, text or agent",
@@ -1038,7 +1067,19 @@ export const en = {
   noPhaseMatches: "No phase matches.",
   messagesOf: (channel: string) => `Messages: ${channel}`,
   taskLink: (id: string) => `Task ${id}`,
-  inspectorTabs: { call: "Last call", conversation: "Conversation" },
+  inspectorTabs: { call: "Last call", conversation: "Conversation", instructions: "Instructions", profile: "Profile" },
+  /** F167-13: the inspector's «Instructions» of an agent, from /api/agent. */
+  instructions: {
+    hint: (v: string) => `The text the model receives when it loads this agent, from the installed version (v${v}). Here you can only read it.`,
+    otherLang: "It is in Italian, the language of the agents in this project.",
+    role: "Role",
+    rules: "Common rules of the department",
+    library: (n: number) => `Library (${n} ${n === 1 ? "card" : "cards"})`,
+    source: "Source:",
+    card: (version: string, verified: string) => `version ${version} · verified on ${verified}`,
+    recheck: "to be rechecked",
+    failed: "This agent's instructions cannot be read.",
+  },
   agentConversationHint: "Tasks and reports of this agent in the session, with the questions asked while it was working.",
   decisionStates: { "": "All", proposed: "To decide", accepted: "Accepted", superseded: "Superseded", answered: "Decided in session", other: "No status" } as Record<string, string>,
   decisionHead: ["Topic", "Decision", "Reason", "Status"],

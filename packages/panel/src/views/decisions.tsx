@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getJson } from "@/lib/api";
 import { t, time } from "@/lib/i18n";
 import { decisionRows, DECISION_STATES, filterDecisions, type AnsweredQuestion, type DecisionLog, type DecisionRow, type DecisionState } from "@/lib/model";
-import { href, navigate } from "@/lib/route";
+import { href, navigate, pickOrAll } from "@/lib/route";
 
 const TONE: Record<DecisionState, string> = {
   proposed: "border-warn/40 bg-warn/10 text-warn",
@@ -66,7 +66,7 @@ export function Decisions() {
   const { state, route } = usePanelContext();
   const { log, loading, failed, reload } = useDecisions(state ? `${state.planAt}:${state.questions.length}` : undefined);
   const param = (name: string) => route.params.get(name) ?? "";
-  const filter = { q: param("q"), state: param("state") };
+  const filter = { q: param("q"), state: pickOrAll(param("state"), DECISION_STATES) };
   const address = (patch: Partial<typeof filter>) => href("decisions", "", { ...filter, ...patch });
   // As in Backlog: the box keeps its text and replaces the address, no history entry per letter.
   const [query, setQuery] = useState(filter.q);

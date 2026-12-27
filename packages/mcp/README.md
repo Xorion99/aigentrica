@@ -64,7 +64,7 @@ You need Node 22 or later, with npm. The [automatic update](#automatic-update) n
 **Once per computer (recommended)**, for Claude Code:
 
 ```sh
-npx -y @aigentrica/mcp@2.22.0 install
+npx -y @aigentrica/mcp@2.23.0 install
 ```
 
 From 2.13.0 it installs the package with `npm install -g` (the `aigentrica-mcp` command of your terminal), places a small launcher in `~/.aigentrica/launcher/`, installs a first verified version in `~/.aigentrica/versions/` and registers the launcher in Claude Code with `user` scope: every project you open already has AIgentrica, and nothing of AIgentrica's installation goes into your projects. From then on AIgentrica [updates by itself](#automatic-update), without reinstalling, reconnecting or reloading the window. Restart Claude Code once and check with `claude mcp list`. Run again, it leaves a registration that is already right as it is; one to replace keeps its options and variables. From 2.20.2, over an older version it installs its own at once, with the same checks as the automatic update; if it cannot, the older one stays in use and it says why. At the end, from 2.21.0, the first installation asks whether to use the [panel](#local-panel): with a yes it makes the icon and opens the page, with a no it does neither. Run again it asks only about the icon, and nothing if the panel is off; without an interactive terminal the panel is on and it prints the commands.
@@ -76,7 +76,7 @@ The server options (`--lang`, `--agents`, `--no-panel`, `--no-history`, `--no-up
 **Without installing anything**, for Claude Code, without the automatic update:
 
 ```sh
-npx -y @aigentrica/mcp@2.22.0 add
+npx -y @aigentrica/mcp@2.23.0 add
 ```
 
 It registers the server started with npx (on Windows `cmd /c npx`), which downloads the package to its cache on first start, with `user` scope. The version stays the one you set: the server only tells you when a new one is out.
@@ -84,10 +84,10 @@ It registers the server started with npx (on Windows `cmd /c npx`), which downlo
 **By hand in Claude Code**, without `install` or `add` and without the automatic update:
 
 ```sh
-claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.22.0
+claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.23.0
 ```
 
-On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.22.0`.
+On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.23.0`.
 
 **Other MCP clients**: add the server to the client configuration, usually a JSON file like this:
 
@@ -96,7 +96,7 @@ On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica
   "mcpServers": {
     "aigentrica": {
       "command": "npx",
-      "args": ["-y", "@aigentrica/mcp@2.22.0"]
+      "args": ["-y", "@aigentrica/mcp@2.23.0"]
     }
   }
 }
@@ -109,7 +109,7 @@ On Windows:
   "mcpServers": {
     "aigentrica": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.22.0"]
+      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.23.0"]
     }
   }
 }
@@ -118,7 +118,7 @@ On Windows:
 **Least privilege.** Without the launcher, so without the automatic update: you update by hand as before. Install the package in its own folder and start it with Node's permission model: the server can only read that folder, and Node blocks file writes, network connections and child processes. The server needs none of them, so it works the same; the permissions limit the damage of any future defect. With these permissions the version check does not run: add `--no-update-check` at the end of the command. The [panel](#local-panel) does not start with these permissions. The `check` tool cannot read `plan/` and `audit/` and says so, instead of answering «no format problems»: to use it add another `--allow-fs-read` with the project folder.
 
 ```sh
-npm install -g --ignore-scripts @aigentrica/mcp@2.22.0
+npm install -g --ignore-scripts @aigentrica/mcp@2.23.0
 npm root -g
 ```
 
@@ -211,7 +211,7 @@ Put the task in quotes: Claude Code splits arguments on spaces.
 **Squad.** With `--agents` the server loads only the agents you list: agent ids and department codes, comma-separated, case-insensitive. For example the whole software department plus the accessibility agent:
 
 ```sh
-npx -y @aigentrica/mcp@2.22.0 install --agents aisa,aiwda-08
+npx -y @aigentrica/mcp@2.23.0 install --agents aisa,aiwda-08
 ```
 
 The command menu shows only the squad's prompts, and `list_agents` and `agent` see only those agents too. Without `--agents` all the agents are available. An unknown id or code stops the server with a message naming it, in the client's logs. In Claude Code prompts do not enter the model's context (we checked with `/context`): a squad makes the menu shorter, it does not save tokens.
@@ -524,18 +524,18 @@ Then ask the agent to open the panel (`open_panel` tool): the page opens in your
 
 - **Operations**: the state of the project in six numbers (working out of the agents used, waiting for you, no report, open questions, open P0 and P1 findings, tokens of today and of the last 7 days), what needs you with its action and, from 2.8.0, one card for each live session of the project, with its questions and the agents at work; with no session open, the time of the last one and its conversation; from 2.14.0 **New session** in its header, which opens Claude Code in the project folder with no message (a `claude-cli://open` link), or copies the folder if nothing opens; the panel shows state and does not start or stop agents;
 - **Activity**: every call, report and question of the session, the latest first, with a filter and, from 1.22.0, a search by text and agent kept in the address, and «Pause», which counts the new rows and lets them in when you resume; from 1.16.0 **Earlier sessions** of the project (from 2.12.5 a tab of its own, `#/activity/past`, which Agents links to, opened directly when the project's folder is gone) from the [session history](#session-history), each opening with its calls, reports, questions and answers, and a note saying whether the history is on, where and how to turn it off;
-- **Agents**: the state of every agent comes only from the calls of the session (at work, coordinates, report sent, no report, waits for you, never called), in four sub-views (from 2.12.4 the page opens on the **Graph**, the first tab): **Catalog** (every AIgentrica agent as a card, with search, filters by department and state and sort in the address; with `--agents` it marks who is outside the team), **Timeline** (one row per call, the latest first), **Graph** (from 1.14.0 in place of the lane map: an arrow between two consecutive calls, «Hide the finished» and the list of handoffs below; from 1.22.0 a timeline: one row per department and one node per turn of an agent, an agent called again comes back further right, so the arrows always go forward; a carousel that opens on the latest turns) and **Claude Code subagents** (type, description and state). A row opens the detail: the whole task, the report the agent sent with the `report` tool, the earlier calls and «Rate»;
+- **Agents**: the state of every agent comes only from the calls of the session (at work, coordinates, report sent, no report, waits for you, never called), in four sub-views (from 2.12.4 the page opens on the **Graph**, the first tab): **Catalog** (every AIgentrica agent as a card, with search, filters by department and state and sort in the address; with `--agents` it marks who is outside the team), **Timeline** (one row per call, the latest first), **Graph** (from 1.14.0 in place of the lane map: an arrow between two consecutive calls, «Hide the finished» and the list of handoffs below; from 1.22.0 a timeline: one row per department and one node per turn of an agent, an agent called again comes back further right, so the arrows always go forward; a carousel that opens on the latest turns) and **Claude Code subagents** (type, description and state). A row opens the detail: the whole task, the report the agent sent with the `report` tool, the earlier calls and «Rate»; from 2.23.0 also **Instructions**, for an agent never called too: its role, the department's common rules and its library cards with source, version and date, the text the model receives, read only;
 - **Conversation** (from 1.19.0): the session as a conversation, oldest first: the task of every call, its report, the questions with your answers and note, and the panel's notices, each with its kind, agent, role, time and links to the agent, to the backlog task given with `task_id` and to its phase. Channels: «Session» and one per department used, with the new messages since you last looked (counted in the browser); an open question has «Answer». The earlier sessions of the [session history](#session-history) open in the same view. Read-only: nothing is written from here but the answer to a question, and the page says that agents are run by the client's model, so there is no «online». From 1.22.0 the messages scroll in their own area that opens on the latest, like a chat: a new message keeps you at the bottom only if you were there, otherwise «New messages» takes you down; a search by text and agent filters them, with the count, and «Show in conversation» brings a result back into its context. An agent's inspector has the same conversation, its own, in the «Conversation» tab;
 - **Decisions** (from 1.19.0): the «Decisions» table of `plan/README.md` with the status as written (accepted, superseded with a link to the decision that replaced it, or none), the «Proposals to confirm» of the phase in progress and the answers given in the session, with search and a status filter; read only when the view opens or the plan changes, through a read-only route; nothing is approved from here;
-- **Plan**: the phase in progress with goal, tasks done out of the total, its open findings (each opens in the inspector), backlog with the outcome of each task and acceptance criteria; from 2.7.0 **Resume in Claude Code**, the resume message from the plan in a `claude-cli://open` link for the project folder (Claude Code asks to confirm the folder and sends nothing without Enter), or to copy; the agents called in the session, by department; all phases with the current one marked;
+- **Plan**: the phase in progress with goal, tasks done out of the total, its open findings (each opens in the inspector), backlog with the outcome of each task and acceptance criteria; from 2.7.0 **Resume in Claude Code**, the resume message from the plan in a `claude-cli://open` link for the project folder (Claude Code asks to confirm the folder and sends nothing without Enter), or to copy; the agents called in the session, by department. From 2.23.0 any phase: its number is in the row above the card, and the dots between the numbers open a search by number or title; the phase stays in the address, and «Back to the phase in progress» returns. The list of every phase is in the Roadmap;
 - **Roadmap** (from 1.18.0): every phase of the plan with its status, the tasks done out of the total (cancelled ones left out), the issue and the phase in progress marked, in three sections (in progress, to do and on hold, completed), with a search by phase id and title from 1.22.0; no dates, the plan has none;
-- **Backlog** (from 1.18.0): every task of every phase in one table, with phase, state, department and priority, a search and filters kept in the address; a task opens in the inspector with its state, the phase's criteria and findings, the findings it cites by id and the calls made for it with `task_id`, from every session of the [session history](#session-history) (with the history off, from this session), each with its report and the questions asked meanwhile;
+- **Backlog** (from 1.18.0): every task of every phase in one table, with phase, state, department and priority, a search and filters kept in the address, from 2.23.0 also for any phase and for the open tasks (all except done and cancelled); a task opens in the inspector with its state, the phase's criteria and findings, the findings it cites by id and the calls made for it with `task_id`, from every session of the [session history](#session-history) (with the history off, from this session), each with its report and the questions asked meanwhile;
 - **Dev Room** (from 2.15.0): the project's Design Studio, from 2.16.0 its app running on `localhost`, and a terminal in the project folder, in one view: see [Dev Room and terminal](#dev-room-and-terminal);
-- **Kanban** (from 1.18.0): the tasks by state, of the phase in progress, of one phase or of the whole project, in lanes by phase or department if you want; read-only, like the whole panel: the state changes in the plan file;
+- **Kanban** (from 1.18.0): the tasks by state, of the phase in progress, of one phase or of the whole project, in lanes by phase or department if you want, from 2.23.0 with filters for department and priority; read-only, like the whole panel: the state changes in the plan file;
 - **Findings**: open findings from phases and audits, one table per priority, with search and filters for department, priority and status kept in the address, each option with its count; the source opens its phase or gives the audit path to copy. From 1.15.0 a finding opens in the inspector with what its audit file says (description, evidence, rationale, recommendation, where, issue, challenges), read only when it opens through a read-only route that accepts only the files and ids the server lists itself;
 - **Measurements** (named Ratings until 2.1.0): a summary (saved measurements, the last one; no score out of 100), from 2.12.0 the comparison with and without AIgentrica (cases won, tied and lost, extra tokens; the commands to start one while there is none), the history of the `eval` measurements by case and agent with the last against the one before, and the measurements, which stay on your computer; a measurement opens in the inspector;
 - **Usage**: the tokens spent in the project with Claude Code: total, input and output of the last 7 days against the 7 before, a chart of the 14 days, and the breakdown by day, agent (subagent), model and session with input, output and the share read from cache; every chart is also a table or a list. From 1.15.0 no money: Claude Code's files carry no reliable prices, so the panel shows only measured tokens. With a client other than Claude Code usage is not available: the server does not estimate it;
-- **System**: the preferences of the browser (language, theme dark, light or match system, collapsed sidebar, reduced motion) and the state of the panel, read only (address, version, server language, session history on or off, folders); from 2.4.0 also how to reopen the panel, and from 2.14.0 the **Open the panel** card with the commands that make and remove the icon. From 2.22.0 it starts with [this project's settings](#settings-of-one-project) and the GitHub tokens [of each owner](#one-token-for-each-owner). From 2.13.0 it also has the [automatic update](#automatic-update) with its switch, the version in use, the last check, update and error, and, while some registered project still has an installation of an earlier version, [Migration](#projects-of-earlier-versions) with a preview and a confirmation. When something stops the automatic update (a refused version, the one in use deprecated, npm missing), the sidebar shows «Update to check», which leads there.
+- **System**: the preferences of the browser (language, theme dark, light or match system, collapsed sidebar, reduced motion) and the state of the panel, read only (address, version, server language, session history on or off, folders); from 2.4.0 also how to reopen the panel, and from 2.14.0 the **Open the panel** card with the commands that make and remove the icon. From 2.22.0 it starts with [this project's settings](#settings-of-one-project) and the GitHub tokens [of each owner](#one-token-for-each-owner). From 2.13.0 it also has the [automatic update](#automatic-update) with its switch, the version in use, the last check, update and error, from 2.23.0 **What's new**, with what changed in each version, which you can read offline, and, while some registered project still has an installation of an earlier version, [Migration](#projects-of-earlier-versions) with a preview and a confirmation. When something stops the automatic update (a refused version, the one in use deprecated, npm missing), the sidebar shows «Update to check», which leads there. From 2.23.0, after an update, it also says which version AIgentrica is now at, with a link to what's new, until you read it or close it.
 
 When the session ends a banner says from what time the data is and the forms are disabled. When a new agent starts working, or a new question arrives, the page says so with a short notice, and the timeline marks the new calls. With «Turn on notifications» it also shows a system notification when the panel tab is not in view; it needs the browser's permission, and the browser shows it, without external services. The page and its fonts (Inter and JetBrains Mono, under the SIL Open Font License, included) come from the package: no external resources.
 
