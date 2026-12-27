@@ -73,7 +73,7 @@ export const en: Texts = {
       // F39-04: what leaves the computer, for those working under a «nothing leaves» rule.
       " Data stays on the computer: nothing is sent to AIgentrica. The only outbound requests are, if on, the automatic update (check and download of the package from the npm registry, public keys from Sigstore) and, only for a project registered with projects github and with the token saved, reads of its state from the GitHub API (check, doctor and the panel) and, with the write token saved, the writes on its state repository that the user approves in the panel's page; and «Update plan/», a git pull from the project's own remote that the user confirms in the panel's page. " + TOKEN_RULE +
       (o.panel === "on"
-        ? " The local panel is on: for choices that belong to the user use ask_user, which shows the question in the page; open_panel gives the page URL. The panel shows the agents loaded with agent, in order; Claude Code subagents only in a separate section."
+        ? " The local panel is on: for choices that belong to the user use ask_user, which shows the question in the page, and to approve the design ask_user_design; open_panel gives the page URL. The panel shows the agents loaded with agent, in order; Claude Code subagents only in a separate section."
         : o.panel === "off"
           ? " The panel is off by the user's choice: for choices that belong to the user ask the question yourself in the chat, with the client's choice menu if it has one (AskUserQuestion in Claude Code), otherwise with numbered options, and wait for the answer."
           : "") +
@@ -718,7 +718,7 @@ export const en: Texts = {
     title: "Design Studio: briefs, screens and approvals",
     panelOff: (command: string) => `The Design Studio needs the panel, which is off: nothing was done. Tell the user: to use it, they run \`${command}\` in the terminal and open a new session. Do not turn it on yourself.`,
     description:
-      "Stores the Design Studio's work in design/<project>/ of the project folder (next to plan/), versioned in git. Actions: brief (writes brief.md with AIBPD's Product Brief and AIWDA's Design Brief, or one section of it with section; creates the project), screens (reads the «## Screens» tables of plan/, writes the planned screens in design.json and one prompt per screen in brief.md › Screens; run it again when the plan changes), notice (shows the user the notice about Stitch and records the answer: it comes before the project's first call to Stitch), store (stores a screen's HTML as a new revision, never overwritten, from path (preferred: download Stitch's HTML to a file without reading it) or html; source stitch only after the notice was accepted; with a list of screens from the plan, an id outside it only with extra; mobile first: a tablet or desktop version only after the mobile one of its route). After a timeout of a call to Stitch the generation goes on at Google: do not call again or generate the screen again; tell the user, wait, then check with list_screens and get_screen, review (asks the user to approve, ask for changes or reject a screen's last revision), authorise (asks the user, separately, to authorise the implementation with AISA: only with an approved revision for every screen), import (with Stitch's list_screens: asks the user, in the panel, where each screen not yet stored goes). The server asks the questions, in the panel: the outcome is the user's answer. " +
+      "Stores the Design Studio's work in design/<project>/ of the project folder (next to plan/), versioned in git. Actions: brief (writes brief.md with AIBPD's Product Brief and AIWDA's Design Brief, or one section of it with section; creates the project), screens (reads the «## Screens» tables of plan/, writes the planned screens in design.json and one prompt per screen in brief.md › Screens; run it again when the plan changes), store (stores a screen's HTML as a new revision, never overwritten, from path (preferred: download Stitch's HTML to a file without reading it) or html; source stitch only after the notice was accepted; with a list of screens from the plan, an id outside it only with extra; mobile first: a tablet or desktop version only after the mobile one of its route). After a timeout of a call to Stitch the generation goes on at Google: do not call again or generate the screen again; tell the user, wait, then check with list_screens and get_screen. What must be asked of the user (the Stitch notice, the import, the review, the authorisation) is asked with ask_user_design; here notice, import, review and authorise still work for instructions written before. " +
       "Stitch is an MCP server of your client: AIgentrica does not call it. Sample data only in prompts and screens, invented and recognisable as such (domains reserved for examples such as example.com; official test values or clearly invalid placeholders), never real names, emails, numbers, code or texts; do not use Stitch's feedback. Colours from the Design Brief, compared in the review. One generation at a time: after a timeout check list_screens before asking again. How to write the prompts and review the screens: card stitch-prompt-review of AIWDA's library.",
     action: "brief, screens, notice, store, review, authorise or import.",
     project: "Id of the design project: lower case, digits and hyphens (e.g. checkout).",
@@ -737,6 +737,15 @@ export const en: Texts = {
     missing: (field: string) => `${field} is missing for this action.`,
     noChannel: "AIgentrica's panel is not open: the Design Studio's approvals are asked there. Open it with open_panel and try again.",
     noAnswer: "The user did not answer: nothing was recorded.",
+    noteOnly: (note: string) => `The user wrote a note without choosing an option: «${note}». Nothing was recorded: take it into account and ask again.`,
+    /** F169-02: the tool for the design questions. */
+    ask: {
+      title: "Design Studio: questions and approvals for the user",
+      description:
+        "Asks the user for a decision about the design; the server asks the question, in the panel's Design Studio, and the outcome is the user's answer. Actions: notice (the notice about Stitch: it comes before the project's first call to Stitch), import (with Stitch's list_screens: where each screen not yet stored goes), review (approve, ask for changes or reject a screen's last revision), authorise (separately, authorise the implementation with AISA: only with an approved revision for every screen). Briefs, the plan's screens and storing are done with design; other choices with ask_user.",
+      action: "review, notice, import or authorise.",
+      screen: "review: id of the screen (lower case, digits and hyphens).",
+    },
     notice: {
       header: "Stitch",
       question:
@@ -779,7 +788,7 @@ export const en: Texts = {
     noticeAccepted: "Notice accepted and recorded: you can now use Stitch for this project, with sample data only.",
     noticeDeclined: "Without Stitch: write the screens' HTML yourself and store it with source model.",
     stored: (project: string, screen: string, n: number, bytes: number, sha256: string) =>
-      `Revision ${n} stored in design/${project}/screens/${screen}/${n}.html (${bytes} bytes, sha256 ${sha256}). To have it approved: action review.`,
+      `Revision ${n} stored in design/${project}/screens/${screen}/${n}.html (${bytes} bytes, sha256 ${sha256}). To have it approved: ask_user_design, action review.`,
     offPlan: (reason: string) => `Stored off plan: «${reason}».`,
     noPlan: "No «## Screens» table in plan/: store accepts any id, without a check against the plan.",
     import: {
@@ -810,7 +819,7 @@ export const en: Texts = {
       "no-project": (d: string) => `The design project ${d} does not exist: start with action brief.`,
       "invalid-file": (d: string) => `${d} is unreadable or does not follow the schema: fix it by hand, nothing was written.`,
       "too-large": (d: string) => `${d} exceeds the size limit.`,
-      "no-notice": (d: string) => `Project ${d}: the notice is needed before using Stitch (action notice).`,
+      "no-notice": (d: string) => `Project ${d}: the notice is needed before using Stitch (ask_user_design, action notice).`,
       "without-stitch": (d: string) => `Project ${d}: the user chose to continue without Stitch; store with source model, or ask the notice again.`,
       "no-screen": (d: string) => `The screen ${d} does not exist in this project.`,
       "screen-mismatch": (d: string) => `The screen ${d} already has another device: use another id for the other version.`,

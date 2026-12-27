@@ -3,7 +3,8 @@
 // its content reads the shared state, the open flag lives in the page context. The agent detail is the inspector (F76-03).
 import { BellIcon } from "lucide-react";
 import { brandify, CopyButton } from "@/components/common";
-import { ClosedQuestions, QuestionForm } from "@/components/forms";
+import { QuestionOrRequest } from "@/components/design-request";
+import { ClosedQuestions } from "@/components/forms";
 import { usePanelContext } from "@/components/panel-context";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
@@ -83,9 +84,7 @@ function QuestionList({ questions }: { questions: readonly PanelQuestion[] }) {
     <div className="flex flex-col gap-4">
       <ClosedQuestions />
       {questions.map((q) => (
-        <div key={q.id} className="rounded-xl border border-warn/40 bg-warn/5 p-4">
-          <QuestionForm question={q} />
-        </div>
+        <QuestionOrRequest key={q.id} question={q} />
       ))}
     </div>
   );

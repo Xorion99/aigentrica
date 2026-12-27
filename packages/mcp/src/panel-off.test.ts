@@ -56,7 +56,7 @@ test("panel off before 2.21.0: the tools answer at once, nothing is kept, the no
   try {
     assert.equal(readChoice(data(home)), undefined, "a session that has not called AIgentrica does not use the notice up");
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ["agent", "ask_user", "check", "design", "eval", "library", "list_agents", "open_panel", "report"]);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ["agent", "ask_user", "ask_user_design", "check", "design", "eval", "library", "list_agents", "open_panel", "report"]);
     const instructions = client.getInstructions() ?? "";
     assert.match(instructions, /The panel is off by the user's choice: .+ask the question yourself in the chat/);
     assert.doesNotMatch(instructions, /use ask_user|send its report/);

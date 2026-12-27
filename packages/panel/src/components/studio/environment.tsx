@@ -1,13 +1,13 @@
 // The Dev Room's left column (F154-04, f154-design.md §1, §2): «Environment», where the project's app runs, how it answers,
-// the device and what the canvas shows, and under it «Projects», the studio's Layers. Both open and close.
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { AppWindowIcon, Columns2Icon, LayoutTemplateIcon, RefreshCwIcon } from "lucide-react";
+// the device and what the canvas shows, with the prototype in view as a reference. The projects are only in the studio (F169, R47).
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { AppWindowIcon, Columns2Icon, LayoutTemplateIcon, PlugIcon, RefreshCwIcon } from "lucide-react";
 import { appUrl, parseAppAddress, type AppAddressProblem } from "../../../../mcp/src/app-frame.ts";
 import { AppBadge, OpenApp, stateHelp, stateText } from "@/components/studio/app";
 import { Devices } from "@/components/studio/bar";
-import { deviceName } from "@/components/studio/common";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Button } from "@/components/ui/button";
+import { usePanelContext } from "@/components/panel-context";
+import { deviceName, StateBadge } from "@/components/studio/common";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -16,7 +16,8 @@ import type { App } from "@/hooks/use-app";
 import { CANVASES, type CanvasChoice, type CanvasMode } from "@/lib/app";
 import { t } from "@/lib/i18n";
 import { PANEL_PORT, setPrefs, usePrefs } from "@/lib/prefs";
-import type { Device } from "@/lib/studio";
+import { studioHref } from "@/lib/route";
+import type { Device, Selection } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 import type { RouteGroup } from "../../../../mcp/src/design.ts";
 
@@ -69,25 +70,33 @@ function Address({ app, onConnect }: { app: App; onConnect: () => void }) {
           <Label htmlFor={`${id}-field`}>{t.app.field}</Label>
           <AppBadge app={app} />
         </div>
-        {/* The whole width, so the example in the placeholder is not cut. */}
-        <Input
-          ref={field}
-          id={`${id}-field`}
-          value={draft}
-          placeholder={t.app.example}
-          maxLength={2100}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={`${id}-help ${id}-example`}
-          className="h-8 font-mono text-body-sm placeholder:font-sans placeholder:text-label-sm placeholder:tracking-normal"
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setProblem(null);
-          }}
-          onKeyDown={(e) => saved && e.key === "Escape" && cancel()}
-        />
+        {/* F169 (R60): the button on the field's line, an icon with its name in a tooltip; Enter connects too. */}
+        <div className="flex gap-1.5">
+          <Input
+            ref={field}
+            id={`${id}-field`}
+            value={draft}
+            placeholder={t.app.example}
+            maxLength={2100}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={`${id}-help ${id}-example`}
+            className="h-8 min-w-0 flex-1 font-mono text-body-sm placeholder:font-sans placeholder:text-label-sm placeholder:tracking-normal"
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setProblem(null);
+            }}
+            onKeyDown={(e) => saved && e.key === "Escape" && cancel()}
+          />
+          <Tooltip>
+            <TooltipTrigger render={<Button type="submit" size="icon" className="size-8 shrink-0" aria-label={t.app.connect} />}>
+              <PlugIcon aria-hidden />
+            </TooltipTrigger>
+            <TooltipContent>{t.app.connect}</TooltipContent>
+          </Tooltip>
+        </div>
         {/* A placeholder goes at the first letter: the example stays in the field's description (A11Y-154-01). */}
         <span id={`${id}-example`} className="sr-only">
           {t.app.example}
@@ -95,16 +104,11 @@ function Address({ app, onConnect }: { app: App; onConnect: () => void }) {
         <p id={`${id}-help`} role={problem ? "alert" : undefined} className={`text-body-sm empty:hidden ${problem ? "text-destructive" : "text-muted-foreground"}`}>
           {problem ? t.app.problem[problem] : help}
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm">
-            {t.app.connect}
+        {saved && (
+          <Button type="button" variant="ghost" size="sm" className="self-start" onClick={cancel}>
+            {t.cancel}
           </Button>
-          {saved && (
-            <Button type="button" variant="ghost" size="sm" onClick={cancel}>
-              {t.cancel}
-            </Button>
-          )}
-        </div>
+        )}
       </form>
     );
   return (
@@ -159,12 +163,80 @@ export interface EnvironmentProps {
   /** The route whose versions the devices are; they do not limit the app alone. */
   group: RouteGroup | undefined;
   onDevice: (device: Device) => void;
+  /** The prototype's screen and revision in view. */
+  selection: Selection;
 }
 
-function Environment({ app, mode, choice, onMode, group, onDevice }: EnvironmentProps) {
-  const id = useId();
-  const { blocked, device, wanted } = choice;
+/** Why a view cannot be chosen, "" when all can. */
+export function blockedText({ blocked, wanted }: CanvasChoice): string {
   const why = blocked.prototype ?? blocked.compare;
+  return why ? (why === "noScreen" ? t.app.noScreen(deviceName(wanted)) : t.app.noPrototypes) : "";
+}
+
+/** Prototype, app or both, as icons with the name in a tooltip; `reason` is the id of the text that says why one is blocked. */
+export function Views({ labelledBy, label, reason, mode, choice, onMode }: { labelledBy?: string; label?: string; reason: string; mode: CanvasMode; choice: CanvasChoice; onMode: (mode: CanvasMode) => void }) {
+  const { blocked } = choice;
+  return (
+    <ToggleGroup aria-labelledby={labelledBy} aria-label={label} variant="outline" size="sm" spacing={0} className={cn(labelledBy && "w-full")} value={[mode]} onValueChange={([next]) => next && !blocked[next as CanvasMode] && onMode(next as CanvasMode)}>
+      {CANVASES.map((c) => {
+        const Icon = VIEW_ICON[c];
+        return (
+          <Tooltip key={c}>
+            <TooltipTrigger
+              render={
+                <ToggleGroupItem
+                  value={c}
+                  aria-label={t.app.views[c]}
+                  // A11Y-154-05: not available, but reachable, and the reason is in view under the group.
+                  aria-disabled={blocked[c] ? true : undefined}
+                  aria-describedby={blocked[c] ? reason : undefined}
+                  className="min-w-0 flex-1 px-1! aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                />
+              }
+            >
+              <Icon aria-hidden />
+            </TooltipTrigger>
+            <TooltipContent>{blocked[c] ? `${t.app.views[c]}. ${blockedText(choice)}` : t.app.views[c]}</TooltipContent>
+          </Tooltip>
+        );
+      })}
+    </ToggleGroup>
+  );
+}
+
+/** The prototype in view, a reference while developing (F169, R48); «Change» opens the studio on it, where it is chosen. */
+function Reference({ selection: { view, version, screen, rev } }: { selection: Selection }) {
+  const { route } = usePanelContext();
+  if (!view || !version) return null;
+  const name = screen?.name ?? view.design.planned?.find((p) => p.id === version.id)?.description ?? version.id;
+  const state = screen?.revisions.find((r) => r.n === rev)?.state;
+  const params = Object.fromEntries(route.params);
+  return (
+    <div className="flex flex-col items-start gap-1 border-t pt-3">
+      <div className="flex w-full items-start justify-between gap-2">
+        <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
+        <a
+          id="studio-change"
+          href={studioHref({ ...params, design: view.id, screen: version.id, device: version.device, rev: rev === undefined ? "" : String(rev), tab: "", ask: "", answer: "" })}
+          aria-label={`${t.app.change}: ${name}`}
+          className={cn(buttonVariants({ variant: "link", size: "sm" }), "h-6 px-0")}
+        >
+          {t.app.change}
+        </a>
+      </div>
+      <p className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">
+        {rev !== undefined && t.design.revision(rev)}
+        {rev !== undefined && version.group.route && " · "}
+        {version.group.route && <span className="font-mono">{version.group.route}</span>}
+      </p>
+      <StateBadge state={state ?? "toDo"} />
+    </div>
+  );
+}
+
+function Environment({ app, mode, choice, onMode, group, onDevice, selection }: EnvironmentProps) {
+  const id = useId();
+  const why = blockedText(choice);
   return (
     <div className="flex flex-col gap-4">
       <Address app={app} onConnect={() => mode === "prototype" && onMode("app")} />
@@ -174,34 +246,11 @@ function Environment({ app, mode, choice, onMode, group, onDevice }: Environment
         <span id={`${id}-view`} className="text-sm font-medium">
           {t.app.view}
         </span>
-        <Devices device={device} group={group} free={mode === "app"} onDevice={onDevice} column />
-        <ToggleGroup aria-labelledby={`${id}-view`} variant="outline" size="sm" spacing={0} className="w-full" value={[mode]} onValueChange={([next]) => next && !blocked[next as CanvasMode] && onMode(next as CanvasMode)}>
-          {CANVASES.map((c) => {
-            const Icon = VIEW_ICON[c];
-            return (
-              <Tooltip key={c}>
-                <TooltipTrigger
-                  render={
-                    <ToggleGroupItem
-                      value={c}
-                      aria-label={t.app.views[c]}
-                      // A11Y-154-05: not available, but reachable, and the reason is in view under the group.
-                      aria-disabled={blocked[c] ? true : undefined}
-                      aria-describedby={blocked[c] ? `${id}-reason` : undefined}
-                      className="min-w-0 flex-1 px-1! aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                    />
-                  }
-                >
-                  <Icon aria-hidden />
-                </TooltipTrigger>
-                <TooltipContent>{t.app.views[c]}</TooltipContent>
-              </Tooltip>
-            );
-          })}
-        </ToggleGroup>
+        <Devices device={choice.device} group={group} free={mode === "app"} onDevice={onDevice} column />
+        <Views labelledBy={`${id}-view`} reason={`${id}-reason`} mode={mode} choice={choice} onMode={onMode} />
         {why && (
           <p id={`${id}-reason`} className="col-span-2 text-body-sm text-muted-foreground">
-            {why === "noScreen" ? t.app.noScreen(deviceName(wanted)) : t.app.noPrototypes}
+            {blockedText(choice)}
           </p>
         )}
       </div>
@@ -214,40 +263,27 @@ function Environment({ app, mode, choice, onMode, group, onDevice }: Environment
           <OpenApp url={app.url} primary={app.state === "forbidden"} />
         </div>
       )}
+      {mode !== "app" && <Reference selection={selection} />}
     </div>
   );
 }
 
-// The heading stays in view while its section scrolls: it is the <h3>, whose box the trigger cannot leave.
-const SECTION = "[&>h3]:sticky [&>h3]:top-0 [&>h3]:z-10";
 const VIEW_ICON = { prototype: LayoutTemplateIcon, app: AppWindowIcon, compare: Columns2Icon } as const;
-const SECTIONS = ["environment", "projects"];
-const TRIGGER = "items-center rounded-none bg-sidebar px-3 py-2 hover:no-underline";
 
-/** `children` is Layers: it scrolls in the room left under Environment; in a low window the whole column scrolls too. */
-export function EnvironmentColumn({ children, ...environment }: EnvironmentProps & { children: ReactNode }) {
-  const { closedSections } = usePrefs();
-  const { app } = environment;
-  const open = SECTIONS.filter((s) => !closedSections.includes(s));
+export function EnvironmentColumn(props: EnvironmentProps) {
+  const { app } = props;
+  const id = useId();
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-4">
       {/* A11Y-154-03: said only when the state changes, not at every check. */}
       <p role="status" className="sr-only">
         {app.address && app.state ? t.app.announce(stateText(app)) : ""}
       </p>
-      <Accordion multiple value={open} onValueChange={(value) => setPrefs({ closedSections: SECTIONS.filter((s) => !value.includes(s)) })} className="h-full">
-        <AccordionItem value="environment" className={cn(SECTION, "shrink-0")}>
-          <AccordionTrigger className={TRIGGER}><span className="eyebrow">{t.app.title}</span></AccordionTrigger>
-          <AccordionContent className="px-3 pt-1 pb-4 [&_a]:no-underline [&_p:not(:last-child)]:mb-0">
-            {/* Another project starts from its own address, not from a half-written one. */}
-            <Environment key={app.project} {...environment} />
-          </AccordionContent>
-        </AccordionItem>
-        <AccordionItem value="projects" className={cn(SECTION, open.includes("projects") && "min-h-48 flex-1 overflow-y-auto")}>
-          <AccordionTrigger className={TRIGGER}><span className="eyebrow">{t.app.projects}</span></AccordionTrigger>
-          <AccordionContent className="pb-0 [&_a]:no-underline [&_p:not(:last-child)]:mb-0">{children}</AccordionContent>
-        </AccordionItem>
-      </Accordion>
+      <h3 id={id} className="eyebrow pb-3">
+        {t.app.title}
+      </h3>
+      {/* Another project starts from its own address, not from a half-written one. */}
+      <Environment key={app.project} {...props} />
     </div>
   );
 }

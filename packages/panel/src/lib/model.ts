@@ -6,12 +6,13 @@ import type { PastQuestion as HistoryQuestion, TaskCall } from "../../../mcp/src
 import type { Activity, Answer, AnsweredQuestion, CatalogEntry, Question } from "../../../mcp/src/panel.ts";
 import type { Challenge, Decision, DecisionLog, Finding, FindingDetail, Phase, PlanPhase, Project, Run, Task, TaskState } from "../../../mcp/src/project.ts";
 import type { Freshness, PullResult } from "../../../mcp/src/plan-git.ts";
+import type { DesignTarget } from "../../../mcp/src/questions.ts";
 import type { SubagentRun, Totals, UsageReport } from "../../../mcp/src/usage.ts";
 
 export type { PastQuestion, PastSession, SessionSummary };
 export type { Activity, Answer, AnsweredQuestion, CatalogEntry, Decision, DecisionLog, Challenge, EvalResult, Finding, FindingDetail, Phase, PlanPhase, Question, SubagentRun, Task, TaskCall, TaskState, Totals, UsageReport };
 export type { HistoryQuestion };
-export type { Freshness, PullResult };
+export type { DesignTarget, Freshness, PullResult };
 
 /** The chosen project as the views read it (projectState, F140-06). */
 export interface PanelState {
@@ -72,9 +73,10 @@ export interface ProjectEntry {
 
 /**
  * A question, with its project and session (questions/ files, F140-05); `kind` «design» for the notice,
- * the reviews and the authorisation of the design tool, which the Dev Room's strip does not answer with one click (F153-09).
+ * the reviews and the authorisation of the design tool, which the Dev Room's strip does not answer with one click (F153-09);
+ * `design` says what the request is about (F169-02): a session older than 2.25.0 does not send it.
  */
-export type PanelQuestion = Question & { project: string; session: string; kind?: "ask_user" | "design" };
+export type PanelQuestion = Question & { project: string; session: string; kind?: "ask_user" | "design"; design?: DesignTarget };
 
 /**
  * /api/state of the single panel (F140-06): the selector's projects, the live sessions in folders not registered (§2.6) and

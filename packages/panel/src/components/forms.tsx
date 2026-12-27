@@ -72,16 +72,17 @@ function Choice({ id, label, description, control }: { id: string; label: string
 }
 
 /** The questions of a section of the page (F168, R30–R32): its id, the level of their titles and what comes after an answer. */
-interface InPage {
+export interface InPage {
   titleId: string;
   Title: "h3" | "h4";
   sent: () => void;
 }
 
-export function QuestionForm({ question, page }: { question: PanelQuestion; page?: InPage }) {
+/** Outside a section of the page (the studio, F169-03): `sent` is what comes after an answer, `titled` when a title above already says the question. */
+export function QuestionForm({ question, page, sent = page?.sent, titled = false }: { question: PanelQuestion; page?: InPage; sent?: (() => void) | undefined; titled?: boolean }) {
   const ctx = usePanelContext();
   const draft = answerOf(ctx, question.id);
-  const { error, busy, onSubmit } = useSubmit(() => ctx.sendAnswer(question), page?.sent);
+  const { error, busy, onSubmit } = useSubmit(() => ctx.sendAnswer(question), sent);
   const id = useId();
   const off = ctx.offline || busy;
   const set = (patch: Partial<typeof draft>) => ctx.setAnswer(question.id, { ...draft, ...patch });
@@ -101,7 +102,7 @@ export function QuestionForm({ question, page }: { question: PanelQuestion; page
       )}
       <FieldGroup className={cn(page && "gap-4")}>
         <FieldSet disabled={off} aria-describedby={page && `${id}-meta`}>
-          <FieldLegend className="flex flex-col gap-1">
+          <FieldLegend className={cn("flex flex-col gap-1", titled && "sr-only")}>
             {page ? (
               <page.Title id={page.titleId} tabIndex={-1} className="scroll-mt-20 text-headline-sm font-semibold outline-none">
                 {question.question}
@@ -155,7 +156,7 @@ export function QuestionForm({ question, page }: { question: PanelQuestion; page
   );
 }
 
-const titleOf = (question: PanelQuestion) => `question-${question.session}-${question.id}`;
+export const titleOf = (question: PanelQuestion) => `question-${question.session}-${question.id}`;
 
 /** Leads to a title of the page, below the top bar. */
 export function goTo(id: string) {
@@ -164,29 +165,11 @@ export function goTo(id: string) {
   title?.focus({ preventScroll: true });
 }
 
-/**
- * The questions to answer in the page, oldest first: in Operations those of the project, in the Workspace those of a folder
- * not registered. After an answer the focus goes to the next one, or to the view's title when none is left (F168, A3).
- */
-export function PageQuestions({ questions, title = "h3" }: { questions: readonly PanelQuestion[]; title?: InPage["Title"] }) {
-  const after = (i: number) => {
-    const next = questions[i + 1] ?? (i > 0 ? questions[0] : undefined);
-    goTo(next ? titleOf(next) : "view-title");
-  };
-  return (
-    <ol className="flex flex-col gap-4">
-      {questions.map((q, i) => (
-        <li key={q.id} className="rounded-xl border border-warn/40 bg-warn/5 p-4">
-          <QuestionForm question={q} page={{ titleId: titleOf(q), Title: title, sent: () => after(i) }} />
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** Answered or withdrawn questions (F66-UX-06): a line for a few seconds, the withdrawn note to copy. */
-export function ClosedQuestions() {
-  const { closed } = usePanelContext();
+/** Answered or withdrawn questions (F66-UX-06): a line for a few seconds, the withdrawn note to copy. In the studio only the
+ *  design requests withdrawn (F169-03): the toast already says what was answered. */
+export function ClosedQuestions({ withdrawnDesign = false }: { withdrawnDesign?: boolean }) {
+  const ctx = usePanelContext();
+  const closed = withdrawnDesign ? ctx.closed.filter((c) => c.kind === "withdrawn" && c.question.kind === "design") : ctx.closed;
   if (closed.length === 0) return null;
   return (
     <div role="list" className="flex flex-col gap-2">

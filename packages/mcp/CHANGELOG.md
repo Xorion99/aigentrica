@@ -2,6 +2,25 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.25.0 — 2026-12-27
+
+### Added
+- **Designs are approved in the Design Studio.** A new tab, «To approve», has the design requests of the project's agents. Choose one and its screen and revision are on the canvas, with approve, ask for changes or reject beside it. On a phone the form opens from the bottom, with the screen still in view. F169.
+- **The «Design Studio» button says when there is something to approve**: it changes colour, shows how many requests wait and takes you to the oldest. The notice of a new request has a link that leads there. F169.
+- **Expired requests.** When an agent is no longer waiting for your answer, the studio says so and gives you the sentence to get the request back. F169.
+- **Conversation and Decisions in the Dev Room**, in two tabs beside the agents' questions: the last 10 messages of the live sessions, the decisions to make and your last 5 answers. F169.
+- **Full-view preview.** «Full view», on the Dev Room's canvas, opens your app, the prototype or both at their real size over the whole window. The terminals go on. From 1024 px up. F169.
+- **The `ask_user_design` tool**, with which agents ask for reviews, imports from Stitch, the Stitch notice and the authorisation to develop. `design` still accepts those actions, so your projects' `AGENTS.md` does not need changes. F169.
+
+### Changed
+- **The Dev Room is for development.** Projects and routes are only in the Design Studio; under «View» a line says which screen and revision you are looking at. F169.
+- A design request in Operations, the Dev Room, «Needs you» and an agent's details is a row that opens the studio, no longer a form. F169.
+- «Connect» is an icon on the same line as the port. F169.
+
+### Fixed
+- **A design request answered with only a note was lost**: the panel said it was sent, but the agent got no answer. Now an option is needed, and the panel says so. F169.
+- With a side panel open, the notices can be reached and closed from the keyboard. F169.
+
 ## 2.24.0 — 2026-12-27
 
 ### Added

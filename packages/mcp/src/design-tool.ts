@@ -1,10 +1,12 @@
-// The Design Studio's MCP tool (F108-04), registered by mcp-server.ts with the panel, or with the panel off by the user's
-// choice (F165) to say that it needs it; the work on design/ is in design.ts.
+// The Design Studio's MCP tools (F108-04), registered by mcp-server.ts with the panel, or with the panel off by the user's
+// choice (F165) to say that they need it; the work on design/ is in design.ts. Since F169 (the user's choice, 2026-12-27)
+// the actions that ask the user have a tool of their own, ask_user_design; `design` still accepts them.
 import { realpathSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { authorise, beginReview, ignoreStitch, importable, importOptions, IMPORT_DISCARD, IMPORT_OFF, IMPORT_PLAN, noticeAccepted, planScreenFromNote, offPlanId, STITCH_ID, briefColours, decideReview, DesignError, DEVICES, MAX_BRIEF_BYTES, MAX_HTML_BYTES, readBrief, readDesign, readPlanScreens, readyToAuthorise, recordNotice, replaceSection, routes, saveBrief, saveBriefSection, savePlanned, SLUG, SOURCES, storeRevision, type Design } from "./design.ts";
 import type { Panel } from "./panel.ts";
+import type { DesignTarget } from "./questions.ts";
 import { T } from "./texts/index.ts";
 
 export type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
@@ -48,11 +50,20 @@ const inputSchema = () => {
 };
 type Args = z.infer<z.ZodObject<ReturnType<typeof inputSchema>>>;
 
+/** The actions that ask the user, with the fields they read. */
+const askSchema = () => {
+  const { project, screen, screens } = inputSchema();
+  return { action: z.enum(["review", "notice", "import", "authorise"]).describe(T.design.ask.action), project, screen: screen.describe(T.design.ask.screen), screens };
+};
+
+/** What a request is about, without the project, which is the call's (F169-02). */
+type About = { action: "review"; screen: string; revision: number } | { action: "notice" | "import" | "authorise" };
+
 /** One call of the tool: the project folder and the ways to ask and to answer. */
 interface Call {
   root: string;
-  /** The user's choice among `options` (label → value), with the note; undefined without an answer. */
-  choose<V extends string>(header: string, question: string, options: { label: string; description: string; value: V }[]): Promise<{ value: V; note: string } | undefined>;
+  /** The user's choice among `options` (label → value), with the note; undefined without an answer. `about` is what the studio opens on. */
+  choose<V extends string>(about: About, header: string, question: string, options: { label: string; description: string; value: V }[]): Promise<{ value: V; note: string } | undefined>;
   /** The answer made of the lines that are not empty. */
   say(...lines: string[]): ToolResult;
   noAnswer(): ToolResult;
@@ -110,7 +121,7 @@ function screens({ project }: Args, { root, say }: Call): ToolResult {
 async function notice({ project }: Args, { root, choose, say, noAnswer }: Call): Promise<ToolResult> {
   designOf(root, project);
   const n = T.design.notice;
-  const answer = await choose(n.header, n.question, [
+  const answer = await choose({ action: "notice" }, n.header, n.question, [
     { label: n.accept, description: n.acceptDescription, value: "yes" },
     { label: n.decline, description: n.declineDescription, value: "no" },
   ]);
@@ -133,7 +144,7 @@ async function review({ project, screen }: Args, { root, choose, say, noAnswer }
   if (!screen) return missing("screen");
   const n = beginReview(root, project, screen);
   const r = T.design.review;
-  const answer = await choose(r.header, r.question(project, screen, n), [
+  const answer = await choose({ action: "review", screen, revision: n }, r.header, r.question(project, screen, n), [
     { label: r.approve, description: r.approveDescription, value: "approved" },
     { label: r.changes, description: r.changesDescription, value: "changes" },
     { label: r.reject, description: r.rejectDescription, value: "rejected" },
@@ -152,10 +163,10 @@ async function whereTo(s: StitchScreen, header: string, free: Free, choose: Call
   const i = T.design.import;
   const options = importOptions(free, i);
   const question = i.question(s.title, s.id);
-  let answer = await choose(header, question, options);
+  let answer = await choose({ action: "import" }, header, question, options);
   // Off plan without a reason, or «Plan screen» without a free id in the note: asked once more, then left pending.
-  if (answer?.value === IMPORT_OFF && !answer.note) answer = await choose(header, `${question}\n\n${i.noteNeeded}`, options);
-  else if (answer?.value === IMPORT_PLAN && !planScreenFromNote(answer.note, free)) answer = await choose(header, `${question}\n\n${i.planIdNeeded}`, options);
+  if (answer?.value === IMPORT_OFF && !answer.note) answer = await choose({ action: "import" }, header, `${question}\n\n${i.noteNeeded}`, options);
+  else if (answer?.value === IMPORT_PLAN && !planScreenFromNote(answer.note, free)) answer = await choose({ action: "import" }, header, `${question}\n\n${i.planIdNeeded}`, options);
   if (!answer) return "stopped";
   if (answer.value === IMPORT_DISCARD) return "discard";
   if (answer.value === IMPORT_OFF) return answer.note ? { offPlan: answer.note } : "pending";
@@ -207,7 +218,7 @@ async function authoriseProject({ project }: Args, { root, choose, say, noAnswer
   const revisions = readyToAuthorise(root, project);
   const list = Object.entries(revisions).map(([key, n]) => `${key} ${n}`).join(", ");
   const a = T.design.authorise;
-  const answer = await choose(a.header, a.question(project, list), [
+  const answer = await choose({ action: "authorise" }, a.header, a.question(project, list), [
     { label: a.yes, description: a.yesDescription, value: "yes" },
     { label: a.no, description: a.noDescription, value: "no" },
   ]);
@@ -237,34 +248,36 @@ export function registerDesign(server: McpServer, { panel, panelOn, wait, panelM
   const say: Call["say"] = (...lines) => remind(text(lines.filter(Boolean).join("\n")));
   /** No answer; with a panel of another version (F140-07) the notice says why, every time, as ask_user does. */
   const noAnswer = () => remind(text(d.noAnswer), toldMismatch() ?? undefined);
-  const chooser = (panel: Panel, signal: AbortSignal): Call["choose"] => async (header, question, options) => {
+  const chooser = (panel: Panel, signal: AbortSignal, project: string, noteOnly: (note: string) => void): Call["choose"] => async (about, header, question, options) => {
     if (panelMismatch()) return undefined;
     showPanel();
     try {
-      const answer = await panel.ask({ header, question, options: options.map(({ label, description }) => ({ label, description })), multiple: false }, AbortSignal.any([signal, AbortSignal.timeout(wait)]), { kind: "design", expiresAt: new Date(Date.now() + wait) });
+      const answer = await panel.ask({ header, question, options: options.map(({ label, description }) => ({ label, description })), multiple: false }, AbortSignal.any([signal, AbortSignal.timeout(wait)]), { kind: "design", expiresAt: new Date(Date.now() + wait), design: { ...about, project } satisfies DesignTarget });
       const picked = options.find((o) => o.label === answer.choices[0]);
+      // F169-UX-01: a panel before 2.25.0 accepts a note without an option: nothing is recorded, but the agent gets the words.
+      if (!picked) noteOnly(answer.note);
       return picked ? { value: picked.value, note: answer.note } : undefined;
     } catch {
       return undefined;
     }
   };
 
-  server.registerTool(
-    "design",
-    {
-      title: d.title,
-      description: d.description,
-      inputSchema: inputSchema(),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    },
-    async (args, { signal }) => {
-      if (!panel) return remind(text(d.panelOff(panelOn)));
-      try {
-        return await ACTIONS[args.action](args, { root: realpathSync(process.cwd()), choose: chooser(panel, signal), say, noAnswer });
-      } catch (error) {
-        if (error instanceof DesignError) return text(d.errors[error.code](error.detail, error.list.join(", ")), true);
-        return text(d.errors["invalid-file"](`design/${args.project}`), true);
-      }
-    },
-  );
+  const run = async (args: Args, { signal }: { signal: AbortSignal }) => {
+    if (!panel) return remind(text(d.panelOff(panelOn)));
+    let note = "";
+    try {
+      return await ACTIONS[args.action](args, {
+        root: realpathSync(process.cwd()),
+        choose: chooser(panel, signal, args.project, (words) => (note = words)),
+        say,
+        noAnswer: () => (note ? say(d.noteOnly(note)) : noAnswer()),
+      });
+    } catch (error) {
+      if (error instanceof DesignError) return text(d.errors[error.code](error.detail, error.list.join(", ")), true);
+      return text(d.errors["invalid-file"](`design/${args.project}`), true);
+    }
+  };
+  const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+  server.registerTool("design", { title: d.title, description: d.description, inputSchema: inputSchema(), annotations }, run);
+  server.registerTool("ask_user_design", { title: d.ask.title, description: d.ask.description, inputSchema: askSchema(), annotations }, run);
 }

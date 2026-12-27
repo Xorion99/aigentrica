@@ -39,6 +39,8 @@ import { countByPriority, type PanelState } from "@/lib/model";
 import { resolvedTheme, setPrefs, usePrefs } from "@/lib/prefs";
 import type { GitState } from "../../../mcp/src/project.ts";
 import { usePreparation } from "@/lib/preparation";
+import { useDesignRequests, useRequestHref } from "@/components/design-request";
+import { cn } from "@/lib/utils";
 import { backProject, GROUPS, groupOf, href, PROJECT_VIEWS, studioHref, TOP_VIEWS, WORKSPACE_TABS, type View } from "@/lib/route";
 
 const ICONS: Record<View, LucideIcon> = {
@@ -146,6 +148,8 @@ function NavItems({ views }: { views: readonly View[] }) {
   const { setOpenMobile } = useSidebar();
   const terminals = useOpenTerminals(project);
   const studio = route.view === "devroom" && route.params.get("studio") === "1";
+  const requests = useDesignRequests();
+  const hrefOf = useRequestHref();
   return (
     <SidebarMenu>
       {views.map((view) => {
@@ -179,18 +183,27 @@ function NavItems({ views }: { views: readonly View[] }) {
                 {/* F118-07: its own colour and a cloud for «external service» (1.4.1: never the colour alone), said in the name. */}
                 <SidebarMenuButton
                   isActive={studio}
-                  className="text-studio hover:text-studio! data-active:text-studio"
-                  tooltip={t.studio.external}
-                  render={<a href={studioHref()} aria-current={studio ? "page" : undefined} />}
+                  className={cn("text-studio hover:text-studio! data-active:text-studio", requests.length > 0 && "bg-studio/15")}
+                  tooltip={requests.length > 0 ? `${t.views.prototypes}, ${t.devroom.toApprove(requests.length)}` : t.studio.external}
+                  render={<a href={requests[0] ? hrefOf(requests[0]) : studioHref()} aria-current={studio ? "page" : undefined} />}
                   onClick={() => setOpenMobile(false)}
                 >
                   <LayoutTemplateIcon aria-hidden />
                   <span>
                     {t.views.prototypes}
-                    <span className="sr-only">, {t.studio.external}</span>
+                    <span className="sr-only">
+                      , {requests.length > 0 && `${t.devroom.toApprove(requests.length)}, `}
+                      {t.studio.external}
+                    </span>
                   </span>
-                  <CloudIcon aria-hidden className="size-3!" />
+                  {requests.length === 0 && <CloudIcon aria-hidden className="size-3!" />}
                 </SidebarMenuButton>
+                {/* F169 (R51): lit from every view when there are design requests, which it opens on the oldest. */}
+                {requests.length > 0 && (
+                  <SidebarMenuBadge aria-hidden className="rounded-full bg-studio! font-mono text-background!">
+                    {requests.length}
+                  </SidebarMenuBadge>
+                )}
               </SidebarMenuItem>
             )}
           </Fragment>

@@ -1,7 +1,7 @@
 // F140-IA-03: every internal link keeps the project of the address, in one point (href); the Workspace ignores it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityTab, backProject, href, isNewProject, newProjectHref, parseHash, pick, pickOrAll, setProject, studioAlias, studioHref, withInspect, withoutStudio, WORKSPACE_TABS } from "./route.ts";
+import { activityTab, backProject, href, isNewProject, newProjectHref, parseHash, pick, pickOrAll, previewHref, previewOpen, setProject, studioAlias, studioHref, withInspect, withoutPreview, withoutStudio, WORKSPACE_TABS } from "./route.ts";
 
 test("href keeps the current project, unless the link changes it or leads to the Workspace (F140-IA-03)", () => {
   setProject("");
@@ -67,5 +67,15 @@ test("The Design Studio opens over the Dev Room; the old #/prototypes addresses 
   assert.equal(studioAlias("#/devroom?studio=1"), null);
   assert.equal(studioAlias("#/plan"), null);
   assert.equal(studioAlias(""), null);
+  setProject("");
+});
+
+test("The full-view preview is in the address, keeps the selection and is never open with the studio (F169, R59)", () => {
+  setProject("a1b2");
+  const open = previewHref(parseHash("#/devroom?project=a1b2&studio=1&design=catalogo&device=mobile"));
+  assert.equal(open, "#/devroom?project=a1b2&design=catalogo&device=mobile&preview=1");
+  assert.equal(withoutPreview(parseHash(open)), "#/devroom?project=a1b2&design=catalogo&device=mobile");
+  assert.equal(studioHref(Object.fromEntries(parseHash(open).params)), "#/devroom?project=a1b2&studio=1&design=catalogo&device=mobile");
+  assert.deepEqual(["#/devroom?preview=1", "#/devroom?preview=1&studio=1", "#/plan?preview=1", "#/devroom"].map((h) => previewOpen(parseHash(h))), [true, false, false, false]);
   setProject("");
 });

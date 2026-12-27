@@ -25,7 +25,7 @@ import { checkApp, checkFolder, clientWrite, directory, migrateProject, migratio
 import { newProject } from "./new-project.ts";
 import { dataDir } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
-import { clearEnded, pendingQuestions, QUESTION_VERSIONS, writeAnswer } from "./questions.ts";
+import { clearEnded, DESIGN_VERSION, pendingQuestions, QUESTION_NEEDED, QUESTION_VERSIONS, writeAnswer } from "./questions.ts";
 import { agentView, changelogView } from "./panel-texts.ts";
 import { projectSettingsView, saveCommon, saveConfig, saveProjectSettings, settingsView } from "./settings-api.ts";
 import { fixedEntries, fixedIn } from "./setup.ts";
@@ -99,7 +99,7 @@ function readPanelJson(home: string): PanelInfo | null {
 
 /**
  * F140-07: the package version of a panel this session cannot use, null if there is none. Such a panel wrote panel.json
- * in a format this package does not read, or does not read this package's session and question files. Only the envelope
+ * in a format this package does not read, or does not read the session and question files it needs. Only the envelope
  * is trusted (§2.3: version, packageVersion and, for panel.json, pid, which says whether that panel still runs; a file
  * without it counts as running, F140-SEC-07-01). ensurePanel does not start another panel next to it: the lock would
  * stop it anyway.
@@ -110,8 +110,19 @@ export function otherPanel(home = homedir()): string | null {
   if (Number.isInteger(raw.pid) && (raw.pid as number) > 0 && !pidAlive(raw.pid as number)) return null;
   const info = readPanelJson(home);
   const reads = (have: number[], need: readonly number[]) => need.every((v) => have.includes(v));
-  if (info && reads(info.contracts.session, SESSION_VERSIONS) && reads(info.contracts.question, QUESTION_VERSIONS)) return null;
+  if (info && reads(info.contracts.session, SESSION_VERSIONS) && reads(info.contracts.question, QUESTION_NEEDED)) return null;
   return info || raw.version !== 1 ? raw.packageVersion : null;
+}
+
+/**
+ * F169-02: whether a design request may say what it is about (question files of version 2). Not with a running panel that
+ * does not read them: it would ignore the file, so the request goes in version 1, as before. Without a panel, the one that
+ * starts is of this version or newer.
+ * ponytail: read when the question is asked; a panel replaced by an older one meanwhile does not show it until it expires.
+ */
+export function panelReadsDesign(home = homedir()): boolean {
+  const info = readPanelJson(home);
+  return !info || !pidAlive(info.pid) || info.contracts.question.includes(DESIGN_VERSION);
 }
 
 /**

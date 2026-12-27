@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { Assignees, CopyButton, DeptTag, Failed, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
 import { Markdown } from "@/components/markdown";
 import { MessageList } from "@/components/conversation";
-import { QuestionForm } from "@/components/forms";
+import { QuestionOrRequest } from "@/components/design-request";
 import { usePanelContext } from "@/components/panel-context";
 import { GitHubActions, type WriteOp } from "@/components/writes";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -221,7 +221,7 @@ function agentView(state: PanelState, target: Inspect, catalog: readonly Catalog
           <section className="flex flex-col gap-3">
             <h3 className="eyebrow">{t.openQuestions}</h3>
             {state.questions.map((q) => (
-              <QuestionForm key={q.id} question={q} />
+              <QuestionOrRequest key={q.id} question={q} />
             ))}
           </section>
         )}

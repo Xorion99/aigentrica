@@ -27,7 +27,8 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-muted",
+        // F169-UI-01: the sliding background never leaves the list; the margin keeps the focus ring whole.
+        default: "overflow-clip bg-muted [overflow-clip-margin:4px]",
         line: "gap-1 bg-transparent",
       },
     },

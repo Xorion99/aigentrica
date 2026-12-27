@@ -12,7 +12,7 @@ import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { newSessionId, projectKey } from "./history.ts";
 import { takeLock } from "./local-files.ts";
-import { ensurePanel, installedVersion, otherPanel, PANEL_PORT, PANEL_PORTS, panelJsonPath, panelViewers, readLivePanel, servePanel, type Handover } from "./panel-process.ts";
+import { ensurePanel, installedVersion, otherPanel, PANEL_PORT, PANEL_PORTS, panelJsonPath, panelReadsDesign, panelViewers, readLivePanel, servePanel, type Handover } from "./panel-process.ts";
 import { askToOpen, openingAddress, renewPanel } from "./panel-open.ts";
 import { VERSION } from "./prompt.ts";
 import { launcherPaths } from "./launcher/files.ts";
@@ -64,7 +64,7 @@ test("servePanel writes a valid panel.json 0600 that readLivePanel accepts, and 
   const path = panelJsonPath(h);
   const file = JSON.parse(readFileSync(path, "utf8"));
   assert.deepEqual(Object.keys(file).sort(), ["contracts", "packageVersion", "pid", "port", "startedAt", "url", "version", "viewers"]);
-  assert.deepEqual(file.contracts, { session: [1], question: [1] });
+  assert.deepEqual(file.contracts, { session: [1], question: [1, 2] });
   assert.equal(file.url, `http://127.0.0.1:${first.info.port}/?t=${file.url.slice(-64)}`);
   if (posix) assert.equal(statSync(path).mode & 0o777, 0o600);
   assert.deepEqual(await readLivePanel(h), first.info);
@@ -256,12 +256,19 @@ test("ensurePanel gives the live panel without starting another, else starts one
 test("F140-07: otherPanel names a live panel this session cannot use, and ensurePanel does not start another next to it", async () => {
   const h = home();
   assert.equal(otherPanel(h), null, "no panel.json");
+  assert.equal(panelReadsDesign(h), true, "no panel.json");
   mkdirSync(dataDir(h), { mode: 0o700 });
   const port = await freePort();
   const base = { version: 1, packageVersion: "2.8.0", contracts: { session: [1], question: [1] }, url: `http://127.0.0.1:${port}/?t=${"a".repeat(64)}`, port, pid: process.pid, startedAt: new Date().toISOString(), viewers: 0 };
   const write = (file: Record<string, unknown>) => writeFileSync(panelJsonPath(h), JSON.stringify(file), { mode: 0o600 });
   write(base);
-  assert.equal(otherPanel(h), null, "a panel that reads this package's files");
+  assert.equal(otherPanel(h), null, "a panel that reads the files this package needs");
+  // F169-02: a panel up to 2.24.0 is usable, but does not read what a design request is about.
+  assert.equal(panelReadsDesign(h), false);
+  write({ ...base, contracts: { session: [1], question: [1, 2] } });
+  assert.equal(panelReadsDesign(h), true);
+  write({ ...base, pid: deadPid() });
+  assert.equal(panelReadsDesign(h), true, "an ended panel does not count: the next one is of this version or newer");
   write({ ...base, contracts: { session: [2], question: [1] } });
   assert.equal(otherPanel(h), "2.8.0", "a panel that does not read this session's files");
   write({ ...base, contracts: { session: [1], question: [2, 3] } });

@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useApp, type App } from "@/hooks/use-app";
 import type { AppState } from "@/lib/app";
 import { t } from "@/lib/i18n";
-import { FRAME, type Device } from "@/lib/studio";
+import { frameSize, type Device } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 const OK = "border-ok/40 bg-[color-mix(in_oklab,var(--ok)_10%,var(--background))] text-ok";
@@ -110,23 +110,23 @@ function useFocusInside() {
   return { ref, inside };
 }
 
-/** The app in the frame of the device, as the prototypes are; `scale` keeps the label's size on screen. */
-export function AppFrame({ app, device, scale, interact }: { app: App; device: Device; scale: number; interact: boolean }) {
+/** The app in the frame of the device, as the prototypes are; `full` in the full-view preview (F169); `scale` keeps the label's size on screen. */
+export function AppFrame({ app, device, scale, interact, full = false }: { app: App; device: Device; scale: number; interact: boolean; full?: boolean }) {
   const { panel } = usePanelContext();
-  const frame = FRAME[device];
+  const frame = frameSize(device, full);
   const key = `${app.url}#${app.loads}`;
   const [loaded, setLoaded] = useState("");
   const { ref, inside } = useFocusInside();
   return (
-    <figure className="relative" style={{ width: frame.w }}>
+    <figure className="relative shrink-0" style={{ width: frame.w, height: frame.h }}>
       {/* UI-154-01: on one line past a narrow frame, or the state is cut; nothing is on its right. */}
-      <figcaption className="absolute bottom-full left-0 w-max whitespace-nowrap text-muted-foreground" style={{ fontSize: 13 / scale, lineHeight: 1.4, paddingBottom: 6 / scale }}>
+      <figcaption hidden={full} className="absolute bottom-full left-0 w-max whitespace-nowrap text-muted-foreground" style={{ fontSize: 13 / scale, lineHeight: 1.4, paddingBottom: 6 / scale }}>
         {t.app.label(app.label)}
         {app.state && ` · ${stateText(app)}`}
       </figcaption>
       {/* A11Y-154-07: the focus inside the app shows on the panel's own border. */}
       <div
-        className={cn("relative overflow-hidden border border-border bg-white shadow-xl outline-solid", inside ? "outline-ring" : "outline-transparent")}
+        className={cn("relative overflow-hidden border border-border bg-white shadow-xl outline-solid", full && "box-content", frame.r === 0 && "border-0 -outline-offset-3!", inside ? "outline-ring" : "outline-transparent")}
         style={{ width: frame.w, height: frame.h, borderRadius: frame.r, outlineWidth: 3 / scale, outlineOffset: 2 / scale }}
       >
         {app.shown ? (
