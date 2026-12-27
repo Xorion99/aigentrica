@@ -245,6 +245,7 @@ export function Filter({
   options,
   onChange,
   labels,
+  hints,
   counts,
   all = true,
 }: {
@@ -253,13 +254,15 @@ export function Filter({
   options: readonly string[];
   onChange: (v: string) => void;
   labels?: Record<string, string>;
+  /** What a value means, in its tooltip in place of the label. */
+  hints?: Record<string, string>;
   counts?: Record<string, number>;
   all?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const list = all ? ["", ...options] : options;
   const text = (o: string) => labels?.[o] ?? (o || t.all);
-  const count = (o: string) => counts && <span className="font-mono text-xs tabular-nums text-muted-foreground">{counts[o] ?? 0}</span>;
+  const count = (o: string) => counts && <span className="font-mono text-xs tabular-nums text-muted-foreground group-data-pressed/toggle:text-current">{counts[o] ?? 0}</span>;
   // F153-13: options written by hand can be whole sentences: each is cut with an ellipsis (the full text in the tooltip and
   // in the accessible name, which is the text itself), and with more than MENU_AFTER the row becomes a menu.
   return (
@@ -301,7 +304,7 @@ export function Filter({
       ) : (
         <ToggleGroup aria-label={label} variant="outline" size="sm" value={[value]} onValueChange={(v) => onChange(String(v[0] ?? ""))} className="max-w-full flex-wrap">
           {list.map((o) => (
-            <ToggleGroupItem key={o || "all"} value={o} title={text(o)} className={cn("max-w-full", !labels && "font-mono")}>
+            <ToggleGroupItem key={o || "all"} value={o} title={hints?.[o] ?? text(o)} className={cn("max-w-full", !labels && "font-mono")}>
               <span className="min-w-0 max-w-60 truncate">{text(o)}</span>
               {count(o)}
             </ToggleGroupItem>

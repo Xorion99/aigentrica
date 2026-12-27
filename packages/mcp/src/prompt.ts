@@ -105,7 +105,7 @@ export function today(): string {
 }
 
 /** The cards an agent can read (F125): its department's, then those of other departments linked to it. */
-function libraryOf(department: SquadDepartment): Card[] {
+export function libraryOf(department: SquadDepartment): Card[] {
   return [...department.library, ...department.linked];
 }
 

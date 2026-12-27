@@ -12,6 +12,7 @@ import { ProjectSelector } from "@/components/project-selector";
 import { lastProject, usePanelContext } from "@/components/panel-context";
 import { AttentionButton } from "@/components/sheets";
 import { useOpenTerminals } from "@/components/terminals";
+import { NewsNotice } from "@/components/news";
 import { RestartButton, UpdateSignal } from "@/components/upgrade";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { NoKeychain } from "@/components/no-keychain";
@@ -370,6 +371,7 @@ export function AppSidebar() {
         {panel && <span className="font-mono text-mono-sm text-muted-foreground group-data-[collapsible=icon]:hidden">v{panel.version}</span>}
         {/* F147-05: restarting comes first. F150-09: then, with the launcher, only a problem of the automatic update. */}
         {panel?.restart ? <RestartButton version={panel.restart} /> : state && <UpdateSignal />}
+        {panel && !panel.restart && <NewsNotice key={panel.version} version={panel.version} />}
         <div className="mt-2 group-data-[collapsible=icon]:mt-1">
           <ProjectSelector />
         </div>
