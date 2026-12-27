@@ -1,7 +1,7 @@
 // F140-IA-03: every internal link keeps the project of the address, in one point (href); the Workspace ignores it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityTab, backProject, href, isNewProject, newProjectHref, parseHash, setProject, studioAlias, studioHref, withInspect, withoutStudio } from "./route.ts";
+import { activityTab, backProject, href, isNewProject, newProjectHref, parseHash, pickOrAll, setProject, studioAlias, studioHref, withInspect, withoutStudio } from "./route.ts";
 
 test("href keeps the current project, unless the link changes it or leads to the Workspace (F140-IA-03)", () => {
   setProject("");
@@ -34,6 +34,11 @@ test("Activity opens «Earlier sessions» at #/activity/past and for a project w
   assert.equal(activityTab("past"), "past");
   assert.equal(activityTab("other"), "", "an unknown sub-view is the live stream");
   assert.equal(activityTab("", true), "past", "no live stream without the folder");
+});
+
+test("a filter value the page does not know is «All» (F167, R3), such as the base-ui ids saved in old links", () => {
+  assert.equal(pickOrAll("done", ["todo", "done"]), "done");
+  for (const value of ["base-ui-_r_21_", "", null]) assert.equal(pickOrAll(value, ["todo", "done"]), "");
 });
 
 test("The Workspace item leads back to the last project still in the registry, else to the only one (F148-02, #147)", () => {

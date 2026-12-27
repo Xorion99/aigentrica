@@ -662,10 +662,13 @@ export const readiness = (task: Pick<Task, "state" | "dependsOn" | "blockedBy">)
 /** A backlog task with the phase it belongs to. */
 export interface PlanTask extends Task {
   phase: string;
+  /** For React lists: an id written twice in a plan (check reports it) left a stale row behind when a filter changed (F167-03). */
+  key: string;
 }
 
 /** Every task of every phase, in plan order. */
-export const planTasks = (plan: readonly PlanPhase[]): PlanTask[] => plan.flatMap((p) => (p.detail?.tasks ?? []).map((task) => ({ ...task, phase: p.id })));
+export const planTasks = (plan: readonly PlanPhase[]): PlanTask[] =>
+  plan.flatMap((p) => (p.detail?.tasks ?? []).map((task, i) => ({ ...task, phase: p.id, key: `${p.id}~${task.id}~${i}` })));
 
 /** Done tasks over the tasks that count: cancelled ones are left out of both. */
 export function progress(tasks: readonly Pick<Task, "state">[]): { done: number; total: number } {
@@ -681,11 +684,15 @@ export interface TaskFilter {
   prio: string;
 }
 
+/** «Open» among the states of the Backlog (R5): neither done nor cancelled. */
+export const OPEN_TASKS = "open";
+const isOpenTask = (x: Pick<Task, "state">) => x.state !== "done" && x.state !== "cancelled";
+
 const taskMatches = (x: PlanTask, f: Partial<TaskFilter>) => {
   const q = f.q?.trim().toLowerCase();
   return (
     (!f.phase || x.phase === f.phase) &&
-    (!f.state || x.state === f.state) &&
+    (!f.state || (f.state === OPEN_TASKS ? isOpenTask(x) : x.state === f.state)) &&
     (!f.dept || x.departments.includes(f.dept)) &&
     (!f.prio || splitPriority(x.priority)[0] === f.prio) &&
     (!q || `${x.id} ${x.task} ${x.agents.join(" ")}`.toLowerCase().includes(q))
@@ -693,6 +700,10 @@ const taskMatches = (x: PlanTask, f: Partial<TaskFilter>) => {
 };
 
 export const filterTasks = (tasks: readonly PlanTask[], f: Partial<TaskFilter>): PlanTask[] => tasks.filter((x) => taskMatches(x, f));
+
+/** How many tasks each option of one filter would show with the others as they are; "" is «All» (Backlog, Kanban). */
+export const taskCounts = (tasks: readonly PlanTask[], f: Partial<TaskFilter>, key: keyof TaskFilter, options: readonly string[]): Record<string, number> =>
+  Object.fromEntries(["", ...options].map((o) => [o, filterTasks(tasks, { ...f, [key]: o }).length]));
 
 /** Kanban columns: every state, in order, with its tasks (empty columns stay, so the board keeps its shape). */
 export const byState = (tasks: readonly PlanTask[]) => TASK_STATES.map((state) => ({ state, items: tasks.filter((x) => x.state === state) }));
@@ -725,6 +736,39 @@ export function phaseGroup(p: Pick<Phase, "id" | "status">, openId: string | und
 
 /** A phase written «in corso» / «in progress», as the server reads it (F87-01). */
 export const isInProgress = (p: Pick<Phase, "status">) => /^(in corso|in progress)\b/i.test(p.status.trim());
+
+/** The numbers of the phase navigation: a phase, or the dots in place of the phases from `from` to `to`. */
+export type PhaseStep = { id: string } | { from: string; to: string };
+
+/**
+ * Plan's navigation (F167-04, R8, R9): the first `head` phases, the last `tail` and the one shown, in plan order, with
+ * the dots where at least two are missing; a single missing phase is shown, since the dots would take its place. Up to
+ * ten phases are all there.
+ */
+export function phaseSteps(ids: readonly string[], shown: string | undefined, head = 6, tail = 3): PhaseStep[] {
+  const kept = ids.map((id, i) => ids.length <= 10 || i < head || i >= ids.length - tail || id === shown);
+  const steps: PhaseStep[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    const end = kept.indexOf(true, i);
+    if (end - i < 2) steps.push({ id: ids[i]! });
+    else {
+      steps.push({ from: ids[i]!, to: ids[end - 1]! });
+      i = end - 1;
+    }
+  }
+  return steps;
+}
+
+/**
+ * The phases of the selector (R10): without a text the one in progress, then the most recent first. «80» and «F80» put
+ * F80 first, then the phases with the text in the id or in the content.
+ */
+export function searchPhases<P extends Pick<Phase, "id" | "summary">>(phases: readonly P[], q: string, openId: string | undefined): P[] {
+  const text = fold(q.trim());
+  const first = text ? (p: P) => fold(p.id) === text || fold(p.id) === `f${text}` : (p: P) => p.id === openId;
+  const rest = [...phases].reverse().filter((p) => found(`${p.id} ${p.summary}`, q));
+  return [...rest.filter(first), ...rest.filter((p) => !first(p))];
+}
 
 // Cowork (F81): the session as a conversation and the decision log, read-only.
 

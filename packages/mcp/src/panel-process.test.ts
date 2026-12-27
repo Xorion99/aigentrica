@@ -409,7 +409,7 @@ test("F145-07: every route answers only after Host and cookie, every write only 
   const json = { cookie, origin, "content-type": "application/json" };
   // With every defence passed, an empty body and no project: what each route answers on its own.
   const writes = { "/api/app/check": 400, "/api/panel/code": 200, "/api/panel/open": 400, "/api/panel/seen": 400, "/api/client/stitch": 404, "/api/update/auto": 400, "/api/projects/lang": 400, "/api/projects/settings": 400, "/api/github/prepare": 404, "/api/github/approve": 409, "/api/github/token": 400, "/api/github/link": 400, "/api/github/token/remove": 400, "/api/plan/pull": 404, "/api/projects/add": 404, "/api/projects/check": 422, "/api/new-project": 400, "/api/settings/config": 400, "/api/settings/new-projects": 400, "/api/projects/register": 400, "/api/answer": 404, "/api/panel/restart": 409, "/api/nothing": 404 };
-  const reads = { "/": 200, "/api/state": 200, "/api/workspace": 200, "/api/catalog": 200, "/api/github/token": 200, "/api/github/check": 404, "/api/update": 200, "/api/settings": 200, "/api/projects/settings": 404, "/api/plan": 404, "/api/nothing": 404 };
+  const reads = { "/": 200, "/api/state": 200, "/api/workspace": 200, "/api/catalog": 200, "/api/github/token": 200, "/api/github/check": 404, "/api/update": 200, "/api/settings": 200, "/api/projects/settings": 404, "/api/changelog": 200, "/api/agent": 404, "/api/agent?id=AISA-02": 200, "/api/agent?id=AISA-02&project=0123456789ab": 404, "/api/plan": 404, "/api/nothing": 404 };
   try {
     for (const [method, routes] of [["GET", reads], ["POST", writes]] as const) {
       for (const path of [...Object.keys(routes), "/api/events", `/?t=${"0".repeat(64)}`]) {

@@ -6,6 +6,7 @@
 import { CopyButton, prose } from "@/components/common";
 import { GitHubTokens } from "@/components/github-token";
 import { MigrationCard } from "@/components/migrate";
+import { WhatsNewCard } from "@/components/news";
 import { usePanelContext } from "@/components/panel-context";
 import { ProjectSettings } from "@/components/project-settings";
 import { ViewHeader } from "@/components/shell";
@@ -162,6 +163,7 @@ export function System() {
         <OpenPanelCard />
         {/* F150-09: in place of F118's «Update to»: the launcher's state, the switch and «Update now». */}
         <AutoUpdateCard />
+        <WhatsNewCard />
         {/* F150-08: only while a registered project has per-project installations of versions before F150. */}
         <MigrationCard />
         {/* F96-06 (GOV-09): what blocks and what only advises, as in the package README. */}

@@ -26,6 +26,7 @@ import { newProject } from "./new-project.ts";
 import { dataDir } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
 import { clearEnded, pendingQuestions, QUESTION_VERSIONS, writeAnswer } from "./questions.ts";
+import { agentView, changelogView } from "./panel-texts.ts";
 import { projectSettingsView, saveCommon, saveConfig, saveProjectSettings, settingsView } from "./settings-api.ts";
 import { fixedEntries, fixedIn } from "./setup.ts";
 import { choices } from "./switches.ts";
@@ -309,6 +310,9 @@ const READS = new Map<string, (routes: Routes, query: URLSearchParams) => Reply 
   ["/api/settings", ({ home, outdated }) => ok(settingsView(home, outdated()))],
   // F166-07: one project's language, squad and panel with where they come from, read only.
   ["/api/projects/settings", ({ home }, q) => projectSettingsView(home, q.get("project"))],
+  // F167-11: the package's own texts, in the page's language and in the one of the project's agents.
+  ["/api/changelog", (_, q) => changelogView(q.get("lang"))],
+  ["/api/agent", ({ home }, q) => agentView(home, q.get("id"), q.get("project"))],
 ]);
 
 /** Answers a GET route; false if the path is not one. */

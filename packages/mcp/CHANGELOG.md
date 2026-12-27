@@ -2,6 +2,23 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.23.0 — 2026-12-27
+
+### Added
+- **Any phase in Plan.** Above the card there is a row with the numbers of the phases; the dots between them open a search by number or title. The phase stays in the address, so Back, reload and copied links work, and «Back to the phase in progress» returns to the current one. F167.
+- **Filters by phase in Backlog and Kanban**, with the same search. The Backlog also has «Open», that is, all the tasks except done and cancelled; the Kanban has department and priority. F167.
+- **What's new in the panel.** System shows what changed in each version, which you can read offline, and links to the release of a newer version that is not installed yet. After an update a notice in the sidebar leads there, until you read it or close it. F167.
+- **An agent's instructions.** In its details, the «Instructions» tab shows the role, the department's common rules and the library cards with source, version and date: the text the model receives, read only. F167.
+
+### Changed
+- The table with every phase at the bottom of Plan is gone: the progress and a link to the Roadmap, which has the same rows with a search, take its place. F167.
+- An agent's, a task's or a finding's details use the full width of a phone, and more room on a computer. F167.
+
+### Fixed
+- **«All» in the panel's filters.** It did not look selected, and clicking it emptied the list instead of showing everything. Links saved with that error now show the whole list. F167.
+- In the Backlog, with the same task id written twice in the plan, a row could stay in the list after you changed a filter. F167.
+- With the keyboard, the content of a tab now shows when it has the focus. F167.
+
 ## 2.22.0 — 2026-12-27
 
 ### Added

@@ -4,12 +4,14 @@
 // links, so keyboard and screen readers read the board as lists without a separate view.
 import { Assignees, DeptTag, Empty, Failed, Filter, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge } from "@/components/common";
 import { usePanelContext } from "@/components/panel-context";
+import { PhaseFilter } from "@/components/phase-picker";
 import { StateSource, ViewHeader } from "@/components/shell";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { usePlan } from "@/hooks/use-panel";
 import { t } from "@/lib/i18n";
-import { byState, citedFindings, findingKey, KANBAN_GROUPS, lanes, planTasks, splitPriority, type Finding, type PlanTask } from "@/lib/model";
-import { href, navigate, pick } from "@/lib/route";
+import { byState, citedFindings, DEPARTMENTS, filterTasks, findingKey, KANBAN_GROUPS, lanes, planTasks, PRIORITIES, splitPriority, taskCounts, type Finding, type PlanTask } from "@/lib/model";
+import { href, navigate, pick, pickOrAll } from "@/lib/route";
 
 const ALL = "all";
 
@@ -66,7 +68,7 @@ function Board({ tasks, findings, showPhase, label }: { tasks: PlanTask[]; findi
               ) : (
                 <ul className="flex flex-col gap-2">
                   {items.map((task) => (
-                    <li key={`${task.phase}~${task.id}`}>
+                    <li key={task.key}>
                       <TaskCard task={task} findings={findings} showPhase={showPhase} />
                     </li>
                   ))}
@@ -84,13 +86,18 @@ export function Kanban() {
   const { state, route, inspectHref } = usePanelContext();
   const { plan, loading, failed, reload } = usePlan(state?.planAt);
   const openId = state?.project.openPhase?.id;
-  // Scope: a phase from the address, the whole project («all»), or by default the phase in progress.
-  const scope = route.params.get("phase") || openId || ALL;
+  const phases = state?.project.phases ?? [];
+  // Scope: a phase from the address, the whole project («all», or a phase that is not in the plan), or by default the
+  // phase in progress.
+  const wanted = route.params.get("phase") || openId || ALL;
+  const scope = phases.some((p) => p.id === wanted) ? wanted : ALL;
   const group = pick(route.params.get("group"), KANBAN_GROUPS);
-  const go = (patch: { phase?: string; group?: string }) => navigate(href("kanban", "", { phase: scope, group, ...patch }));
+  const filter = { phase: scope === ALL ? "" : scope, dept: pickOrAll(route.params.get("dept"), DEPARTMENTS), prio: pickOrAll(route.params.get("prio"), PRIORITIES) };
+  const go = (patch: { phase?: string; group?: string; dept?: string; prio?: string }) => navigate(href("kanban", "", { dept: filter.dept, prio: filter.prio, phase: scope, group, ...patch }));
   const all = planTasks(plan ?? []);
-  const tasks = scope === ALL ? all : all.filter((x) => x.phase === scope);
-  const scopes = [...new Set([openId, scope, ALL].filter((s): s is string => Boolean(s)))];
+  const tasks = filterTasks(all, filter);
+  // A task of two departments is in both lanes: with one chosen, only its lane.
+  const shownLanes = lanes(tasks, group).filter((lane) => group !== "dept" || !filter.dept || lane.key === filter.dept);
   const findings = state?.project.findings ?? [];
 
   return (
@@ -108,14 +115,9 @@ export function Kanban() {
         )}
       </p>
       <div className="mb-6 flex flex-col gap-3">
-        <Filter
-          label={t.phaseFilter}
-          value={scope}
-          options={scopes}
-          all={false}
-          labels={Object.fromEntries(scopes.map((s) => [s, s === ALL ? t.allPhasesOption : s === openId ? `${s} · ${t.current}` : s]))}
-          onChange={(v) => v && go({ phase: v })}
-        />
+        <PhaseFilter phases={phases} openId={openId} value={scope} all={ALL} onChange={(phase) => go({ phase })} />
+        <Filter label={t.byDepartment} value={filter.dept} options={DEPARTMENTS} counts={taskCounts(all, filter, "dept", DEPARTMENTS)} onChange={(dept) => go({ dept })} />
+        <Filter label={t.byPriority} value={filter.prio} options={PRIORITIES} counts={taskCounts(all, filter, "prio", PRIORITIES)} onChange={(prio) => go({ prio })} />
         <Filter
           label={t.groupBy}
           value={group}
@@ -130,10 +132,19 @@ export function Kanban() {
       ) : loading || !plan ? (
         <LoadingRows rows={4} />
       ) : tasks.length === 0 ? (
-        <Empty>{t.noPlanTasks}</Empty>
+        filter.dept || filter.prio ? (
+          <div className="flex flex-col items-start gap-3">
+            <Empty>{t.noTasks}</Empty>
+            <Button variant="outline" size="sm" onClick={() => go({ dept: "", prio: "" })}>
+              {t.clearFilters}
+            </Button>
+          </div>
+        ) : (
+          <Empty>{t.noPlanTasks}</Empty>
+        )
       ) : (
         <div className="flex flex-col gap-8">
-          {lanes(tasks, group).map((lane) => (
+          {shownLanes.map((lane) => (
             <section key={lane.key || "all"} aria-labelledby={lane.key ? `lane-${lane.key}` : undefined} className="flex flex-col gap-3">
               {group !== "" && (
                 <h2 id={`lane-${lane.key}`} className="flex items-center gap-2 text-lg font-semibold">

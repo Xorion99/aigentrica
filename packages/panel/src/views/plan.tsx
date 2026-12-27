@@ -1,23 +1,28 @@
 // Plan (F66-08, F78-04): the phase in progress with goal, its GitHub issue (F74), progress, its open findings opening in the
-// inspector, backlog, criteria and the agents of the session (D4); all phases with the current one marked.
-import { CopyButton, DeptTag, Empty, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
+// inspector, backlog, criteria and the agents of the session (D4). Since F167 any phase, from the numbers above the card or
+// from «?phase=F80»; the list of all of them is the Roadmap's.
+import { CopyButton, DeptTag, Empty, Failed, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
 import { PhaseFindings } from "@/components/inspector";
 import { usePanelContext } from "@/components/panel-context";
+import { CurrentDot, PhasePicker } from "@/components/phase-picker";
 import { StateSource, ViewHeader } from "@/components/shell";
-import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { usePlan } from "@/hooks/use-panel";
 import { t } from "@/lib/i18n";
-import { chain, dept, isCompleted, isInProgress, latestByAgent, splitPriority, type PanelState } from "@/lib/model";
+import { chain, dept, isCompleted, isInProgress, latestByAgent, phaseSteps, splitPriority, type PanelState, type Phase } from "@/lib/model";
 import { composeResume } from "@/lib/resume";
+import { href, navigate } from "@/lib/route";
 import { cn } from "@/lib/utils";
-import { TerminalIcon } from "lucide-react";
-import { useState } from "react";
+import type { OpenPhase } from "../../../mcp/src/project.ts";
+import { EllipsisIcon, TerminalIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * F128-03: resume the phase in a new Claude Code session. The link carries the served root and the message composed from
@@ -69,34 +74,148 @@ function ResumePhase({ state }: { state: PanelState }) {
   );
 }
 
-function OpenPhase({ state }: { state: PanelState }) {
-  const { inspectHref } = usePanelContext();
-  const open = state.project.openPhase;
-  if (!open) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t.openPhase}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Empty>{state.project.notice ?? t.noOpenPhase}</Empty>
-        </CardContent>
-      </Card>
-    );
-  }
-  const done = open.tasks.filter((x) => x.done).length;
-  const others = state.project.phases.filter((p) => p.id !== open.id && isInProgress(p));
+/**
+ * F167-04: the numbers of the phases above the card. The one shown is filled, the one in progress has a dot; the dots
+ * open the selector. On a phone fewer numbers, and the row wraps: the page never scrolls sideways.
+ */
+function PhaseNav({ state, shown }: { state: PanelState; shown: Phase | undefined }) {
+  const mobile = useIsMobile();
+  const nav = useRef<HTMLElement>(null);
+  const { phases } = state.project;
+  const openId = state.project.openPhase?.id;
+  const byId = new Map(phases.map((p) => [p.id, p]));
+  const steps = phaseSteps(
+    phases.map((p) => p.id),
+    shown?.id,
+    ...(mobile ? ([2, 2] as const) : ([] as const)),
+  );
+  // After a choice the focus goes back to the dots; when they have left the row, to the phase shown (A11Y A5).
+  const picked = useRef(false);
+  const at = shown?.id;
+  useEffect(() => {
+    if (!picked.current) return;
+    picked.current = false;
+    if (document.activeElement === document.body || !document.activeElement?.isConnected) nav.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
+  }, [at]);
+  const middle = steps.findIndex((s) => "id" in s && s.id === shown?.id);
+  return (
+    <nav ref={nav} aria-label={t.phaseNav.label} className="mb-4">
+      <ol className="flex flex-wrap items-center gap-1">
+        {steps.map((step, i) => {
+          if ("from" in step) {
+            return (
+              // Before or after the phase shown: the same dots stay the same button when the phase changes.
+              <li key={i < middle ? "before" : "after"}>
+                <PhasePicker
+                  phases={phases}
+                  openId={openId}
+                  value={shown?.id ?? ""}
+                  label={t.phaseNav.goTo}
+                  onChange={(id) => {
+                    picked.current = true;
+                    navigate(phaseHref(id, openId));
+                  }}
+                  trigger={
+                    <Button variant="outline" className="min-w-10 px-2 text-muted-foreground" aria-label={t.phaseNav.dots(step.from, step.to)}>
+                      <EllipsisIcon aria-hidden />
+                    </Button>
+                  }
+                />
+              </li>
+            );
+          }
+          const current = step.id === shown?.id;
+          return (
+            <li key={step.id}>
+              <a
+                href={phaseHref(step.id, openId)}
+                aria-current={current ? "page" : undefined}
+                className={cn(buttonVariants({ variant: current ? "default" : "ghost" }), "min-w-10 px-2 font-mono no-underline")}
+              >
+                {step.id}
+                {step.id === openId ? <CurrentDot /> : <span className="sr-only">, {byId.get(step.id)!.status}</span>}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/** The phase in progress has the address without a phase, so it stays the one in progress when that changes. */
+const phaseHref = (id: string, openId: string | undefined) => href("plan", "", { phase: id === openId ? "" : id });
+
+/** No phase to show: none in progress and none chosen. */
+function NoPhase({ state }: { state: PanelState }) {
   return (
     <Card>
       <CardHeader>
-        <CardDescription className="eyebrow">{t.openPhase}</CardDescription>
+        <CardTitle>{t.openPhase}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Empty>{state.project.notice ?? t.noOpenPhase}</Empty>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Another phase than the one in progress, with the same content: its file is read with the whole plan (/api/plan). */
+function OtherPhase({ state, phase }: { state: PanelState; phase: Phase }) {
+  const { plan, loading, failed, reload } = usePlan(state.planAt);
+  const detail = plan?.find((p) => p.id === phase.id)?.detail;
+  if (failed) return <Failed text={t.planFailed} onRetry={reload} />;
+  if (loading) return <LoadingRows rows={6} />;
+  if (detail) return <PhaseCard state={state} phase={detail} />;
+  return (
+    <Card>
+      <CardHeader>
+        <PhaseHead state={state} phase={{ ...phase, title: `${phase.id} — ${phase.summary}` }} />
+      </CardHeader>
+      <CardContent>
+        <Empty>{t.phaseNoFile}</Empty>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PhaseHead({ state, phase }: { state: PanelState; phase: Pick<OpenPhase, "id" | "title" | "status"> }) {
+  const openId = state.project.openPhase?.id;
+  const isOpen = phase.id === openId;
+  return (
+    // Not CardAction: its two columns split the title on a phone, where the button goes under it.
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+        <CardDescription className="eyebrow">{isOpen ? t.openPhase : isInProgress(phase) ? t.alsoInProgress : t.notOpenPhase}</CardDescription>
         <CardTitle className="text-xl">
-          <Inline text={open.title} />
+          <h2>
+            <Inline text={phase.title} />
+          </h2>
         </CardTitle>
-        <p className="text-sm text-muted-foreground">{open.status}</p>
-        <CardAction>
-          <ResumePhase state={state} />
-        </CardAction>
+        <p className="text-sm text-muted-foreground">{phase.status}</p>
+      </div>
+      {isOpen ? (
+        <ResumePhase state={state} />
+      ) : (
+        openId && (
+          <a href={phaseHref(openId, openId)} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "no-underline")}>
+            {t.backToOpen(openId)}
+          </a>
+        )
+      )}
+    </div>
+  );
+}
+
+function PhaseCard({ state, phase: open }: { state: PanelState; phase: OpenPhase }) {
+  const { inspectHref } = usePanelContext();
+  const openId = state.project.openPhase?.id;
+  const done = open.tasks.filter((x) => x.done).length;
+  const others = open.id === openId ? state.project.phases.filter((p) => p.id !== openId && isInProgress(p)) : [];
+  return (
+    <Card>
+      <CardHeader>
+        <PhaseHead state={state} phase={open} />
         {/* F87-01: with more phases in progress the card shows the session's one, the others are listed with a link. */}
         {others.length > 0 && (
           <p className="text-sm">
@@ -104,7 +223,7 @@ function OpenPhase({ state }: { state: PanelState }) {
             {others.map((p, i) => (
               <span key={p.id}>
                 {i > 0 && " · "}
-                <a href={inspectHref({ kind: "phase", id: p.id })} className="font-mono">
+                <a href={phaseHref(p.id, openId)} className="font-mono">
                   {p.id}
                 </a>
               </span>
@@ -157,10 +276,10 @@ function OpenPhase({ state }: { state: PanelState }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {open.tasks.map((task) => {
+                  {open.tasks.map((task, i) => {
                     const [code, why] = splitPriority(task.priority);
                     return (
-                      <TableRow key={task.id}>
+                      <TableRow key={`${task.id}~${i}`}>
                         <TableHead scope="row" className="font-mono text-xs font-normal">
                           <a href={inspectHref({ kind: "task", id: task.id })}>{task.id}</a>
                         </TableHead>
@@ -243,9 +362,9 @@ function SessionAgents({ state }: { state: PanelState }) {
   );
 }
 
+/** How far the plan is, with the way to the whole list: the Roadmap has it with its search (the user's choice, F167-01). */
 function AllPhases({ state }: { state: PanelState }) {
-  const { inspectHref } = usePanelContext();
-  const { phases, openPhase } = state.project;
+  const { phases } = state.project;
   const completed = phases.filter(isCompleted).length;
   return (
     <section aria-labelledby="all-phases" className="mt-8 flex flex-col gap-3">
@@ -259,60 +378,53 @@ function AllPhases({ state }: { state: PanelState }) {
           <Progress value={(completed / phases.length) * 100} aria-label={t.phasesProgress(completed, phases.length)}>
             <span className="text-sm text-muted-foreground">{t.phasesProgress(completed, phases.length)}</span>
           </Progress>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {t.phaseHead.map((h, i) => (
-                  <TableHead key={h} className={i === 1 ? "w-full" : ""}>
-                    {h}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {[...phases].reverse().map((p) => {
-                const current = openPhase?.id === p.id;
-                return (
-                  <TableRow key={p.id} data-state={current ? "selected" : undefined}>
-                    <TableHead scope="row" className="font-mono text-xs font-normal">
-                      <a href={inspectHref({ kind: "phase", id: p.id })}>{p.id}</a>
-                    </TableHead>
-                    <TableCell className="whitespace-normal">
-                      <Inline text={p.summary} />
-                      {current && (
-                        <Badge variant="secondary" className="ml-2">
-                          {t.current}
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className={isCompleted(p) ? "text-muted-foreground" : ""}>{p.status}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          <a href={href("roadmap")} className="self-start text-sm">
+            {t.phaseNav.roadmap}
+          </a>
         </>
       )}
     </section>
   );
 }
 
+function PlanOf({ state, wanted }: { state: PanelState; wanted: string }) {
+  const { phases, openPhase } = state.project;
+  const id = wanted || openPhase?.id;
+  const chosen = phases.find((p) => p.id === id);
+  const missing = wanted !== "" && !chosen;
+  const shown = chosen ?? phases.find((p) => p.id === openPhase?.id);
+  return (
+    <>
+      {/* Always in the page: a screen reader hears the phase when it changes, and the notice when it appears. */}
+      <p role="status" className="sr-only">
+        {shown && t.phaseNav.shown(shown.id, shown.status)}
+      </p>
+      <div role="status">
+        {missing && (
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-warn/50 bg-warn/10 py-1.5 pr-1.5 pl-3 text-body-md">
+            <p>{t.phaseNav.missing(wanted, openPhase?.id)}</p>
+            <Button variant="ghost" size="icon-sm" aria-label={t.phaseNav.close} onClick={() => navigate(href("plan"))}>
+              <XIcon aria-hidden />
+            </Button>
+          </div>
+        )}
+      </div>
+      {phases.length > 0 && <PhaseNav state={state} shown={shown} />}
+      {shown && shown.id !== openPhase?.id ? <OtherPhase key={shown.id} state={state} phase={shown} /> : openPhase ? <PhaseCard key={openPhase.id} state={state} phase={openPhase} /> : <NoPhase state={state} />}
+      <SessionAgents state={state} />
+      <AllPhases state={state} />
+    </>
+  );
+}
+
 export function Plan() {
-  const { state } = usePanelContext();
+  const { state, route } = usePanelContext();
   return (
     <>
       <ViewHeader view="plan">
         <StateSource />
       </ViewHeader>
-      {!state ? (
-        <LoadingRows rows={6} />
-      ) : (
-        <>
-          <OpenPhase state={state} />
-          <SessionAgents state={state} />
-          <AllPhases state={state} />
-        </>
-      )}
+      {state ? <PlanOf state={state} wanted={route.params.get("phase") ?? ""} /> : <LoadingRows rows={6} />}
     </>
   );
 }

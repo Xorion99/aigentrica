@@ -134,6 +134,9 @@ export function pick<T extends string>(value: string | null, allowed: readonly T
   return allowed.includes(value as T) ? (value as T) : allowed[0]!;
 }
 
+/** A filter's value from the address: one of its options, or "" («All») for any other, such as the «base-ui-…» ids saved before F167 (R3). */
+export const pickOrAll = (value: string | null, options: readonly string[]): string => pick(value, ["", ...options]);
+
 /** The tab of the Agents page for a sub-view: the graph without one, the directory for the old «departments». */
 export const agentTab = (sub: string): AgentTab => pick(sub === "departments" ? "directory" : sub, AGENT_TABS);
 

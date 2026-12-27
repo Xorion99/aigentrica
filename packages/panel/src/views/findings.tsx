@@ -12,13 +12,22 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { t } from "@/lib/i18n";
 import { DEPARTMENTS, filterFindings, findingKey, findingStatuses, groupFindings, isPhaseSource, NO_STATUS, optionCounts, PRIORITIES, type FindingFilter } from "@/lib/model";
-import { href, navigate } from "@/lib/route";
+import { href, navigate, pickOrAll } from "@/lib/route";
 import { cn } from "@/lib/utils";
 
 export function Findings() {
   const { state, route, inspectHref } = usePanelContext();
   const param = (name: string) => route.params.get(name) ?? "";
-  const filter: FindingFilter = { q: param("q"), dept: param("dept"), prio: param("prio"), status: param("status"), source: param("source") };
+  const all = state?.project.findings ?? [];
+  const statuses = findingStatuses(all);
+  const filter: FindingFilter = {
+    q: param("q"),
+    dept: pickOrAll(param("dept"), DEPARTMENTS),
+    prio: pickOrAll(param("prio"), PRIORITIES),
+    // Written by hand in the files, so apart from case, as filterFindings compares it.
+    status: statuses.find((s) => s.toLowerCase() === param("status").toLowerCase()) ?? "",
+    source: param("source"),
+  };
   const address = (patch: Partial<FindingFilter>) => href("findings", "", { ...filter, ...patch });
   const go = (patch: Partial<FindingFilter>) => navigate(address(patch));
   // The search box keeps its own text and replaces the address (no history entry per letter), as in the agent directory.
@@ -28,9 +37,7 @@ export function Findings() {
     setFromAddress(filter.q);
     setQuery(filter.q);
   }
-  const all = state?.project.findings ?? [];
   const shown = filterFindings(all, filter);
-  const statuses = findingStatuses(all);
   const filtered = Boolean(filter.q || filter.dept || filter.prio || filter.status || filter.source);
 
   return (
