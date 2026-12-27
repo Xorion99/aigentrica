@@ -158,10 +158,20 @@ export function signature(home: string, now = Date.now()): string {
 }
 
 /**
- * /api/state: the selector's projects with their signals (§1.2), the questions of every project (§1.7, F140-IA-01), the
- * live sessions in folders not registered (§2.6) and, for the project of `?project=`, its plan, live sessions and notices.
+ * F168 (R66): the questions the page may show, the oldest first. Those of the project asked for; without one, of the folder
+ * being prepared («New project», also before it is in the registry), else of the folders not registered, which the
+ * Workspace answers. Of any other project the page gets the number alone.
  */
-export async function panelState(ctx: ApiContext, id: string | null, refresh = false) {
+function questionsFor(questions: readonly QuestionFile[], registered: ReadonlySet<string>, id: string | null, preparing: string | null) {
+  const mine = id ? (q: QuestionFile) => registered.has(id) && q.project === id : preparing ? (q: QuestionFile) => q.project === preparing : (q: QuestionFile) => !registered.has(q.project);
+  return questions.filter(mine).sort((a, b) => Date.parse(a.askedAt) - Date.parse(b.askedAt)).map(pageQuestion);
+}
+
+/**
+ * /api/state: the selector's projects with their signals (§1.2), the live sessions in folders not registered (§2.6), the
+ * questions of the project of `?project=` (or of `?new=`, F168) and that project's plan, live sessions and notices.
+ */
+export async function panelState(ctx: ApiContext, id: string | null, refresh = false, preparing: string | null = null) {
   const { home } = ctx;
   const now = Date.now();
   const read = readRegistry(home);
@@ -170,7 +180,13 @@ export async function panelState(ctx: ApiContext, id: string | null, refresh = f
   const questions = pendingQuestions(home, now);
   const ids = new Set(projects.map((p) => p.id));
   const count = <T extends { project: string }>(list: readonly T[], project: string) => list.filter((x) => x.project === project).length;
-  const unregistered = [...new Map(sessions.filter((s) => !ids.has(s.project) && s.root).map((s) => [s.project, { project: s.project, name: s.name, root: s.root!, session: s.session }])).values()];
+  // One entry per folder. Without a root (the project left the registry while its session was on) the folder cannot be
+  // added from here, but it stays in the page: its questions have no other place (F168).
+  const loose = sessions.filter((s) => !ids.has(s.project));
+  const unregistered = [...new Set(loose.map((s) => s.project))].map((project) => {
+    const s = loose.find((x) => x.project === project && x.root) ?? loose.find((x) => x.project === project)!;
+    return { project, name: s.name, root: s.root ?? null, session: s.session, questions: count(questions, project), sessions: count(loose, project) };
+  });
   const current = resolveProject(home, id);
   return {
     version: VERSION,
@@ -185,7 +201,7 @@ export async function panelState(ctx: ApiContext, id: string | null, refresh = f
       .map((p) => ({ id: p.id, name: p.name, missing: folderMissing(p.root), questions: count(questions, p.id), sessions: count(sessions, p.id), lang: p.lang ?? null }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     unregistered,
-    questions: questions.map(pageQuestion),
+    questions: questionsFor(questions, ids, id, preparing),
     unknown: id !== null && id !== "" && current === null,
     current: current ? await projectState(ctx, current, sessions.filter((s) => s.project === current.id), refresh) : null,
   };

@@ -1,12 +1,13 @@
-// The Workspace (F140-06, spec §1.4, §1.6, §1.7): the selector's «All projects». Overview: one card per registered project
-// (questions, live sessions, phase in progress, open findings by priority, check errors, missing folder) leading to its
-// Operations, the folders of live sessions not registered with «Add to the registry» confirmed in a Dialog that shows the
-// path (§2.6), the empty registry with the command to copy. Activity and Usage read each project's own
-// routes; the common settings (F161-23) are in settings.tsx.
+// The Workspace (F140-06, spec §1.4, §1.6, §1.7; since F168 a list of projects, each with its own data): the selector's
+// «All projects». First the folders of live sessions not registered, each with its questions, which have no other page to
+// be answered in, and «Add to the registry» confirmed in a Dialog that shows the path (§2.6); then one card per registered
+// project (questions, live sessions, phase in progress, open findings by priority, check errors, missing folder) leading to
+// its Operations, or the empty registry with the command to copy. The common settings (F161-23) are in settings.tsx.
 import { FolderXIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CopyButton, Empty, Failed, LoadingRows, PriorityBadge } from "@/components/common";
 import { AddProjectButton } from "@/components/add-project";
+import { ClosedQuestions, PageQuestions } from "@/components/forms";
 import { usePanelContext } from "@/components/panel-context";
 import { ResumeNewProject } from "@/components/resume-new-project";
 import { toast } from "@/components/toaster";
@@ -14,11 +15,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { getJson, post } from "@/lib/api";
-import { date, num, t, time, tokens } from "@/lib/i18n";
-import { PRIORITIES, type PanelGlobal, type SessionSummary, type UsageReport } from "@/lib/model";
+import { t } from "@/lib/i18n";
+import { PRIORITIES, type PanelGlobal } from "@/lib/model";
 import { href, navigate, pick, WORKSPACE_TABS } from "@/lib/route";
 import { Settings } from "@/views/settings";
 
@@ -93,6 +93,51 @@ function AddFolder({ folder }: { folder: PanelGlobal["unregistered"][number] }) 
   );
 }
 
+function LiveSessions({ n }: { n: number }) {
+  if (n === 0) return null;
+  return (
+    <span className="flex items-center gap-1.5 text-body-sm text-muted-foreground">
+      <span aria-hidden className="size-1.5 rounded-full bg-ok" />
+      {t.ws.sessions(n)}
+    </span>
+  );
+}
+
+/** The folders of live sessions not registered (F168, R64): not a link, since it holds the forms of its questions (A11). */
+function Folders() {
+  const { panel, closed } = usePanelContext();
+  if (!panel || (panel.unregistered.length === 0 && closed.length === 0)) return null;
+  return (
+    <section aria-labelledby="ws-new" className="flex flex-col gap-3">
+      <h2 id="ws-new" className="text-headline-md font-semibold">
+        {t.ws.unregisteredHead}
+      </h2>
+      <ClosedQuestions />
+      {panel.unregistered.map((u) => {
+        const questions = panel.questions.filter((q) => q.project === u.project);
+        return (
+          <article key={u.project} aria-labelledby={`ws-${u.project}`} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 id={`ws-${u.project}`} className="text-headline-sm font-semibold wrap-anywhere">
+                    {u.name}
+                  </h3>
+                  <Badge variant="outline">{t.ws.notRegistered}</Badge>
+                </div>
+                {u.root && <p className="font-mono text-body-sm break-all text-muted-foreground">{u.root}</p>}
+              </div>
+              {u.root && <AddFolder folder={u} />}
+            </div>
+            <LiveSessions n={u.sessions} />
+            {questions.length > 0 && <PageQuestions questions={questions} title="h4" />}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
 function ProjectCard({ card }: { card: Card }) {
   const open = PRIORITIES.filter((p) => (card.findings[p] ?? 0) > 0);
   return (
@@ -113,12 +158,7 @@ function ProjectCard({ card }: { card: Card }) {
           )}
           <div className="flex flex-wrap items-center gap-2 text-body-sm">
             {card.questions > 0 && <Badge className="bg-warn/15 text-warn">{t.ws.questions(card.questions)}</Badge>}
-            {card.sessions > 0 && (
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <span aria-hidden className="size-1.5 rounded-full bg-ok" />
-                {t.ws.sessions(card.sessions)}
-              </span>
-            )}
+            <LiveSessions n={card.sessions} />
             {open.map((p) => (
               <span key={p} className="flex items-center gap-1">
                 <PriorityBadge priority={p} />
@@ -165,157 +205,37 @@ function Overview({ unknown }: { unknown: boolean }) {
           <AlertDescription>{t.ws.registryError[panel.registry as keyof typeof t.ws.registryError] ?? t.ws.registryError.invalid}</AlertDescription>
         </Alert>
       )}
-      {cards === undefined ? (
-        <LoadingRows rows={3} />
-      ) : cards === null ? (
-        <Failed text={t.stateError} onRetry={() => setAttempt((n) => n + 1)} />
-      ) : cards.length === 0 ? (
-        <Empty>
-          <span className="flex flex-col items-start gap-2">
-            <span className="font-medium text-foreground">{t.ws.empty}</span>
-            {/* F151-06: the button is the main action, the command the second way. */}
-            <AddProjectButton variant="default" />
-            <span className="flex flex-wrap items-center gap-2">
-              <code className="rounded bg-muted px-2 py-1 font-mono text-body-sm">{t.ws.addCommand}</code>
-              <CopyButton text={t.ws.addCommand} />
+      <Folders />
+      <section aria-labelledby="ws-projects" className="flex flex-col gap-3">
+        <h2 id="ws-projects" className="text-headline-md font-semibold">
+          {t.ws.projectsHead}
+        </h2>
+        {cards === undefined ? (
+          <LoadingRows rows={3} />
+        ) : cards === null ? (
+          <Failed text={t.stateError} onRetry={() => setAttempt((n) => n + 1)} />
+        ) : cards.length === 0 ? (
+          <Empty>
+            <span className="flex flex-col items-start gap-2">
+              <span className="font-medium text-foreground">{t.ws.empty}</span>
+              {/* F151-06: the button is the main action, the command the second way. */}
+              <AddProjectButton variant="default" />
+              <span className="flex flex-wrap items-center gap-2">
+                <code className="rounded bg-muted px-2 py-1 font-mono text-body-sm">{t.ws.addCommand}</code>
+                <CopyButton text={t.ws.addCommand} />
+              </span>
+              <span>{t.ws.emptyHelp}</span>
             </span>
-            <span>{t.ws.emptyHelp}</span>
-          </span>
-        </Empty>
-      ) : (
-        <div role="list" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {cards.map((c) => (
-            <ProjectCard key={c.id} card={c} />
-          ))}
-        </div>
-      )}
-      {panel && panel.unregistered.length > 0 && (
-        <section aria-labelledby="ws-new" className="flex flex-col gap-3">
-          <h2 id="ws-new" className="text-headline-md font-semibold">
-            {t.ws.unregisteredHead}
-          </h2>
-          <ItemGroup className="gap-2">
-            {panel.unregistered.map((u) => (
-              <div role="listitem" key={u.project}>
-                <Item variant="outline" className="bg-card">
-                  <ItemContent className="min-w-0">
-                    <ItemTitle className="flex-wrap">
-                      {u.name}
-                      <Badge variant="outline">{t.ws.notRegistered}</Badge>
-                    </ItemTitle>
-                    <ItemDescription className="truncate font-mono text-body-sm" title={u.root}>
-                      {u.root}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <AddFolder folder={u} />
-                  </ItemActions>
-                </Item>
-              </div>
+          </Empty>
+        ) : (
+          <div role="list" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {cards.map((c) => (
+              <ProjectCard key={c.id} card={c} />
             ))}
-          </ItemGroup>
-        </section>
-      )}
+          </div>
+        )}
+      </section>
     </div>
-  );
-}
-
-/** Each project's own route, read once per project when the view opens; null for a project that does not answer. */
-function usePerProject<T>(route: string) {
-  const { panel } = usePanelContext();
-  const ids = (panel?.projects ?? []).map((p) => p.id).join(" ");
-  const [result, setResult] = useState<{ ids: string; data: Record<string, T | null> } | null>(null);
-  useEffect(() => {
-    if (!ids) return;
-    let live = true;
-    void Promise.all(ids.split(" ").map(async (id) => [id, await getJson<T>(`${route}?${new URLSearchParams({ project: id })}`)] as const)).then(
-      (pairs) => live && setResult({ ids, data: Object.fromEntries(pairs) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [ids, route]);
-  return panel && !ids ? {} : result?.ids === ids ? result.data : null;
-}
-
-function WorkspaceActivity() {
-  const { panel } = usePanelContext();
-  const data = usePerProject<SessionSummary[]>("/api/history");
-  if (!data) return <LoadingRows rows={6} />;
-  const names = new Map((panel?.projects ?? []).map((p) => [p.id, p.name]));
-  const rows = Object.entries(data)
-    .flatMap(([id, list]) => (list ?? []).map((s) => ({ ...s, project: id })))
-    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
-  return (
-    <section aria-labelledby="ws-act" className="flex flex-col gap-4">
-      <h2 id="ws-act" className="text-headline-md font-semibold">
-        {t.ws.activityHead}
-      </h2>
-      {rows.length === 0 ? (
-        <Empty>{panel?.history.on === false ? t.historyOffEmpty : t.ws.noSessions}</Empty>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t.ws.project}</TableHead>
-              <TableHead>{t.ws.sessionFilter}</TableHead>
-              <TableHead className="text-right">{t.views.activity}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((s) => (
-              <TableRow key={`${s.project} ${s.id}`}>
-                <TableCell className="font-medium">{names.get(s.project) ?? s.project}</TableCell>
-                <TableCell>
-                  <a href={href("conversation", "", { project: s.project, session: s.id })}>
-                    {date(s.startedAt)} · {time(s.startedAt)}–{time(s.endedAt)}
-                  </a>
-                </TableCell>
-                <TableCell className="text-right text-muted-foreground">{t.sessionCounts(s.calls, s.questions)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </section>
-  );
-}
-
-function WorkspaceUsage() {
-  const { panel } = usePanelContext();
-  const data = usePerProject<UsageReport>("/api/usage");
-  if (!data) return <LoadingRows rows={4} />;
-  const rows = (panel?.projects ?? []).map((p) => ({ ...p, usage: data[p.id] ?? null }));
-  return (
-    <section aria-labelledby="ws-use" className="flex flex-col gap-4">
-      <h2 id="ws-use" className="text-headline-md font-semibold">
-        {t.ws.usageHead}
-      </h2>
-      {rows.length === 0 ? (
-        <Empty>{t.ws.empty}</Empty>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t.ws.project}</TableHead>
-              <TableHead className="text-right">{t.metricTokens}</TableHead>
-              <TableHead className="text-right">{t.ws.responses}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell className="font-medium">
-                  <a href={href("usage", "", { project: r.id })}>{r.name}</a>
-                </TableCell>
-                <TableCell className="text-right font-mono">{r.usage ? tokens(r.usage.total.totalInput + r.usage.total.output) : "—"}</TableCell>
-                <TableCell className="text-right font-mono">{r.usage ? num(r.usage.total.requests) : "—"}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </section>
   );
 }
 
@@ -330,7 +250,7 @@ export function Workspace() {
     <>
       <Header title={tab === "" ? t.views.workspace : t.ws.tabs[tab]} intro={tab === "settings" ? t.settings.intro : t.intro.workspace} action={action} />
       <ResumeNewProject className="mb-6 rounded-lg border px-3 py-2" />
-      {tab === "" ? <Overview unknown={unknown} /> : tab === "activity" ? <WorkspaceActivity /> : tab === "usage" ? <WorkspaceUsage /> : <Settings />}
+      {tab === "" ? <Overview unknown={unknown} /> : <Settings />}
     </>
   );
 }

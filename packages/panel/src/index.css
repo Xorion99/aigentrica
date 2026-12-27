@@ -122,7 +122,7 @@
   --sidebar: #ffffff;
 
   --ok: #11703a;
-  --warn: #985400;
+  --warn: #854800; /* F168 (A12): 4.7:1 also on its own 15% tint over --secondary. */
   --studio: #a3195b;
   --devroom: #b43c0a;
   --canvas: #e9e8f3;

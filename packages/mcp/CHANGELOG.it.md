@@ -2,6 +2,24 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.24.0 — 2026-12-27
+
+### Nuovo
+- **Le domande degli agenti in cima a Operazioni.** Una sezione propria ha tutte le domande aperte del progetto, di qualunque sessione, dalla più vecchia, e si risponde lì. La scheda di una sessione dice quante domande aspettano e ti ci porta, senza ripeterle. F168.
+- **Il numero delle domande in attesa negli altri progetti** è sempre in vista, sul selettore: anche con la barra laterale chiusa, sul telefono e nello studio a tutta finestra. Aprilo per vedere di quale progetto sono. F168.
+- **Le cartelle non registrate** hanno una scheda ciascuna nel Workspace, dove rispondi alle loro domande. F168.
+
+### Cambiato
+- **Ogni progetto è a sé nel pannello.** Domande, attenzione, avvisi, notifiche, titolo della finestra, conversazione, Dev Room e terminali sono solo del progetto che hai aperto. Degli altri vedi quante domande aspettano, mai il testo. Per rispondere passi a quel progetto. F168.
+- **I terminali** sono elencati per progetto. Quelli di un altro progetto continuano a lavorare e li ritrovi quando ci torni. Il limite di 8 vale per tutto il pannello: quando lo raggiungi, il pannello dice in quali progetti sono aperti. F168.
+- **Il Workspace è l'elenco dei tuoi progetti**, una scheda ciascuno. Le sue schede Attività e Consumo non ci sono più: ogni progetto ha le sue. F168.
+- «Nuovo progetto» mostra solo il suo terminale e le domande della cartella in preparazione. F168.
+- I messaggi già visti in Conversazione si ricordano per progetto. Una volta, dopo l'aggiornamento, alcuni messaggi vecchi possono risultare nuovi. F168.
+
+### Corretto
+- Leggere la conversazione di un progetto poteva segnare come visti i messaggi di un altro. F168.
+- Il giallo degli avvisi era troppo chiaro sul tema chiaro. F168.
+
 ## 2.23.0 — 2026-12-27
 
 ### Nuovo

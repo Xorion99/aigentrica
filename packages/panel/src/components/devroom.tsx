@@ -12,8 +12,8 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
-import { t } from "@/lib/i18n";
-import { optionLabel, type PanelQuestion } from "@/lib/model";
+import { t, time } from "@/lib/i18n";
+import { asker, optionLabel, sessionStart, type PanelQuestion } from "@/lib/model";
 import { navigate, studioHref, withoutStudio } from "@/lib/route";
 import { pendingReviews } from "@/lib/studio";
 import { cn } from "@/lib/utils";
@@ -85,6 +85,18 @@ export function StudioSheet() {
     setWasOpen(open);
     if (open) setOpener(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
   }
+  // F168 (A8): another project chosen in the studio's bar takes the whole Dev Room away, and this sheet with it, before
+  // it can give the focus back: it goes to the title of the new one.
+  const shown = useRef(open);
+  useEffect(() => {
+    shown.current = open;
+  }, [open]);
+  useEffect(
+    () => () => {
+      if (shown.current) setTimeout(() => document.getElementById("view-title")?.focus());
+    },
+    [],
+  );
   const back = () => (opener?.isConnected ? opener : document.getElementById("view-title"));
   return (
     <Sheet open={open} onOpenChange={(next) => !next && close()}>
@@ -145,7 +157,6 @@ function QuestionRow({ question, index, count, stacked = false }: { question: Pa
     setError(null);
     ctx.setAnswer(question.id, { ...draft, ...patch });
   };
-  const names = new Map([...(ctx.panel?.projects ?? []), ...(ctx.panel?.unregistered ?? []).map((u) => ({ id: u.project, name: u.name }))].map((p) => [p.id, p.name]));
   const list = question.kind !== "design";
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -209,7 +220,7 @@ function QuestionRow({ question, index, count, stacked = false }: { question: Pa
           <MessageCircleQuestionIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" />
           <div className="flex min-w-0 flex-1 flex-col">
             <span id={`${id}-asks`} className="eyebrow text-warn [overflow-wrap:anywhere]">
-              {t.devroom.asks(question.header, names.get(question.project) ?? t.ws.notRegistered)}
+              {t.devroom.asks(asker(question, ctx.panel?.current?.sessions ?? []), time(sessionStart(question.session)))}
               {count > 1 && <span className="ml-2 font-mono tabular-nums">{t.devroom.of(index + 1, count)}</span>}
             </span>
             {/* F155-07 (#70): a long path or URL wraps anywhere, so the column never scrolls sideways. */}
@@ -313,7 +324,7 @@ export function QuestionsColumn() {
 
 /**
  * The strip above the tabs (§2) below 1024 px, where the studio is not in the view, only when there is something: the
- * first open question of every project, then the revisions waiting with «Open in the studio», which opens it at full
+ * first open question of the project, then the revisions waiting with «Open in the studio», which opens it at full
  * window. Approving stays in the studio, where the screen is seen. §7: one row, the first item, and «N more» opens the
  * rest, so the terminal keeps its height (also at 200% zoom).
  */

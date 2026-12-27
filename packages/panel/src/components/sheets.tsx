@@ -1,5 +1,5 @@
-// The attention Sheet (F66-05), reachable from every view with the button and its count. Since F140-06 it holds the
-// questions of every project, grouped by project with its name above (F140-IA-01), and the notices of the chosen one. It stays open across updates:
+// The attention Sheet (F66-05), reachable from every view of a project with the button and its count: the questions and the
+// notices of that project alone (F168, instead of every project's of F140-IA-01). It stays open across updates:
 // its content reads the shared state, the open flag lives in the page context. The agent detail is the inspector (F76-03).
 import { BellIcon } from "lucide-react";
 import { brandify, CopyButton } from "@/components/common";
@@ -77,39 +77,16 @@ export function AlertItem({ alert }: { alert: Alert }) {
   );
 }
 
-/** Questions in order of arrival, with the closed ones; used in the Sheet and in the Overview's session cards. */
-export function QuestionList({ questions, closed = true }: { questions: readonly PanelQuestion[]; closed?: boolean }) {
+/** The Sheet's questions in order of arrival, with the closed ones. */
+function QuestionList({ questions }: { questions: readonly PanelQuestion[] }) {
   return (
     <div className="flex flex-col gap-4">
-      {closed && <ClosedQuestions />}
+      <ClosedQuestions />
       {questions.map((q) => (
         <div key={q.id} className="rounded-xl border border-warn/40 bg-warn/5 p-4">
           <QuestionForm question={q} />
         </div>
       ))}
-    </div>
-  );
-}
-
-/** F140-IA-01: one group per project, the chosen one first, each under its name; a folder not registered by its name too. */
-function ByProject({ questions }: { questions: readonly PanelQuestion[] }) {
-  const { panel, project } = usePanelContext();
-  const names = new Map([...(panel?.projects ?? []), ...(panel?.unregistered ?? []).map((u) => ({ id: u.project, name: u.name }))].map((p) => [p.id, p.name]));
-  const ids = [...new Set(questions.map((q) => q.project))].sort((a, b) => (a === project ? -1 : b === project ? 1 : (names.get(a) ?? a).localeCompare(names.get(b) ?? b)));
-  return (
-    <div className="flex flex-col gap-5">
-      <ClosedQuestions />
-      {ids.map((id) => {
-        const list = questions.filter((q) => q.project === id);
-        return (
-          <section key={id} aria-labelledby={`att-p-${id}`} className="flex flex-col gap-2">
-            <h4 id={`att-p-${id}`} className="eyebrow">
-              {t.ws.questionsOf(names.get(id) ?? t.ws.notRegistered, list.length)}
-            </h4>
-            <QuestionList questions={list} closed={false} />
-          </section>
-        );
-      })}
     </div>
   );
 }
@@ -135,7 +112,7 @@ export function AttentionSheet() {
                 <h3 id="att-q" className="font-medium">
                   {t.questionsHead(questions.length)}
                 </h3>
-                <ByProject questions={questions} />
+                <QuestionList questions={questions} />
               </section>
             )}
             {notices.length > 0 && (

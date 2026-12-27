@@ -7,6 +7,7 @@ import { InspectorSheet } from "@/components/inspector";
 import { OpenRequests } from "@/components/open-requests";
 import { PaletteHost } from "@/components/palette-button";
 import { PanelProvider, usePanelContext } from "@/components/panel-context";
+import { ProjectStatus } from "@/components/project-selector";
 import { AttentionSheet } from "@/components/sheets";
 import { NewProjectRoom } from "@/components/new-project-room";
 import { DevRoom, TerminalsHost } from "@/components/terminals";
@@ -71,7 +72,7 @@ function Main({ view }: { view: Exclude<View, "prototypes"> }) {
     document.getElementById("view-title")?.focus();
   }, [route.view]);
 
-  // The open questions of every project in the window title, also when the tab is in the background; the project's
+  // The open questions of the project (F168) in the window title, also when the tab is in the background; the project's
   // name tells two tabs apart (§1.2).
   const waiting = panel?.questions.length ?? 0;
   const name = current?.name ?? (creating ? t.steps.title : "");
@@ -152,6 +153,7 @@ export function App() {
             <AddProjectDialog />
             <TerminalsHost />
             <UnsavedHost />
+            <ProjectStatus />
             <Toaster />
           </Sidebar>
         </TooltipProvider>
