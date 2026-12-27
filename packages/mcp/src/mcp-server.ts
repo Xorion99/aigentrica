@@ -10,7 +10,9 @@
 // adds the open_panel, ask_user and design tools; since F140-06 it is the single panel of every project
 // (panel-process.ts), which this server starts and feeds with its session file, its question files and the history. Since F82 the panel's events (calls, reports,
 // questions and answers) also go to the local session history (history.ts), on by default, off with --no-history; only
-// the panel reads it, never a tool, and `history --clear` deletes it.
+// the panel reads it, never a tool, and `history --clear` deletes it. Since F165 recording the session and showing the
+// page are apart: with the panel off by the user's choice no panel process, browser or session file starts, calls and
+// reports are recorded only if the user chose it (historyActive), and ask_user, open_panel and design say what to do.
 // Since F32 the names and parameters of tools and prompts are in English (0.9.0, without aliases) and the texts are in the
 // language chosen with --lang, with «lang» of the configuration file or with the system's (texts/): instructions, answers, agents, panel.
 // Since F60 the eval tool (eval.ts) measures an agent on a test case of examples/: it writes only a temporary copy of the
@@ -20,23 +22,23 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join } from "node:path";
-import { parseArgs } from "node:util";
 import { checkProject, checkText, missingHandoff } from "./check.ts";
 import { ARMS, EVAL_CASES, EvalError, judgeOrchestration, judgeRun, loadCase, ORCHESTRATION_CASE, startRun, submitRun } from "./eval.ts";
 import { resolveState } from "./github.ts";
 import { AGENTS_DIR, loadCatalog, type Department, type DepartmentCode } from "./catalog.ts";
-import { canUseConfig, configForm, configMessage, configPath, DEFAULTS, KEYS, parseConfigForm, readConfig, savedForm, shownPath, writeConfig, type Config, type ConfigKey } from "./config.ts";
+import { canUseConfig, configForm, configMessage, configPath, DEFAULTS, KEYS, parseConfigForm, readConfig, savedForm, serverFlags, shownPath, updateConfig, type Config, type ConfigKey } from "./config.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { registerDesign, type ToolResult } from "./design-tool.ts";
-import { canUseHistory, newSessionId, openHistory, projectKey, realRoot, type History } from "./history.ts";
-import { sessionPanel, type Panel } from "./panel.ts";
+import { canUseHistory, claimHistoryNotice, historyActive, newSessionId, openHistory, projectKey, pruneHistory, realRoot, type History } from "./history.ts";
+import { agentSession, sessionPanel, type Panel } from "./panel.ts";
 import { ensurePanel, otherPanel } from "./panel-process.ts";
 import { startSession } from "./sessions.ts";
 import { readCodeLink } from "./project.ts";
+import { effective, settingsProblem, shownSettingsPath } from "./project-settings.ts";
 import { agentList, agentSummary, agentText, codeName, findAgent, libraryRead, promptName, selectSquad, today, VERSION, type Found, type SquadDepartment } from "./prompt.ts";
-import { isLang, lang, T } from "./texts/index.ts";
+import { lang, T } from "./texts/index.ts";
 import { fetchLatest, installKind, isNewer, launcherLatest, registryUrl, updateMessage } from "./update.ts";
 
 // An error at startup stops the server with a single line on stderr, which the client shows in its logs. The message may
@@ -52,30 +54,9 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 const COMMAND = join(import.meta.dirname, `server${extname(import.meta.filename)}`);
 
 // Flags fix a choice; those without a flag come from the saved file (F29, config.ts) or from the defaults.
-const flags: Partial<Config> = {};
+let flags: Partial<Config> = {};
 try {
-  const { values } = parseArgs({
-    options: {
-      lang: { type: "string" },
-      agents: { type: "string" },
-      panel: { type: "boolean" },
-      "no-panel": { type: "boolean" },
-      // ponytail: accepted and ignored since F120 (2.2.0), so a client configuration written before still starts; to remove at 3.0.
-      "no-ratings": { type: "boolean" },
-      "no-update-check": { type: "boolean" },
-      "no-history": { type: "boolean" },
-    },
-  });
-  if (values.panel && values["no-panel"]) throw new Error(T.server.panelBoth);
-  if (values.lang !== undefined) {
-    if (!isLang(values.lang)) throw new Error(T.server.langInvalid(values.lang));
-    flags.lang = values.lang;
-  }
-  if (values.agents !== undefined) flags.agents = values.agents;
-  if (values.panel) flags.panel = true;
-  if (values["no-panel"]) flags.panel = false;
-  if (values["no-update-check"]) flags.updateCheck = false;
-  if (values["no-history"]) flags.history = false;
+  flags = serverFlags(process.argv.slice(2));
 } catch (error) {
   fail(reason(error));
 }
@@ -107,9 +88,26 @@ if (configUsable) {
   }
   if (invalid) process.stderr.write(`aigentrica: ${T.server.configIgnored(shownPath, invalid)}\n`);
 }
-const settings: Config = { ...DEFAULTS, ...saved, ...flags };
-const spec = flags.agents ?? (settings.agents || undefined);
-const { panel: withPanel, updateCheck: withUpdateCheck } = settings;
+// F166-04: the project's own settings come before the flags. An unusable file, or a squad this catalogue does not have,
+// is left out with one line on stderr.
+const settingsRefused = settingsProblem();
+if (settingsRefused) process.stderr.write(`aigentrica: ${settingsRefused}\n`);
+function ownSquad(agents: string): boolean {
+  try {
+    selectSquad(full, agents || undefined, true);
+    return true;
+  } catch (error) {
+    process.stderr.write(`aigentrica: ${shownSettingsPath}: ${reason(error)}\n`);
+    return false;
+  }
+}
+const inEffect = effective(homedir(), flags, process.cwd(), ownSquad, saved ?? null);
+const spec = inEffect.agents.from === "command" ? inEffect.agents.value : inEffect.agents.value || undefined;
+const withPanel = inEffect.panel.value;
+// F166-08: `panel --on` does not reach a project whose own settings turn the panel off.
+const panelOn = inEffect.panel.from === "project" ? `aigentrica-mcp projects panel ${inEffect.panel.project} on` : "aigentrica-mcp panel --on";
+const withUpdateCheck = inEffect.updateCheck.value;
+const withHistory = inEffect.history.value;
 
 let catalog: SquadDepartment[];
 try {
@@ -137,23 +135,39 @@ if (withUpdateCheck) {
 // stops the server as before; turned on by the file or the default, one line on stderr and the server goes on.
 const permission = (process as { permission?: { has(scope: string): boolean } }).permission;
 const panelAllowed = !permission || (permission.has("net") && permission.has("child"));
+const started = new Date();
+// F140-04: one id for the session's history and its file for the single panel, with the history off too.
+const session = newSessionId(started);
+
+// PRIV-165-02: at every start, also with the panel or the history off, if the folder can be written (PRIV-HIST-08).
+let pruned = false;
+try {
+  if (canUseHistory()) pruneHistory(homedir(), started.getTime());
+  pruned = true;
+} catch {
+  // Pruning failed (disk, permissions): the session goes on without history.
+}
+
+/** The history of this session if it is recorded (F82; F165: without the page only by the user's choice). */
+function sessionHistory(page: boolean): History | undefined {
+  try {
+    return pruned && historyActive({ history: withHistory, panel: page }) ? openHistory(realRoot(process.cwd()), homedir(), started, session) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 let panel: Panel | undefined;
-if (withPanel && (panelAllowed || flags.panel)) {
+let history: History | undefined;
+/** F166-04: --panel is what turned it on, not the project's own settings. */
+const panelAsked = withPanel && inEffect.panel.from === "command";
+if (withPanel && (panelAllowed || panelAsked)) {
   try {
     const root = realRoot(process.cwd());
-    const started = Date.now();
-    // F82: the history only with the panel, which shows it; without write permission it stays off (PRIV-HIST-08).
-    // F140-04: one id for the session's history and its file for the single panel, with the history off too.
-    const session = newSessionId(new Date(started));
-    let history: History | undefined;
-    try {
-      if (settings.history && canUseHistory()) history = openHistory(root, homedir(), new Date(started), session);
-    } catch {
-      // Pruning failed (disk, permissions): the session goes on without history.
-    }
+    const stopSession = startSession(root, session, homedir(), started);
+    history = sessionHistory(true);
     // F140-06: no page in this process any more: the single panel reads the session file, the questions and the history.
     panel = sessionPanel({ project: projectKey(root), session }, history, () => ensurePanel(COMMAND));
-    const stopSession = startSession(root, session, homedir(), new Date(started));
     ensurePanel(COMMAND).catch(() => {});
     if (stopSession) {
       // The session file goes when the session ends; a signal is sent again after it, so the process ends as before.
@@ -166,15 +180,18 @@ if (withPanel && (panelAllowed || flags.panel)) {
         });
     }
   } catch (error) {
-    if (flags.panel) fail(T.server.panelFailed(reason(error)));
+    if (panelAsked) fail(T.server.panelFailed(reason(error)));
     process.stderr.write(`aigentrica: ${T.server.panelSkipped(reason(error).replace(/\p{Cc}/gu, " "))}\n`);
   }
 }
+/** F165: off by the user's choice, not for a missing permission or an error, when the panel's tools and the history stay out as before (R10). */
+const panelOff = !withPanel;
+if (!panel) history = panelOff ? sessionHistory(false) : undefined;
+const agents = agentSession(history);
 
-
-/** An agent was loaded: it records it in the panel (id, code name, role, department and the start of the task). */
+/** An agent was loaded: it records it in the session (id, code name, role, department and the start of the task). */
 function used({ department, agent }: Found, task: string | undefined, taskId?: string): void {
-  panel?.record({
+  agents.record({
     id: agent.id,
     codeName: codeName(agent),
     role: agent.role,
@@ -214,13 +231,44 @@ async function elicit(params: Parameters<typeof server.server.elicitInput>[0]) {
 // and if at least one choice without a flag remains.
 let configAsked = !configUsable || saved !== undefined || fixed.size === KEYS.length;
 
+/** Can the team of a saved file be used with this catalogue? */
+function goodSquad(config: Config): boolean {
+  try {
+    selectSquad(full, config.agents || undefined);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The saved choices to start from: an unusable team counts as none, the rest stays (a terminal turned off too). */
+const usable = (config: Config | undefined): Config => ({ ...DEFAULTS, ...config, ...(config && !goodSquad(config) ? { agents: "" } : {}) });
+
+/** The file as it is now, not as it was when the session started (F161-ARC-02): the panel may have changed it. */
+function savedNow(): Config | undefined {
+  const read = readConfig(configFile);
+  return "config" in read ? read.config : undefined;
+}
+
+/** F165-07 (PRIV-165-04): on in the file, but nothing is recorded, because the panel is off and the user never chose it. */
+function historyUnchosen(config: Config): boolean {
+  const page = flags.panel ?? config.panel;
+  return !fixed.has("history") && config.history && !page && !historyActive({ history: true, panel: false });
+}
+
 /**
  * Shows the configuration form and saves the choices. At the first call (`first`) a closed form saves the proposed
  * values, so it does not appear again; from the configure command it saves nothing. Returns the sentence for the model.
+ * Only the entries the user changed are written, over the file as it is at that moment (F161-ARC-02).
  */
-async function askConfig(first: boolean): Promise<string> {
+async function askConfig(first: boolean): Promise<string | undefined> {
   configAsked = true;
-  const base = { ...DEFAULTS, ...saved };
+  const now = savedNow();
+  // The page or another session saved it meanwhile: nothing to ask.
+  if (first && now && goodSquad(now)) return undefined;
+  // The form proposes the history as it really is: turning it on there is the user's choice, as with `history --on`.
+  const unchosen = historyUnchosen(usable(now));
+  const base = { ...usable(now), ...(unchosen ? { history: false } : {}) };
   const result = await elicit({ message: configMessage(fixed), requestedSchema: configForm(base, fixed) });
   if (result.action !== "accept" && !first) return T.server.configClosed;
   const chosen = result.action === "accept" ? parseConfigForm(base, result.content) : base;
@@ -230,12 +278,20 @@ async function askConfig(first: boolean): Promise<string> {
   } catch (error) {
     return T.server.configBadSquad(reason(error));
   }
-  try {
-    writeConfig(configFile, chosen);
-  } catch (error) {
-    return T.server.configWriteFailed(shownPath, (error as NodeJS.ErrnoException).code ?? reason(error));
-  }
-  saved = chosen;
+  // What the form proposed: with no language saved, the one in use (configForm).
+  const proposed = { ...base, lang: base.lang || lang };
+  const changed: Partial<Config> = Object.fromEntries(KEYS.filter((key) => chosen[key] !== proposed[key] && chosen[key] !== base[key]).map((key) => [key, chosen[key]]));
+  // The panel turned on would bring the history with it: an explicit «off» in the same form counts, a missing entry does not.
+  if (unchosen && changed.panel && result.content?.history === false) changed.history = false;
+  const written = updateConfig(
+    configFile,
+    (current) => {
+      const next = { ...usable(current), ...changed };
+      return { ...next, lang: next.lang || chosen.lang };
+    },
+    { overInvalid: true, recordWithoutPanel: changed.history === true },
+  );
+  if ("refused" in written) return T.server.configWriteFailed(shownPath, written.refused === "locked" ? (written.code ?? T.config.unreadable) : T.server.configRefused[written.refused]);
   return result.action === "accept" ? T.server.configSaved(shownPath) : T.server.configDefaultsSaved(shownPath);
 }
 
@@ -273,7 +329,8 @@ const server = new McpServer(
       codes: codes.join(", "),
       example: promptName(all[0]!),
       exampleId: all[0]!.agent.id,
-      panel: Boolean(panel),
+      panel: panel ? "on" : panelOff ? "off" : "none",
+      report: Boolean(history),
       code: codeAtStart(),
     }),
   },
@@ -292,6 +349,8 @@ const AGENT_ID = z.string().regex(ID, T.server.agentIdFormat).describe(T.server.
 let panelShown = false;
 let closedNoticed = false;
 let otherNoticed = false;
+// F165 (PRIV-165-01): with the first answer and not at startup, or a session that never calls AIgentrica would use it up.
+let historyNoticed = !panelOff || !withHistory;
 
 /** F140-07: the notice for a panel of a version this session cannot use, null if the panel is usable or off. */
 function panelMismatch(): string | null {
@@ -329,12 +388,17 @@ function remind<T extends ToolResult>(result: T, ...extra: (string | undefined)[
     otherNoticed = true;
     notes.push(mismatch);
   }
+  if (!historyNoticed) {
+    historyNoticed = true;
+    if (claimHistoryNotice()) notes.push(T.server.historyNews);
+  }
   const lines = [...extra.filter((line) => line !== undefined), ...notes.splice(0)];
   if (lines.length === 0) return result;
   return { ...result, content: [...result.content, ...lines.map((text) => ({ type: "text" as const, text }))] };
 }
 
-const textOptions = () => ({ report: Boolean(panel) });
+// F165: the report is asked for only when it is kept.
+const textOptions = () => ({ report: Boolean(history) });
 
 // F41-01: the departments for which this session already received whole common rules and library index. A stdio
 // server lives as long as the session; subagents and contexts after /compact ask for them with full_rules.
@@ -374,11 +438,18 @@ const said = (title: string, text: string) => ({ description: title, messages: [
   server.registerPrompt("configure", { title: t.title, description: t.description(shownPath) }, async () => {
     if (!configUsable) return said(t.title, t.noPermission(shownPath));
     if (fixed.size === KEYS.length) return said(t.title, t.allFixed(shownPath));
-    if (!canAsk()) return said(t.title, t.noForms(JSON.stringify(savedForm({ ...DEFAULTS, ...saved })), shownPath, t.flagsNote));
+    // F161-ARC-03: with the panel the user changes the entries in its page; the model writes the file only without it.
+    const noForms = () => {
+      const now = usable(savedNow());
+      const current = JSON.stringify(savedForm(now));
+      if (panel) return said(t.title, t.noFormsPanel(current, t.flagsNote));
+      return said(t.title, [t.noForms(current, shownPath, t.flagsNote), ...(historyUnchosen(now) ? [T.switches.history.unchosen] : [])].join("\n"));
+    };
+    if (!canAsk()) return noForms();
     try {
-      return said(t.title, await askConfig(false));
+      return said(t.title, (await askConfig(false)) ?? T.server.configClosed);
     } catch {
-      return said(t.title, t.formNotShown(shownPath, t.flagsNote));
+      return panel ? noForms() : said(t.title, t.formNotShown(shownPath, t.flagsNote));
     }
   });
 }
@@ -517,9 +588,11 @@ server.registerTool(
   },
 );
 
-if (panel) registerPanelTools(panel);
+if (panel || panelOff) registerPanelTools(panel);
 
-function registerPanelTools(panel: Panel) {
+/** Without `panel` (F165: off by the user's choice) the tools stay, so the AGENTS.md of today's projects still holds. */
+function registerPanelTools(panel: Panel | undefined) {
+  const off = T.server.panelOff;
   const PROGRESS_MS = 30_000;
   // Claude Code interrupts a stdio tool after 30 minutes without answer or progress (plan/14-pannello.md, F14-01).
   const WAIT_WITH_PROGRESS_MS = 4 * 60 * 60_000;
@@ -533,6 +606,7 @@ function registerPanelTools(panel: Panel) {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => {
+      if (!panel) return remind({ content: [{ type: "text", text: off.openPanel(panelOn) }] });
       panelShown = true;
       // F151-11: the address, with a one-time code, only if the browser did not start (the user's choice, 2026-12-23).
       const opened = await panel.open();
@@ -554,10 +628,13 @@ function registerPanelTools(panel: Panel) {
     },
     ({ id, summary }) => {
       const found = findAgent(catalog, id);
-      if (!found || !panel.report(found.agent.id, summary.trim())) return { isError: true, content: [{ type: "text", text: r.notLoaded }] };
+      const kept = found ? agents.report(found.agent.id, summary.trim()) : "unknown";
+      if (!found || kept === "unknown") return { isError: true, content: [{ type: "text", text: r.notLoaded }] };
+      const name = codeName(found.agent);
+      if (kept === "unsaved") return remind({ content: [{ type: "text", text: r.unsaved(name) }] });
       // F42: a handover without one of the three parts is saved anyway, with a warning for the model.
       const missing = missingHandoff(summary).map((part) => r.parts[part]);
-      return remind({ content: [{ type: "text", text: r.saved(codeName(found.agent)) }] }, missing.length ? r.missing(missing.join(", ")) : undefined);
+      return remind({ content: [{ type: "text", text: panel ? r.saved(name) : r.savedHistory(name) }] }, missing.length ? r.missing(missing.join(", ")) : undefined);
     },
   );
 
@@ -581,6 +658,7 @@ function registerPanelTools(panel: Panel) {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ question, header, options, multiple }, extra) => {
+      if (!panel) return remind({ content: [{ type: "text", text: off.askUser }] });
       const labels = options.map((o) => o.label);
       if (new Set(labels).size !== labels.length) {
         return { isError: true, content: [{ type: "text", text: a.duplicate }] };
@@ -621,7 +699,7 @@ function registerPanelTools(panel: Panel) {
     },
   );
 
-  registerDesign(server, { panel, wait: WAIT_WITHOUT_PROGRESS_MS, panelMismatch, toldMismatch, showPanel, remind });
+  registerDesign(server, { panel, panelOn, wait: WAIT_WITHOUT_PROGRESS_MS, panelMismatch, toldMismatch, showPanel, remind });
 }
 
 await server.connect(new StdioServerTransport());

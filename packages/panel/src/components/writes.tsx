@@ -26,6 +26,9 @@ interface Prepared {
   approval: string;
   fingerprint: string;
   repository: string;
+  /** F166 K6: the repository's owner, and whether the write token is theirs or the common one. */
+  owner: string;
+  ownToken: boolean;
   lines: string[];
   skipped: string[];
   notice: string;
@@ -217,13 +220,16 @@ function Progress({ step, error }: { step: Step; error: string }) {
   );
 }
 
-/** What prepare returned: the repository, the exact lines, the rows skipped, the W9 notice right above the buttons. */
+/** What prepare returned: the repository with its owner and token, the exact lines, the rows skipped, the W9 notice right above the buttons. */
 function Review({ prepared }: { prepared: Prepared }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <p className="eyebrow">{t.gh.repository}</p>
         <p className="rounded-md bg-muted px-3 py-2 font-mono text-body-sm break-all">{prepared.repository}</p>
+        <p className="text-body-sm break-words">
+          {t.gh.owner}: <strong className="font-medium">{prepared.owner}</strong> · {t.gh.token}: <strong className="font-medium">{prepared.ownToken ? t.gh.ownToken : t.gh.commonToken}</strong>
+        </p>
       </div>
       <div className="flex flex-col gap-1">
         <p className="eyebrow">{t.gh.lines}</p>

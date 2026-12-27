@@ -43,7 +43,7 @@ const COMMANDS = new Map<string | undefined, (args: string[]) => number | Promis
   // F82-05: shows the local session history of the current folder or, with --clear, deletes it.
   ["history", async (args) => (await import("./history.ts")).runHistory(args)],
   // F140-03: lists, adds and removes the folders of the registry the single panel reads.
-  ["projects", async (args) => (await import("./projects.ts")).runProjects(args)],
+  ["projects", async (args) => (await import("./projects.ts")).runProjects(args, undefined, undefined, (await import("./credentials.ts")).keychain())],
   // F141-03: saves, shows and removes the GitHub read token in the system keychain.
   ["token", async (args) => (await import("./credentials.ts")).runToken(args)],
   // F83: installation check, project summary and copy of the local data.
@@ -59,11 +59,13 @@ const COMMANDS = new Map<string | undefined, (args: string[]) => number | Promis
   ["update", async () => (process.stderr.write(`${(await import("./texts/index.ts")).T.update.noLauncher}\n`), 1)],
   ["add", async (args) => (await import("./setup.ts")).runSetup("add", args)],
   ["install", async (args) => (await import("./setup.ts")).runSetup("install", args)],
+  // F161-15: the page of the installer's two files (installer/), started only by them.
+  ["installer", async (args) => (await import("./installer.ts")).runInstaller(args)],
 ]);
 const command = COMMANDS.get(process.argv[2]);
 // F150-07 (ADR D9): the global `aigentrica-mcp` hands its commands (the Stop hook's check too) to the launcher's version
-// in use; install and add stay here, because they are what places and registers the launcher.
-if (command && process.argv[2] !== "install" && process.argv[2] !== "add") {
+// in use; install, add and the installer stay here, because they are what places and registers the launcher.
+if (command && !["install", "add", "installer"].includes(process.argv[2]!)) {
   const code = (await import("./via-launcher.ts")).viaLauncher(import.meta.filename, process.argv.slice(2));
   if (code !== undefined) process.exit(code);
 }

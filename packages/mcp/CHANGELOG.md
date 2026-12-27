@@ -2,6 +2,86 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.23.0 — 2026-12-27
+
+### Added
+- **Any phase in Plan.** Above the card there is a row with the numbers of the phases; the dots between them open a search by number or title. The phase stays in the address, so Back, reload and copied links work, and «Back to the phase in progress» returns to the current one. F167.
+- **Filters by phase in Backlog and Kanban**, with the same search. The Backlog also has «Open», that is, all the tasks except done and cancelled; the Kanban has department and priority. F167.
+- **What's new in the panel.** System shows what changed in each version, which you can read offline, and links to the release of a newer version that is not installed yet. After an update a notice in the sidebar leads there, until you read it or close it. F167.
+- **An agent's instructions.** In its details, the «Instructions» tab shows the role, the department's common rules and the library cards with source, version and date: the text the model receives, read only. F167.
+
+### Changed
+- The table with every phase at the bottom of Plan is gone: the progress and a link to the Roadmap, which has the same rows with a search, take its place. F167.
+- An agent's, a task's or a finding's details use the full width of a phone, and more room on a computer. F167.
+
+### Fixed
+- **«All» in the panel's filters.** It did not look selected, and clicking it emptied the list instead of showing everything. Links saved with that error now show the whole list. F167.
+- In the Backlog, with the same task id written twice in the plan, a row could stay in the list after you changed a filter. F167.
+- With the keyboard, the content of a tab now shows when it has the focus. F167.
+
+## 2.22.0 — 2026-12-27
+
+### Added
+- **Settings for each project.** A project can have a language, a squad and a panel of its own, on or off, over the common ones. Choose them in the panel, System › This project's settings, or with `aigentrica-mcp projects lang`, `projects agents` and `projects panel`; `common` goes back to the common value. They apply from the next session, and nothing is written in the project's folder. F166.
+- **One GitHub token for each owner.** If your projects belong to different accounts or organisations, save a token for each one, in the panel or with `aigentrica-mcp token set github --owner <owner>`: every project uses its own owner's. The token you already have still works for the owners without one. An owner's token that has expired, or that GitHub refuses, is never replaced by another. F166.
+- **A Stitch key for each project**, in System › This project's settings; without it the project uses the common one. In a git repository it applies to the whole repository. F166.
+- `status`, `doctor` and the panel say where language, squad and panel come from. `doctor` warns when a repository's `.mcp.json` registers AIgentrica with options, or a Stitch entry of its own. F166.
+
+### Changed
+- The approval of a write on GitHub shows the owner and the token it will use. If that token changes before your ok, the approval is no longer valid. F166.
+- `token set` checks a token only on the repositories it is for. F166.
+- `projects lang <project> common` replaces `none`, which still works. F166.
+- `init` also stops Claude Code from running `secret-tool search`, which on Linux prints the secrets. In a project you already have, run `init` again to add the rule. F166.
+
+### Fixed
+- `status`, `doctor` and the panel did not see a server registered with local scope when you were in a subfolder or in a worktree of the repository. F166.
+
+## 2.21.0 — 2026-12-26
+
+### Added
+- **The panel is optional.** `aigentrica-mcp panel --off` and `panel --on` choose whether to use it in all your projects, from the next session. With the panel off no session starts it or opens the browser, and questions arrive in the chat, with the client's choice menu if it has one. The `AGENTS.md` files of your projects need no change. The Design Studio needs the panel, and says so. F165.
+- **The choice during the installation.** The first `install` and the installer ask whether to use the panel; with a no they do not make the icon. A choice already made is not asked again. F165.
+- **The history has its own switch**: `aigentrica-mcp history --off` and `history --on`. With the panel off, agent calls and reports are still saved, only on your computer and for 90 days at most; questions asked in the chat are not. If your panel was already off, nothing is saved until you run `history --on`: AIgentrica tells you once. F165.
+- `install --drop <name>`, for example `--drop no-panel`, takes an option out of the registration in Claude Code and keeps the others. F165.
+
+### Changed
+- `status`, `doctor` and `history` say whether the panel and the history are on, and which choice decides it. F165.
+- Sessions older than 90 days are deleted every time the server starts, with the panel or the history off too. F165.
+
+### Fixed
+- **The installer did not find Claude Code inside Claude's app** on the Mac: recent versions of the app keep it in another folder. If you have only the app, download the installer again. F165.
+
+## 2.20.2 — 2026-12-26
+
+### Fixed
+- **`install` over an older version.** With a version already installed, `install` and the installer kept that one: the new version arrived only with the automatic update, 24 hours after its publication, or never with the automatic update off. Now they install the new one at once, with the same checks. If the download or a check fails, the older version stays in use and you read why. From 2.19.0, 2.20.0 or 2.20.1 you can also run `aigentrica-mcp update`. [#92](https://github.com/flgisimone/aigentrica/issues/92).
+
+## 2.20.1 — 2026-12-26
+
+### Changed
+- **Smaller public repository.** The tools used only to develop AIgentrica (panel screenshots, update trial, measurements, statistics) are no longer in it, and the package loses the internal functions that served only them. The automatic update makes the same checks as before. F164.
+- The README and the lesson on prompts say how to read an agent's exact text and count its bytes with `aigentrica-mcp agent`, without cloning the repository. F164.
+
+## 2.20.0 — 2026-12-26
+
+### Added
+- **An installer for Mac and Windows, without a terminal.** One file from [aigentrica.it/en/download](https://aigentrica.it/en/download): it says what it downloads, waits for your yes and opens a page where you press “Install”. If Node is missing it adds a copy used only by AIgentrica, with no administrator password and without touching yours. It looks for Claude Code in the app and in VS Code too. The files are not signed with a paid certificate: the website explains how to allow them and shows their fingerprint. F161.
+- **A new project from the panel.** «Add project» also creates a project that does not exist yet: write name and folder, and in the Dev Room you find the terminal with the commands to copy, for the GitHub repositories too if you want them. The panel does not run them. F161.
+- **Common settings**, in the Workspace: AIgentrica's configuration, the values already filled in for new projects and your working rules, which every new project receives in `AGENTS.md`. Existing projects do not change. F161.
+- `init` uses the common values and rules and says which ones. New options: `--no-common` to do without them, `--no-subagents`, `--reminder` and `--stop-check` to choose the opposite of a common value. F161.
+- `install` ends by asking whether to create the icon and open the panel. F161.
+- `doctor` and System in the panel warn when Node has known security problems and say which version is needed. F161.
+
+### Changed
+- `install` and `add` leave a registration that is already right as it is; one to replace keeps its options and variables. F161.
+
+### Fixed
+- **The panel's icon on Apple silicon Macs** started under Rosetta. If you already have it, make it again with `aigentrica-mcp panel --icon`; macOS asks once more for the permission for protected folders. F161.
+- The configuration form could write old values over the ones changed in the meantime, and without a form it let the model write the configuration. F161.
+- On Windows, with an accented user name, the panel's icon always looked broken. F161.
+- The panel opened from the icon said «This project is no longer in the registry». F161.
+- npm, started by the launcher, no longer keeps compiled code in a temporary folder shared by the computer's users. F161.
+
 ## 2.19.0 — 2026-12-25
 
 ### Added

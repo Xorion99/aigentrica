@@ -1,5 +1,7 @@
 // English texts of the MCP server (F32), with the same shape as it.ts.
+import { COMMON_RULES, CONFIG_FORM } from "./settings.ts";
 import type { Texts } from "./it.ts";
+import type { Common } from "../common-settings.ts";
 import type { Arm, EvalResult } from "../eval.ts";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -11,7 +13,7 @@ const RESUME =
 
 /** F143-04: the GitHub token never passes through the chat; in the server instructions and the directors' text. */
 export const TOKEN_RULE =
-  "Never ask for or accept a GitHub token in the chat: point to the panel (System › GitHub › «Save token») or the command in their own terminal, aigentrica-mcp token set github --expires <YYYY-MM-DD>; if one is pasted in the chat, tell them to revoke it on GitHub.";
+  "Never ask for or accept a GitHub token in the chat: point to the panel (System › GitHub) or the command in their own terminal, aigentrica-mcp token set github --owner <owner> --expires <YYYY-MM-DD>; if one is pasted in the chat, tell them to revoke it on GitHub.";
 
 /** The plan/ format (F58-06): in the directors' text and in the check description, not in the server instructions. */
 const PLAN_FORMAT =
@@ -32,16 +34,26 @@ export const en: Texts = {
     panelSkipped: (reason: string) => `panel not started (${reason}), the server continues without it`,
     otherPanel: (panel: string, session: string) =>
       `Notice for the user: the panel running on this computer is AIgentrica ${panel} and does not work with this session (${session}). Update @aigentrica/mcp to the same version and reconnect AIgentrica in every Claude Code session (/mcp › reconnect); the old panel closes by itself 15 minutes after its last session, once its pages are closed too. Until then the choices are asked in the terminal.`,
+    /** F165: the panel is off by the user's choice; the model reads these answers (docs/f165-testi.md §7 and §8). */
+    panelOff: {
+      askUser:
+        "The panel is off by the user's choice: ask the question yourself, now, in the chat. Use the client's choice menu if it has one (AskUserQuestion in Claude Code); otherwise write the question with numbered options. Same options, the recommended one first. Then wait for the answer: do not choose for the user.",
+      openPanel: (command: string) =>
+        `The panel is off by the user's choice and was not opened. If the user wants to see it, they can open it once with \`aigentrica-mcp panel\` in the project's terminal or turn it back on with \`${command}\`.`,
+    },
+    historyNews:
+      "AIgentrica news to tell the user, once: agent calls and reports can now be saved with the panel off too, only on this computer and for 90 days at most. Nothing has been saved so far while the panel was off, and it stays that way until the user runs `aigentrica-mcp history --on`. Do not run it yourself.",
     panelClosed:
       "Notice for the user, to pass on once: the panel page was closed (the panel stays on). To reopen it without asking Claude: `!aigentrica-mcp panel` in Claude Code, or `aigentrica-mcp panel` from the project's terminal.",
     configClosed: "The user closed the configuration form: nothing changes.",
     configInvalid: "Configuration not saved: the form had invalid data.",
     configBadSquad: (reason: string) => `Configuration not saved: ${reason}. Tell the user: they can try again with AIgentrica's configure command.`,
     configWriteFailed: (path: string, reason: string) => `Configuration not saved in ${path}: ${reason}.`,
+    configRefused: { changed: "the file changed, try again", busy: "another window is saving, try again", invalid: "invalid file", newer: "file of a newer AIgentrica version" },
     configSaved: (path: string) => `AIgentrica configuration saved in ${path}: it applies from the next session. Tell the user in one line.`,
     configDefaultsSaved: (path: string) =>
       `The user closed the configuration form: the default values were saved in ${path}, so the form will not appear again. They can be changed with AIgentrica's configure command.`,
-    instructions: (o: { agents: number; departments: number; codes: string; example: string; exampleId: string; panel: boolean; code?: string | undefined }) =>
+    instructions: (o: { agents: number; departments: number; codes: string; example: string; exampleId: string; panel: "on" | "off" | "none"; report: boolean; code?: string | undefined }) =>
       `AIgentrica: ${plural(o.agents, "AI agent", "AI agents")} in ${plural(o.departments, "department", "departments")} (${o.codes}). ` +
       "All work on the user's project (features, changes, stack choices, phases, audits) goes through AIgentrica's agents, even if the user does not name them; without agents only if the user asks for it. " +
       "To choose an agent use list_agents; to work as that agent load its instructions with agent. " +
@@ -60,9 +72,12 @@ export const en: Texts = {
       "Planning is a session of its own: only plan/, user confirmation, then suggest /clear without developing. One phase per session; at its close suggest /clear. " + RESUME +
       // F39-04: what leaves the computer, for those working under a «nothing leaves» rule.
       " Data stays on the computer: nothing is sent to AIgentrica. The only outbound requests are, if on, the automatic update (check and download of the package from the npm registry, public keys from Sigstore) and, only for a project registered with projects github and with the token saved, reads of its state from the GitHub API (check, doctor and the panel) and, with the write token saved, the writes on its state repository that the user approves in the panel's page; and «Update plan/», a git pull from the project's own remote that the user confirms in the panel's page. " + TOKEN_RULE +
-      (o.panel
-        ? " The local panel is on: for choices that belong to the user use ask_user, which shows the question in the page; open_panel gives the page URL. The panel shows the agents loaded with agent, in order; Claude Code subagents only in a separate section. When an agent finishes its task, send its report with report."
-        : "") +
+      (o.panel === "on"
+        ? " The local panel is on: for choices that belong to the user use ask_user, which shows the question in the page; open_panel gives the page URL. The panel shows the agents loaded with agent, in order; Claude Code subagents only in a separate section."
+        : o.panel === "off"
+          ? " The panel is off by the user's choice: for choices that belong to the user ask the question yourself in the chat, with the client's choice menu if it has one (AskUserQuestion in Claude Code), otherwise with numbered options, and wait for the answer."
+          : "") +
+      (o.report ? " When an agent finishes its task, send its report with report." : "") +
       // F65-03: the session is in the support folder, the code in a repository of its own.
       (o.code
         ? ` This is the method's support folder (plan/, audit/, agents/): the code is in ${o.code} (aigentrica.json), with its own git; the code's rules, sources and the paths named in the phases are read and changed there.`
@@ -82,6 +97,10 @@ export const en: Texts = {
         `The user wants to configure AIgentrica, but this client does not show forms. Current configuration: ${config}. ` +
         `Ask them what to change (lang: it, en or empty for the system language; agents: squad as in --agents, empty for all; panel, updateCheck, autoUpdate, history: true or false; terminal: false to remove the panel's terminal, otherwise left out; updateWaitHours: whole hours from 24 to 720) and write the JSON in ${path}, ` +
         `with the same keys and version 1. It applies from the next session. ${flagsNote}`,
+      noFormsPanel: (config: string, flagsNote: string) =>
+        `The user wants to configure AIgentrica, but this client does not show forms. Current configuration: ${config}. ` +
+        "Do not write the file yourself: the user changes the entries in the panel, All projects › Common settings (open it with open_panel). " +
+        `From there the panel's terminal can only be turned off: to turn it back on, open Claude Code in a terminal and type /mcp__aigentrica__configure; the form does not appear in the VS Code extension. ${flagsNote}`,
       formNotShown: (path: string, flagsNote: string) => `The form did not appear. The user can write ${path} by hand or use the server command options. ${flagsNote}`,
     },
 
@@ -124,12 +143,14 @@ export const en: Texts = {
     },
 
     report: {
-      title: "Report of an agent for the panel",
+      title: "Report of an agent",
       description:
-        "Saves in the local panel the report of what an agent did, shown under the agent among the agents in use. " +
-        "Call it when the agent finishes its task, before moving to another one. It stays on the user's computer.",
+        "Saves on the user's computer the report of what an agent did; the panel shows it under the agent among the agents in use. " +
+        "Call it when the agent finishes its task, before moving to another one.",
       summary: "The agent's handover, briefly: outcome, findings with their evidence (file and line, command), open questions. At most 4000 characters.",
       saved: (name: string) => `Report of ${name} saved in the panel.`,
+      savedHistory: (name: string) => `Report by ${name} saved in the history.`,
+      unsaved: (name: string) => `Report by ${name} received but not saved: the history is off. Give the user the main points in the chat.`,
       missing: (parts: string) => `The report lacks ${parts}: the handover has an outcome, findings with their evidence and open questions (even «none»). The report is saved as it is; if something is missing, send it again.`,
       parts: { outcome: "the outcome", findings: "the findings", questions: "the open questions" },
       notLoaded: "Report not saved: the agent has not been loaded in this session (agent tool).",
@@ -217,7 +238,7 @@ export const en: Texts = {
     task: "Task",
     report: "Report",
     reportAsk: (id: string) =>
-      `When you have finished the task, send the report to the panel with the report tool (id ${id}): what you did, files touched, decisions and open findings, briefly.`,
+      `When you have finished the task, send the report with the report tool (id ${id}): what you did, files touched, decisions and open findings, briefly.`,
   },
 
   update: {
@@ -234,25 +255,7 @@ export const en: Texts = {
     tooBig: "larger than 4 KB",
     badFormat: "invalid format",
     unreadable: "not readable",
-    form: {
-      lang: "Language",
-      langHelp: "Language of the server, agent and panel texts. A project's --lang (written by init) takes precedence.",
-      langNames: ["Italiano", "English"],
-      agents: "Squad",
-      agentsHelp: "Agent ids and department codes separated by commas, e.g. aisa,aiwda-08. Empty: all agents.",
-      panel: "Local panel",
-      panelHelp: "A page on this computer with phases, findings, agents in use and the choices to make.",
-      updateCheck: "New version notice",
-      updateCheckHelp: "At startup the server checks the npm registry for a newer version.",
-      autoUpdate: "Automatic update",
-      autoUpdateHelp: "Every 6 hours the launcher checks the npm registry and installs a newer version only after verifying its signatures and provenance; the new tools appear without reconnecting. Off: only the notice.",
-      updateWaitHours: "Wait after publication (hours)",
-      updateWaitHoursHelp: "A new version is installed automatically only this many hours after it was published: at least 24.",
-      history: "Session history",
-      historyHelp: "Agent calls, reports, questions and answers stay on this computer in ~/.aigentrica/history/ for 90 days and 50 sessions per project, read only by the panel. Nothing is sent.",
-      terminal: "Terminal in the panel",
-      terminalHelp: "The panel's Dev Room opens your computer's shell in a project's folder. Off: no terminal, and its files never run. Applies from the panel's restart.",
-    },
+    form: CONFIG_FORM.en,
     message: (path: string, fixed: boolean) =>
       [
         "Configure AIgentrica.",
@@ -271,7 +274,10 @@ export const en: Texts = {
       local: "local scope: this project only, for you only",
     },
     noProjectScope: "since 2.13.0 AIgentrica is registered only for your user, in all your projects: --project and --local are gone. `aigentrica-mcp doctor` shows the registrations left in a project and `aigentrica-mcp migrate` removes them",
-    onlyInstall: "--from, --no-auto-update, --tokensave and --no-tokensave only apply to install",
+    onlyInstall: "--from, --no-auto-update, --drop, --tokensave and --no-tokensave only apply to install",
+    badDrop: (names: string) => `--drop: ${names}`,
+    dropped: (option: string) => `Removed from the registration: ${option}`,
+    notThere: (option: string) => `${option} is not in the registration: nothing to remove.`,
     tokensaveBoth: "choose --tokensave or --no-tokensave, not both",
     sourceKept: (mode: string) =>
       `aigentrica ${mode}: AIgentrica is registered from a clone of its code (user scope), which does not update by itself. I left it as it is; to replace it run the command again with --force.`,
@@ -281,6 +287,7 @@ export const en: Texts = {
     oldNpm: (npm: string) =>
       `This Node has npm ${npm}: the automatic update needs npm 11.12 (Node 24.15 or newer) to verify new versions. I register the server of npm's global folder, without automatic update. To update by hand: npx -y @aigentrica/mcp@latest install.`,
     launcherReady: (version: string) => `Launcher installed in ~/.aigentrica, with the verified version ${version}.`,
+    launcherKept: (version: string, kept: string, reason: string) => `Version ${version} was not installed (${reason}): ${kept} stays in use and keeps working. Run install again later.`,
     nodeUnstable: (node: string) =>
       `Node registered: ${node}, the version in use (with nvm there is no fixed path). If you remove this version of Node, AIgentrica does not start until you run install again; \`aigentrica-mcp doctor\` says so.`,
     autoUpdateOn:
@@ -305,6 +312,58 @@ export const en: Texts = {
       `Warning: AIgentrica is also registered with ${scope}, with a command that may differ. Claude Code uses the registration closest to the project (local, then project, then user). If you do not need it, remove it with: claude mcp remove ${name} --scope ${other}`,
     legacyRemoved: (scope: string) => `Removed the old «agentrica» registration (${scope}): AIgentrica is the new name of Agentrica.`,
     restart: "Restart Claude Code (or use /mcp) and check with: claude mcp list",
+    same: "AIgentrica was already registered in Claude Code with this command: the registration stays as it is.",
+    kept: (flags: string) => `Options of the previous registration kept: ${flags}. To remove one: aigentrica-mcp install --drop <name>`,
+    /** F161-15, approved in F161-13. */
+    panelQuestion: "Create the icon and open the panel? [Y/n]",
+    iconByHand: "To create the icon: aigentrica-mcp panel --icon",
+    panelByHand: "To open the panel: aigentrica-mcp panel",
+    /** F165-06, approved in F165-02 (aigentrica-state docs/f165-testi.md §2). */
+    panelAbout: (path: string, days: number) => [
+      "Panel (optional): a page on your computer with phases, findings, agents in use and choices to make. It opens in the browser when you use AIgentrica.",
+      `Without the panel, questions arrive in the chat. Agent calls and reports are still saved on this computer, in ${path}, for ${days} days at most; to stop saving them: aigentrica-mcp history --off`,
+    ],
+    panelUse: "Do you want to use the panel? [Y/n]",
+    panelOff: "Panel off. To turn it on: aigentrica-mcp panel --on",
+    panelStaysOff: "Panel off, as you chose. To turn it on: aigentrica-mcp panel --on",
+    panelIsOn: "The panel is on. To turn it off: aigentrica-mcp panel --off",
+  },
+
+  installer: {
+    confirmNode: (o, last) =>
+      `To install AIgentrica, these will be downloaded:\n• Node ${o.node}, the program it runs on, from nodejs.org: about ${o.nodeMb} MB\n• AIgentrica, from the npm registry (registry.npmjs.org): about ${o.packageMb} MB\nTo check that AIgentrica is authentic, Sigstore, a public signing service, is contacted too.\nThe files go in your user's .aigentrica folder and take about ${o.diskMb} MB. No administrator password is needed.\n${last}`,
+    confirmReplace: (o, old, last) =>
+      `To install AIgentrica, these will be downloaded:\n• Node ${o.node}, from nodejs.org: about ${o.nodeMb} MB. It replaces copy ${old}, used only by AIgentrica\n• AIgentrica, from the npm registry (registry.npmjs.org): about ${o.packageMb} MB\nTo check that AIgentrica is authentic, Sigstore, a public signing service, is contacted too.\nThe files go in your user's .aigentrica folder and take about ${o.diskMb} MB. No administrator password is needed.\n${last}`,
+    confirmOnly: (o, version, last) =>
+      `To install AIgentrica, AIgentrica will be downloaded from the npm registry (registry.npmjs.org): about ${o.packageMb} MB.\nTo check that it is authentic, Sigstore, a public signing service, is contacted too.\nYour Node ${version} is fine and is not touched. No administrator password is needed.\n${last}`,
+    page: "Then a page opens in the browser: Claude Code does not change until you press “Install”.",
+    pressOk: "Press OK to download.",
+    cancel: "Cancel",
+    download: "Download",
+    close: "Close",
+    retry: "Try again",
+    waiting: "Downloading and checking…\nWhen it is done, the page opens in the browser by itself. On a slow network it can take a few minutes.",
+    keepOpen: "Do not close this window: it closes by itself when the page opens in the browser.",
+    gettingNode: (mb) => `Downloading Node from nodejs.org (about ${mb} MB)…`,
+    checking: "Checking the downloaded file…",
+    checked: "done",
+    extracting: "Extracting Node…",
+    gettingPackage: (mb) => `Downloading AIgentrica from the npm registry (about ${mb} MB)…`,
+    opening: "Opening the page in the browser…",
+    network: (site) => `${site} is not responding.\nCheck your internet connection and try again. Nothing changed.`,
+    mismatch: (site) =>
+      `The file downloaded from ${site} is not the expected one, so it was discarded. Nothing changed.\nTry again. If it happens again, stop and report it at github.com/flgisimone/aigentrica/issues.`,
+    disk: "Your user's .aigentrica folder cannot be written.\nAbout 500 MB of free space are needed. If there is enough space, an antivirus or the folder's permissions may be blocking it.",
+    busy: "Another installer window is already open and is downloading.\nWait for the page to open in the browser. If that window is gone, press Try again.",
+    nodeInUse:
+      "AIgentrica's copy of Node is in use and cannot be replaced. Nothing changed.\nClose Claude Code and AIgentrica's panel window, then press Try again. The panel turns off 15 minutes after it is closed; if you are in a hurry, restart the computer.",
+    admin: "The installer was started as administrator, but this is not needed: files created this way could not be changed later.\nPress OK, then open the file again with a double click.",
+    root: "AIgentrica Installer does not run with sudo. Open it from the Finder with a double click.",
+    noPage: "The page did not open in the browser.\nPress Try again to open it again.",
+    oldSystem: (system, minimum, version) => `AIgentrica needs ${system} ${minimum} or newer. This computer has ${version}.`,
+    windowsMinimum: "10 version 1809 (64-bit)",
+    pageTitle: "Install AIgentrica",
+    pageLost: "This page is no longer connected to the installer. Open the downloaded file again: it goes on from where it was.",
   },
 
   tokensave: {
@@ -353,7 +412,18 @@ export const en: Texts = {
     commit: "Project created with @aigentrica/mcp init",
     commitFailed: "git: commit failed (set user.name and user.email), files left staged on main",
     committed: "git: initial commit on main, develop branch active",
-    usage: 'usage: aigentrica-mcp init [folder] [--name "Name"] [--lang it|en] [--subagents] [--existing | --for <code>] [--no-reminder] [--no-confirm] [--no-stop-check]',
+    usage: 'usage: aigentrica-mcp init [folder] [--name "Name"] [--lang it|en] [--[no-]subagents] [--existing | --for <code>] [--[no-]reminder] [--no-confirm] [--[no-]stop-check] [--no-common]',
+    /** F161-22: heading and introduction of the common rules in AGENTS.md (docs/f161-impostazioni-design.md). */
+    commonRules: COMMON_RULES.en,
+    commonBad: (path: string, why: string) => `no file written, ${path} cannot be used. To create the project without the common values and rules add --no-common. Reason: ${why}`,
+    both: (option: string) => `--${option} and --no-${option} do not go together: choose one`,
+    commonUsed: (path: string, { lang, subagents, reminder, stopCheck, rules }: Common) => {
+      const values = [
+        ...(lang === undefined ? [] : [`language ${lang}`]),
+        ...([["subagents", subagents], ["reminder", reminder], ["check at the end of the answer", stopCheck]] as const).flatMap(([name, on]) => (on === undefined ? [] : [`${name} ${on ? "yes" : "no"}`])),
+      ].join(", ");
+      return `common settings from ${path}: ${[values, rules === undefined ? "" : "common rules added at the end of AGENTS.md"].filter(Boolean).join("; ")}`;
+    },
     langRequired: "choose the project's language with --lang it or --lang en: without a terminal init does not ask for it and does not use the system's",
     forExisting: "--for and --existing do not go together: --for creates a new support folder, next to the code",
     forMissing: (code: string) => `--for: ${code} does not exist or is not a folder`,
@@ -394,6 +464,42 @@ export const en: Texts = {
     noPhases: "No phases yet: ask Claude to create them by reading the existing code. In that session only the phases with backlog and criteria are written, then `/clear`; each phase opens in a new session.",
     tokensaveIndex: (dir: string) => `tokensave: to create the index now run tokensave init in "${dir}"; otherwise it is created at the first Claude Code session, if the folder is a git repository`,
     tokensaveAbsent: "tokensave (optional) reduces the tokens when Claude reads the code: aigentrica-mcp install offers it",
+  },
+
+  /** F161-21: «Common settings» (docs/f161-impostazioni-design.md §4). */
+  settings: {
+    tooBig: "larger than 16 KB",
+    busy: "Another window is saving. Try again.",
+    parentLong: "The path is longer than 1024 bytes: choose another folder.",
+    squadUnknown: (value: string) => `${value} is not recognised. Use department codes or agent ids.`,
+    squadEmpty: "Type at least one department or agent, or choose «All agents».",
+    wait: (min: number, max: number) => `Type a whole number from ${min} to ${max}.`,
+    token: (line: number, service: string) => `Line ${line}: this looks like a ${service} token. Remove it.`,
+    privateKey: (line: number) => `Line ${line}: this looks like a private key. Remove it.`,
+    importsFile: (line: number) => `Line ${line}: an @ followed by text can load a file in every session. Write it between backticks, like \`@example\`. If it is in a code block, check that the block is closed.`,
+    invisible: (line: number, code: string) => `Line ${line}: it contains an invisible character (${code}). Type the line again by hand.`,
+    comment: (line: number) => `Line ${line}: it contains <!--, which opens a hidden comment. Remove it.`,
+    rulesLong: (over: number) => `The text is ${over} bytes over the 6,000 limit. Shorten it: the agents read it again in every session.`,
+  },
+
+  /** F161-04: «New project» in the panel (docs/f161-design.md §6). */
+  newProject: {
+    posix: "zsh or bash",
+    nameEmpty: "Type the project name.",
+    nameCharacter: (character: string) => `The name cannot contain ${character}. Use letters, digits, spaces and _ - . , ' ( ) +`,
+    nameInvisible: "The name contains an invisible character: type it again by hand.",
+    nameLong: (max: number) => `The name can have at most ${max} characters.`,
+    nameDots: "This name points to an existing folder: choose another one.",
+    nameReserved: (name: string) => `Windows reserves the name ${name}: choose another one.`,
+    nameEnd: "On Windows the name cannot end with a dot or a space.",
+    reserved: "This folder is reserved for AIgentrica: choose another one.",
+    folderInvisible: "The path contains an invisible character: choose another folder.",
+    owner: "Type a GitHub username or organisation, without spaces.",
+    repo: "Use only unaccented letters, digits and . _ -",
+    repoGit: "The repository name cannot end with .git.",
+    sameRepo: "The two repositories must have different names.",
+    pathCharacter: (character: string, shell: string) => `The path contains ${character}, which ${shell} interprets. Choose another shell.`,
+    tooLong: "The command is too long for cmd. Choose another shell.",
   },
 
   terminal: {
@@ -610,6 +716,7 @@ export const en: Texts = {
   },
   design: {
     title: "Design Studio: briefs, screens and approvals",
+    panelOff: (command: string) => `The Design Studio needs the panel, which is off: nothing was done. Tell the user: to use it, they run \`${command}\` in the terminal and open a new session. Do not turn it on yourself.`,
     description:
       "Stores the Design Studio's work in design/<project>/ of the project folder (next to plan/), versioned in git. Actions: brief (writes brief.md with AIBPD's Product Brief and AIWDA's Design Brief, or one section of it with section; creates the project), screens (reads the «## Screens» tables of plan/, writes the planned screens in design.json and one prompt per screen in brief.md › Screens; run it again when the plan changes), notice (shows the user the notice about Stitch and records the answer: it comes before the project's first call to Stitch), store (stores a screen's HTML as a new revision, never overwritten, from path (preferred: download Stitch's HTML to a file without reading it) or html; source stitch only after the notice was accepted; with a list of screens from the plan, an id outside it only with extra; mobile first: a tablet or desktop version only after the mobile one of its route). After a timeout of a call to Stitch the generation goes on at Google: do not call again or generate the screen again; tell the user, wait, then check with list_screens and get_screen, review (asks the user to approve, ask for changes or reject a screen's last revision), authorise (asks the user, separately, to authorise the implementation with AISA: only with an approved revision for every screen), import (with Stitch's list_screens: asks the user, in the panel, where each screen not yet stored goes). The server asks the questions, in the panel: the outcome is the user's answer. " +
       "Stitch is an MCP server of your client: AIgentrica does not call it. Sample data only in prompts and screens, invented and recognisable as such (domains reserved for examples such as example.com; official test values or clearly invalid placeholders), never real names, emails, numbers, code or texts; do not use Stitch's feedback. Colours from the Design Brief, compared in the review. One generation at a time: after a timeout check list_screens before asking again. How to write the prompts and review the screens: card stitch-prompt-review of AIWDA's library.",
@@ -719,14 +826,50 @@ export const en: Texts = {
   },
 
 
+  /** F165-05: `panel` and `history` with --off and --on, and the state as it is (docs/f165-testi.md §4–§6). */
+  switches: {
+    // An open session reads the choices again when the launcher changes version or restarts the server (launcher/bridge.ts).
+    panelOff: "Panel off in all your projects, from the next session. Sessions already open change only if AIgentrica updates or restarts in the meantime. Questions will arrive in the chat.",
+    stillSaved: (path: string, days: number) =>
+      `Agent calls and reports are still saved on this computer, in ${path}, for ${days} days at most. To stop saving them: aigentrica-mcp history --off`,
+    staysOff: "The history stays off.",
+    panelBack: "To open it once: aigentrica-mcp panel. To turn it back on: aigentrica-mcp panel --on",
+    panelOn: "Panel on in all your projects, from the next session.",
+    panelSame: (on: boolean) => `The panel was already ${on ? "on" : "off"}: nothing has changed.`,
+    /** F166-08: the projects with a panel of their own, after panel --off and --on; `id` if there is only one. */
+    exceptions: (names: readonly string[], on: boolean, id?: string) =>
+      id
+        ? `Except ${names[0]}, which has a choice of its own: its panel stays ${on ? "on" : "off"}. To make it follow the common value: aigentrica-mcp projects panel ${id} common`
+        : `Except ${names.join(", ")}, which have a choice of their own: their panel stays ${on ? "on" : "off"}. To make one follow the common value: aigentrica-mcp projects panel <name or id> common`,
+    /** F166-08 (K11): the registration in effect in the folder. */
+    where: { user: "in the Claude Code registration", project: "in the repository's .mcp.json", local: "in the Claude Code registration for this project only" },
+    overridden: (option: string) =>
+      `Choice saved, but it has no effect for now: AIgentrica is registered in Claude Code with ${option}, which takes precedence. To remove it: aigentrica-mcp install --drop ${option.slice(2)}`,
+    notSaved: (reason: string) => `Choice not saved, nothing has changed: ${reason}`,
+    historyOff: "History off in all your projects, from the next session.",
+    left: (n: number) => `${n === 1 ? "1 saved session remains" : `${n} saved sessions remain`}, for up to 90 days. To delete ${n === 1 ? "it" : "them"}: aigentrica-mcp history --clear --all`,
+    historyOn: (path: string, days: number, sessions: number) =>
+      `History on in all your projects, from the next session: agent calls and reports are saved on this computer, in ${path}, for ${days} days and ${sessions} sessions per project. Nothing is sent. To turn it off: aigentrica-mcp history --off`,
+    questionsToo: "With the panel, questions and your answers are saved too.",
+    historySame: (on: boolean) => `The history was already ${on ? "on" : "off"}: nothing has changed.`,
+    panel: {
+      file: "Panel: off by your choice. To turn it on: aigentrica-mcp panel --on",
+      flag: "Panel: off because of --no-panel in the Claude Code registration. To remove it: aigentrica-mcp install --drop no-panel",
+      flagHere: (where: string, id: string) => `Panel: off because of --no-panel ${where}. To turn it on in this project: aigentrica-mcp projects panel ${id} on`,
+    },
+    history: {
+      on: (path: string, days: number, sessions: number) => `History: on, in ${path}, ${days} days and ${sessions} sessions per project. To turn it off: aigentrica-mcp history --off`,
+      off: "History: off. To turn it on: aigentrica-mcp history --on",
+      flag: "History: off because of --no-history in the Claude Code registration. To remove it: aigentrica-mcp install --drop no-history",
+      flagHere: (where: string) => `History: off because of --no-history ${where}. To turn it on, take the option out of there.`,
+      unchosen: "History: off, because the panel was already off and you have not chosen it yet. To turn it on: aigentrica-mcp history --on",
+    },
+  },
+
   history: {
-    usage: "Usage: aigentrica-mcp history [--clear [--all] [--yes]], from the project folder.",
-    status: (on: boolean, path: string, days: number, sessions: number, mine: number, all: number) =>
-      [
-        on ? `Session history on: ${path}, ${days} days and ${sessions} sessions per project, read only by the panel; nothing is sent.` : "Session history turned off in the configuration.",
-        `Saved sessions: ${mine} of this project, ${all} in all.`,
-        "To turn it off: --no-history in the server command or the configure command; to delete it: aigentrica-mcp history --clear.",
-      ].join("\n"),
+    usage: "Usage: aigentrica-mcp history [--off | --on | --clear [--all] [--yes]], from the project folder.",
+    saved: (mine: number, all: number) =>
+      `Saved sessions: ${mine} of this project, ${all} in all; only the panel reads them, nothing is sent.\nTo delete them: aigentrica-mcp history --clear`,
     nothing: "No sessions to delete.",
     preview: (sessions: number, size: string, projects: number) =>
       `To delete: ${sessions} sessions, ${size}${projects ? `, ${projects} projects` : " of this project"}.`,
@@ -735,7 +878,7 @@ export const en: Texts = {
   },
 
   projects: {
-    usage: "Usage: aigentrica-mcp projects list | add [folder] [--name <name>] | remove <name or id> [--history] | lang <name or id> <it|en|none> | github <name or id> --state <owner/repo> --code <owner/repo> | github <name or id> --remove",
+    usage: "Usage: aigentrica-mcp projects list | add [folder] [--name <name>] | remove <name or id> [--history] | lang <name or id> <it|en|common> | panel <name or id> <on|off|common> | agents <name or id> <squad|all|common> | github <name or id> --state <owner/repo> --code <owner/repo> | github <name or id> --remove",
     empty: "No projects registered. To add the folder you are in: aigentrica-mcp projects add",
     row: (name: string, id: string, root: string, present: boolean) => `${name}  ${id}  ${root}${present ? "" : "  (folder not found)"}`,
     added: (name: string, id: string, path: string) => `Registered ${name} (${id}) in ${path}.`,
@@ -746,19 +889,30 @@ export const en: Texts = {
     historyCleared: (sessions: number) => `Deleted the project's history (${sessions} sessions) and questions.`,
     notFound: (target: string) => `No registered project with name or id “${target}”. To see them: aigentrica-mcp projects list`,
     badRepo: "--state and --code want a GitHub repository as owner/repo. Nothing was changed.",
-    githubSet: (name: string, state: string, code: string, link: string, expires: string, folder: string) =>
+    githubSet: (name: string, state: string, code: string, link: string, owner: string, expires: string, folder: string) =>
       `${name}: state read from ${state}, checks from ${code}.\nThe state repository must be private: aigentrica-mcp doctor checks it.\n\n` +
       `Next steps:\n` +
       `3. Create the fine-grained token from this link: name, owner, a 90-day expiry and read-only permissions are already chosen.\n   ${link}\n` +
       `   Under «Repository access» choose «Only select repositories», select ${state} and ${code}, then «Generate token».\n` +
-      `4. Save the token from this terminal, not in Claude's chat: it is not shown while you paste it.\n   aigentrica-mcp token set github --expires ${expires}\n` +
+      `4. Save the token from this terminal, not in Claude's chat: it is not shown while you paste it.\n   aigentrica-mcp token set github --owner ${owner} --expires ${expires}\n` +
       `   If you changed the expiry on GitHub, write that date.\n` +
       `5. Check the setup for this project (doctor reads the project of the folder it is given, or of the current one):\n   aigentrica-mcp doctor ${folder}`,
     otherOwner: (state: string, code: string) =>
       `--state and --code must have the same owner on GitHub (${state.split("/")[0]} and ${code.split("/")[0]}): a fine-grained token reads the repositories of one owner only. Nothing was changed.`,
     githubRemoved: (name: string) => `${name}: GitHub repositories removed, the state is read from plan/.`,
+    tokensLeft: (owner: string, commands: string) => `No other project uses ${owner}'s tokens, which stay in the keychain. To delete them: ${commands}`,
     langSet: (name: string, lang: string) => `${name}: language ${lang}. It applies from the next Claude Code session in that folder.`,
-    langRemoved: (name: string) => `${name}: project language removed; the configuration's applies.`,
+    /** F166-04, texts of aigentrica-state docs/f166-design.md §6. */
+    panelSet: (name: string, on: boolean) => `${name}: panel ${on ? "on" : "off"}, from the next session in that folder.`,
+    questionsInChat: "Questions will arrive in the chat.",
+    squadSet: (name: string, squad: string) => `${name}: squad ${squad || "with all agents"}, from the next session in that folder.`,
+    asCommon: {
+      lang: (name: string, value: string) => `${name}: the project's language removed. Now in effect: ${value}.`,
+      agents: (name: string, value: string) => `${name}: the project's squad removed. Now in effect: ${value || "all agents"}.`,
+      panel: (name: string, value: boolean) => `${name}: the project's choice on the panel removed. Now in effect: ${value ? "on" : "off"}.`,
+    },
+    unchanged: (name: string) => `${name}: it was already so, nothing has changed.`,
+    settingsInvalid: (path: string) => `${path} is not valid: fix or delete it. The projects' settings do not apply until you do. The file was not changed.`,
     ambiguous: (target: string) => `More than one project is called “${target}”: use the id shown by aigentrica-mcp projects list.`,
     badName: (max: number) => `The name must have 1 to ${max} characters, with no control characters.`,
     refused: {
@@ -779,7 +933,7 @@ export const en: Texts = {
 
   token: {
     usage:
-      "Usage: aigentrica-mcp token status | token set github|github.write --expires <YYYY-MM-DD> | token remove github|github.write\ngithub is a fine-grained GitHub token (github_pat_…), read only: Metadata and Issues on the state repository, Pull requests and Actions on the code one.\ngithub.write is a second fine-grained token, only for the writes you approve in the panel: the state repository only, Issues read and write (Metadata read comes with it), nothing else. --expires is the expiry you chose on GitHub.",
+      "Usage: aigentrica-mcp token status | token set github|github.write [--owner <owner>] --expires <YYYY-MM-DD> | token remove github|github.write [--owner <owner>]\nWithout --owner it is the common token, used by the owners without their own.\ngithub is a fine-grained GitHub token (github_pat_…), read only: Metadata and Issues on the state repository, Pull requests and Actions on the code one.\ngithub.write is a second fine-grained token, only for the writes you approve in the panel: the state repository only, Issues read and write (Metadata read comes with it), nothing else. --expires is the expiry you chose on GitHub.",
     badExpiry: (days: number) => `--expires wants the token's expiry as YYYY-MM-DD, from tomorrow to ${days} days ahead (GitHub tokens last at most a year). Nothing was saved.`,
     expires: (date: string, days: number) => (days < 0 ? `, expired on ${date}` : days === 0 ? `, expires today (${date})` : `, expires on ${date} (in ${days} ${days === 1 ? "day" : "days"})`),
     renew: (tool: string) => `  Create a new fine-grained token with the same permissions and save it again with: aigentrica-mcp token set ${tool} --expires <YYYY-MM-DD>`,
@@ -789,6 +943,7 @@ export const en: Texts = {
     saved: "GitHub token saved in the system keychain. Only AIgentrica's GitHub reader reads it, at the moment of the call: the model, the history and the panel never see it.",
     savedWrite:
       "GitHub write token saved in the system keychain, with no application allowed to read it. Only the panel reads it, after you approve a write in its page: macOS then asks for your keychain password. Enter it and choose Allow, never Always Allow (that would let any program read it without asking). A keychain request that does not follow your own click in the panel: Deny.",
+    savedWriteNoAsk: "GitHub write token saved in the system keychain. AIgentrica reads it only after you approve a write in the panel's page.",
     noSecondGesture: "On this system the keychain does not ask before each read: any program you run can read the write token. Keep its expiry short and remove it when you do not need it (token remove github.write).",
     failed: "Saving in the system keychain failed. Nothing was saved.",
     noKeychain: "There is no usable keychain on this computer (Windows, or Linux without secret-tool): the GitHub token cannot be saved and the project's state is read from plan/.",
@@ -797,6 +952,7 @@ export const en: Texts = {
     removed:
       "GitHub token removed from the system keychain.\nIf it may have leaked, revoke it on GitHub too (https://github.com/settings/personal-access-tokens), create a new one and check the security log.",
     present: "present (system keychain)",
+    unreadable: "present, but it cannot be read",
     absent: "absent",
     verifying: (state: string, code: string) => `Permissions on ${state} (state) and ${code} (code):`,
     verifyingWrite: (state: string) => `Permissions on ${state} (state; writing is checked by the first write you approve):`,
@@ -804,12 +960,18 @@ export const en: Texts = {
     missing: "The token lacks a permission: it stays saved, and until it has it the state is read from plan/. Edit the token on GitHub (https://github.com/settings/personal-access-tokens) and run token set again.",
     missingWrite: "The write token lacks a permission on the state repository: the panel cannot write with it. Edit the token on GitHub (https://github.com/settings/personal-access-tokens): Issues read and write, then run token set github.write again.",
     noRepos: "No project has GitHub repositories yet, so the permissions were not checked: aigentrica-mcp projects github <name or id> --state <owner/repo> --code <owner/repo>",
+    /** F166-05: the common token, when every owner in the registry has their own. */
+    unused: "Every owner in the registry already has their own token, so no project uses the common one: the permissions were not checked.",
+    ownerUnknown: (owner: string) => `No registered project has repositories of ${owner}: link it first with aigentrica-mcp projects github. Nothing was saved.`,
+    ownerInvalid: "The owner is the user name or organisation on GitHub: letters, digits and hyphens.",
   },
 
   github: {
     /** F141-06: the status of a phase computed from its milestone, in the words of plan/. */
     phaseStatus: { completed: "completed", inProgress: "in progress", todo: "to do" },
-    noToken: "The project reads its state from GitHub, but there is no GitHub token: state read from plan/. Save it in the panel, System › GitHub › «Save token», which also checks the setup, or in your terminal, not in the chat: aigentrica-mcp token set github --expires <YYYY-MM-DD>, then aigentrica-mcp doctor.",
+    noToken: (owner: string) => `The project reads its state from GitHub, but there is no token for ${owner}: state read from plan/. Save it in the panel, System › GitHub › «Save ${owner}'s token», which also checks the setup, or in your terminal, not in the chat: aigentrica-mcp token set github --owner ${owner} --expires <YYYY-MM-DD>, then aigentrica-mcp doctor.`,
+    ownUnusable: (owner: string) => `${owner}'s GitHub token has expired or cannot be read from the keychain: state read from plan/.`,
+    twoOwners: (state: string, code: string) => `The project's repositories (${state} and ${code}) have different owners on GitHub, and a token reads one owner only: link them again with aigentrica-mcp projects github. The state is read from plan/.`,
     problems: {
       milestoneNoId: (title: string) => `milestone «${title}» has no phase id at the start of the title (F1 — …): left out of the state.`,
       duplicatePhase: (id: string) => `phase ${id} already has another milestone: this one is left out of the state.`,
@@ -824,7 +986,7 @@ export const en: Texts = {
       public: (repo: string) => `${repo} is public: the state is read only from a private repository. State read from plan/.`,
       budget: (max: number) => `Reading the state from GitHub needs more than ${max} calls: state read from plan/.`,
       rate: "GitHub's call limit is reached: state read from plan/ until it resets.",
-      invalid: "GitHub did not accept the token (not valid or revoked): save a new one in the panel, System › GitHub › «Save token». State read from plan/.",
+      invalid: "GitHub did not accept the token (not valid or revoked): save a new one in the panel, System › GitHub, on the read token's row. State read from plan/.",
       denied: "GitHub refused the reading (the token lacks a permission or does not see the repository): check it in the panel, System › GitHub › «Check», or with aigentrica-mcp doctor. State read from plan/.",
       network: "GitHub cannot be reached: state read from plan/.",
     },
@@ -834,10 +996,11 @@ export const en: Texts = {
   writes: {
     badOperation: "Unknown operation: the panel writes only the operations of the closed list, with their own arguments. Nothing was written.",
     notConfigured: "The project has no GitHub repositories in the registry: link them in the panel, System › GitHub › «Link the repositories», or with aigentrica-mcp projects github. Nothing was written.",
-    noWriteToken: "The GitHub write token is missing: save it in the panel, System › GitHub › «Save token», or in your terminal, not in the chat, with aigentrica-mcp token set github.write --expires <YYYY-MM-DD>. Nothing was written.",
-    writeExpired: (date: string) => `The GitHub write token expired (${date}): create a new one and save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github.write --expires <YYYY-MM-DD>. Nothing was written.`,
+    noWriteToken: (owner: string) => `The GitHub write token for ${owner} is missing: save it in the panel, System › GitHub, on the write token's row, or in your terminal, not in the chat, with aigentrica-mcp token set github.write --owner ${owner} --expires <YYYY-MM-DD>. Nothing was written.`,
+    writeExpired: (date: string, owner?: string) => `The GitHub write token expired (${date}): create a new one and save it in the panel, System › GitHub, on the write token's row, or with aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <YYYY-MM-DD>. Nothing was written.`,
     badApproval: "This approval is no longer valid (already used, expired after 10 minutes or different from the one shown): prepare the operation again. Nothing was written.",
     registryChanged: "The state repository in the registry changed after the approval: prepare the operation again and check owner and repository. Nothing was written.",
+    tokenChanged: "The write token changed after the approval: prepare the operation again. Nothing was written.",
     keychainRefused: "The keychain did not give the write token (request denied, or no answer within 2 minutes). Nothing was written; the approval is used up.",
     keychainAsks: "After the approval macOS will ask for your keychain password for the write token: type it and choose Allow, never Always Allow. A keychain request that does not follow a click of yours in the panel: Deny.",
     keychainSilent: "On this system the keychain does not ask before the write token is read: the approval in this page is the only check.",
@@ -892,6 +1055,10 @@ export const en: Texts = {
     title: (version: string) => `AIgentrica ${version}: installation check (changes nothing)`,
     nodeOk: (v: string) => `Node ${v}`,
     nodeOld: (v: string) => `Node ${v}: version 22 or later is needed.`,
+    nodeUnsafe: (v: string, min: string) => `Your Node ${v} has known security problems: ${min} or newer is needed.`,
+    fixNodeUnsafe: "update it the way you installed it, for example from nodejs.org or with nvm. AIgentrica does not touch it",
+    ownNodeUnsafe: (v: string, min: string) => `Node ${v} (AIgentrica's copy) has known security problems: ${min} or newer is needed.`,
+    fixOwnNode: "Download the installer again from https://aigentrica.it/en/download",
     fixNode: "install Node 22 or later from https://nodejs.org (or with nvm), then reopen the terminal",
     updateOk: (v: string) => `Version ${v}, the latest.`,
     updateOff: (v: string) => `Version ${v}; update check turned off.`,
@@ -902,11 +1069,20 @@ export const en: Texts = {
     notRegistered: "AIgentrica is not registered in Claude Code for this folder.",
     legacy: (scope: string) => `The registration with the old name «agentrica» is still there (${scope}).`,
     configOk: (path: string) => `Configuration ${path} is valid.`,
-    langProject: (lang: string) => `Project language: ${lang} (registry of projects).`,
-    langEntry: (lang: string) => `Project language: ${lang}, from the --lang of its registration; migrate moves it to the registry of projects.`,
-    langSaved: (lang: string) => `Language: ${lang}, from the saved configuration (the project has no language of its own).`,
+    /** F166-08 (K11): the repository's .mcp.json. */
+    repositoryOptions: (options: string) => `The repository's .mcp.json registers AIgentrica with ${options}: here they take precedence over your common settings.`,
+    fixOwnSettings: (keys: readonly string[], id: string | undefined) => `if you do not want them, ${id ? "" : "register the project with aigentrica-mcp projects add and "}give the project settings of its own: ${keys.map((key) => `aigentrica-mcp projects ${key} ${id ?? "<name or id>"} <${{ lang: "it|en", agents: "squad|all", panel: "on|off" }[key]}>`).join("; ")}`,
+    fixRepositoryOptions: (options: string) => `${options}: can only be taken out of that file`,
+    repositoryStitch: "The repository's .mcp.json registers Stitch: here that entry is used, not your key.",
+    fixRepositoryStitch: "if you do not want it, add a key for this project: panel, System › This project's settings",
     langSystem: "The language follows the system: the model may switch between Italian and English.",
     fixLang: 'aigentrica-mcp projects lang <project name> en (or it), and the language line in AGENTS.md',
+    commonOk: (path: string) => `Common values and rules ${path} are valid.`,
+    commonBad: (path: string, reasons: readonly string[]) => `${path} is not valid, and aigentrica-mcp init stops: ${reasons.join(" ")}`,
+    fixCommon: (path: string) => `fix ${path}, or delete it and save again from the panel (Common settings)`,
+    commonNewer: (path: string) => `${path} is from a newer version of AIgentrica.`,
+    fixCommonNewer: "update AIgentrica",
+    dataOpen: "The ~/.aigentrica folder is open to other users of the computer: the common values and rules are not read.",
     configMissing: (path: string) => `No saved configuration (${path}): the defaults apply.`,
     configBad: (path: string, reason: string) => `Configuration ${path} cannot be read (${reason}): the server uses the defaults.`,
     fixConfig: (path: string) => `delete ${path} and answer the form again with the client's configure command`,
@@ -958,12 +1134,12 @@ export const en: Texts = {
       noToken: (state: string) => `GitHub: the state is on ${state}, but there is no token: the state is read from plan/.`,
       expired: (date: string) => `GitHub: the token expired on ${date}: the state is read from plan/.`,
       expiring: (date: string, days: number) => `GitHub: the token expires on ${date} (${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}).`,
-      fixToken: (command: string) => `${command} prints the steps with the link to create the token; then save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github --expires <YYYY-MM-DD> in the terminal, not in the chat`,
+      fixToken: (command: string, owner?: string) => `${command} prints the steps with the link to create the token; then save it in the panel, System › GitHub, on the read token's row, or with aigentrica-mcp token set github${owner ? ` --owner ${owner}` : ""} --expires <YYYY-MM-DD> in the terminal, not in the chat`,
       tokenOk: (date: string | undefined) => `GitHub: token present${date ? `, expires on ${date}` : ""}.`,
       writeOk: (date: string | undefined) => `GitHub: write token present${date ? `, expires on ${date}` : ""}.`,
       writeExpired: (date: string) => `GitHub: the write token expired on ${date}: the panel cannot write.`,
       writeExpiring: (date: string, days: number) => `GitHub: the write token expires on ${date} (${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}).`,
-      fixWrite: "create a new fine-grained token (state repository only, Issues read and write), then save it in the panel, System › GitHub › «Save token», or with aigentrica-mcp token set github.write --expires <YYYY-MM-DD> in the terminal, not in the chat",
+      fixWrite: (owner?: string) => `create a new fine-grained token (state repository only, Issues read and write), then save it in the panel, System › GitHub, on the write token's row, or with aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <YYYY-MM-DD> in the terminal, not in the chat`,
       unreachable: "GitHub cannot be reached or its rate limit was hit: GitHub checks skipped.",
       invalid: "GitHub: the token is not valid or was revoked: the state is read from plan/.",
       permission: { metadata: "Metadata", issues: "Issues", pulls: "Pull requests", actions: "Actions" },
@@ -1014,8 +1190,20 @@ export const en: Texts = {
   },
   status: {
     usage: "Usage: aigentrica-mcp status [project folder]",
-    head: (v: string, lang: string, panel: boolean, history: boolean) =>
-      `AIgentrica ${v} · language ${lang} · panel ${panel ? "on" : "off"} · history ${history ? "on" : "off"} (from the configuration; options in the server command win)`,
+    head: (v: string) => `AIgentrica ${v}`,
+    nameOrId: "<name or id>",
+    /** F166-08 (R4): a line for each entry, with where it comes from. */
+    lang: (lang: string, from: string) => `Language: ${lang}${from}`,
+    langSystem: (lang: string) => `Language: ${lang}, the system's.`,
+    agents: (squad: string, from: string) => `Squad: ${squad || "every agent"}${from}`,
+    panel: (on: boolean, from: string) => `Panel: ${on ? "on" : "off"}${from}`,
+    from: {
+      project: (key: string, id: string) => `, from this project. To go back to the common value: aigentrica-mcp projects ${key} ${id} common`,
+      above: (name: string) => `, from the project ${name}, which contains this folder.`,
+      command: (option: string, where: string) => `, from ${option} ${where}.`,
+      common: ", from the common settings.",
+      default: ", the default.",
+    },
     project: (name: string, root: string) => `Project: ${name} (${root})`,
     code: (path: string) => `Code: ${path}`,
     phase: (title: string, status: string, done: number, total: number) => `Open phase: ${title} (${status}): ${done} of ${total} tasks done.`,
@@ -1024,7 +1212,6 @@ export const en: Texts = {
     checkOk: "check: no problems.",
     checkIssues: (errors: number, contradictions: number, command: string) =>
       `check: ${errors} ${errors === 1 ? "error" : "errors"}, ${contradictions} ${contradictions === 1 ? "contradiction" : "contradictions"}; list them with ${command}`,
-    historyOff: "Session history turned off.",
     noSessions: "No saved sessions for this project.",
     sessions: (count: number, last: string, calls: number, questions: number) =>
       `Saved sessions: ${count}; the last on ${last} UTC, ${calls} ${calls === 1 ? "call" : "calls"}, ${questions} ${questions === 1 ? "question" : "questions"}.`,
@@ -1034,20 +1221,22 @@ export const en: Texts = {
     nothing: "No AIgentrica data to copy in ~/.aigentrica/.",
     insideData: "The destination is inside ~/.aigentrica/: choose another folder.",
     failed: (reason: string) => `Copy failed (${reason}).`,
-    done: (dest: string, config: boolean, registry: boolean, evals: number, sessions: number, projects: number, size: string) =>
+    done: (dest: string, config: boolean, registry: boolean, common: boolean, evals: number, sessions: number, projects: number, size: string) =>
       [
         `Copied to ${dest} (${size}, readable only by your user):`,
         `- configuration: ${config ? "yes" : "no"}`,
         `- registry of projects: ${registry ? "yes" : "no"}`,
+        `- common values and rules: ${common ? "yes" : "no"}`,
         `- eval results: ${evals}`,
         `- history: ${sessions} ${sessions === 1 ? "session" : "sessions"} of ${projects} ${projects === 1 ? "project" : "projects"}`,
         `To restore it: aigentrica-mcp backup --restore "${dest}"`,
       ].join("\n"),
     notBackup: (folder: string, marker: string) => `${folder} is not an AIgentrica backup (${marker} is missing).`,
-    dataPresent: (config: boolean, registry: boolean, evals: number, sessions: number) =>
-      `~/.aigentrica/ already holds data (configuration: ${config ? "yes" : "no"}, registry: ${registry ? "yes" : "no"}, eval: ${evals}, sessions: ${sessions}). With --force files with the same name are overwritten, the others stay.`,
-    restored: (config: boolean, registry: boolean, evals: number, sessions: number, projects: number) =>
-      `Restored to ~/.aigentrica/: configuration ${config ? "yes" : "no"}, registry of projects ${registry ? "yes" : "no"}, ${evals} eval ${evals === 1 ? "result" : "results"}, ${sessions} ${sessions === 1 ? "session" : "sessions"} of ${projects} ${projects === 1 ? "project" : "projects"}. They apply from the next session.`,
+    dataPresent: (config: boolean, registry: boolean, common: boolean, evals: number, sessions: number) =>
+      `~/.aigentrica/ already holds data (configuration: ${config ? "yes" : "no"}, registry: ${registry ? "yes" : "no"}, common values: ${common ? "yes" : "no"}, eval: ${evals}, sessions: ${sessions}). With --force files with the same name are overwritten, the others stay.`,
+    restored: (config: boolean, registry: boolean, common: boolean, evals: number, sessions: number, projects: number) =>
+      `Restored to ~/.aigentrica/: configuration ${config ? "yes" : "no"}, registry of projects ${registry ? "yes" : "no"}, common values and rules ${common ? "yes" : "no"}, ${evals} eval ${evals === 1 ? "result" : "results"}, ${sessions} ${sessions === 1 ? "session" : "sessions"} of ${projects} ${projects === 1 ? "project" : "projects"}. They apply from the next session.`,
+    badCommon: "The backup's common values and rules are not valid and were not restored.",
     badConfig: "The backup's configuration is not valid and was not restored.",
     badRegistry: "The backup's registry of projects is not valid and was not restored: add the projects again with aigentrica-mcp projects add.",
   },
@@ -1057,7 +1246,7 @@ export const en: Texts = {
       "Usage: aigentrica-mcp list [DEPARTMENT] | agent ID [--task \"task\"] | library ID [CARD…] (e.g. agent aisa-12, library aica-02 owasp-top-10-2025; without cards, the index).",
     unknownDepartment: (given: string, codes: string) => `Unknown department: ${given}. Departments: ${codes}.`,
     agentNotFound: "Agent not found: `aigentrica-mcp list` lists the ids.",
-    panelUsage: "Usage: aigentrica-mcp panel, from the project folder (or one of its subfolders); aigentrica-mcp panel --icon makes the icon that opens the panel, --no-icon removes it.",
+    panelUsage: "Usage: aigentrica-mcp panel, from the project folder (or one of its subfolders); aigentrica-mcp panel --off turns it off for the sessions, --on turns it back on; aigentrica-mcp panel --icon makes the icon that opens the panel, --no-icon removes it.",
     panelOpened: "Panel opened in the browser.",
     panelUrl: (url: string) => `The browser did not open: open this address on this computer, within a minute (it works once): ${url}`,
     panelOther: (panel: string, ours: string) =>

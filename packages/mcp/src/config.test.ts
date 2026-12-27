@@ -9,6 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ElicitRequestSchema, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { configForm, configPath, DEFAULTS, migrateLegacyConfig, parseConfig, parseConfigForm, readConfig, writeConfig } from "./config.ts";
+import { readChoice } from "./history-choice.ts";
 import { stopPanel } from "./panel-process.ts";
 
 const root = mkdtempSync(join(tmpdir(), "aigentrica-config-"));
@@ -199,6 +200,49 @@ test("configure: the form with the saved values; closed it changes nothing; with
   assert.match(promptText(await plain.client.getPrompt({ name: "configure" })), /non mostra i moduli\. Configurazione attuale: \{"version":1,"lang":"","agents":"","panel":true,"updateCheck":true,"autoUpdate":true,"updateWaitHours":24,"history":true\}/);
 });
 
+test("F161-ARC-02: configure writes only what the user changed, over the file as it is when saving", async () => {
+  const home = newHome();
+  writeConfig(configPath(home), { ...DEFAULTS, lang: "it" });
+  let meanwhile = () => {};
+  const shown: Form[] = [];
+  const { client } = await start(home, [], (form) => {
+    shown.push(form);
+    meanwhile();
+    // As a client does: every field, with the proposed value where the user changed nothing.
+    const proposed = Object.fromEntries(Object.entries(form.requestedSchema.properties).map(([key, field]) => [key, field.default])) as Record<string, string | number | boolean>;
+    return { action: "accept", content: { ...proposed, history: false } };
+  });
+  // The panel turns the terminal off after the session started: the form starts from it.
+  writeConfig(configPath(home), { ...DEFAULTS, lang: "it", terminal: false });
+  await client.getPrompt({ name: "configure" });
+  assert.equal(shown[0]!.requestedSchema.properties.terminal?.default, false);
+  assert.deepEqual(readConfig(configPath(home)), { config: { ...DEFAULTS, lang: "it", terminal: false, history: false } });
+  // And while the form is open: the entry the user did not touch stays the panel's.
+  writeConfig(configPath(home), { ...DEFAULTS, lang: "it" });
+  meanwhile = () => writeConfig(configPath(home), { ...DEFAULTS, lang: "it", terminal: false, agents: "aisa" });
+  await client.getPrompt({ name: "configure" });
+  assert.deepEqual(readConfig(configPath(home)), { config: { ...DEFAULTS, lang: "it", terminal: false, agents: "aisa", history: false } });
+});
+
+test("F161-ARC-02: the first form does not appear if the file has been saved since the session started", async () => {
+  const home = newHome();
+  let shown = 0;
+  const { client } = await start(home, [], () => (shown++, { action: "cancel" }));
+  writeConfig(configPath(home), { ...DEFAULTS, terminal: false });
+  await client.callTool({ name: "list_agents", arguments: {} });
+  assert.equal(shown, 0);
+  assert.deepEqual(readConfig(configPath(home)), { config: { ...DEFAULTS, terminal: false } });
+});
+
+test("F161-ARC-03: without forms the model is sent to the panel's page, and writes the file only with the panel off", async () => {
+  const on = await start(newHome());
+  const page = promptText(await on.client.getPrompt({ name: "configure" }));
+  assert.match(page, /Non scrivere tu il file.*Impostazioni comuni.*open_panel.*riaccenderlo si apre Claude Code in un terminale/);
+  assert.doesNotMatch(page, /scrivi il JSON/);
+  const off = await start(newHome(), ["--no-panel"]);
+  assert.match(promptText(await off.client.getPrompt({ name: "configure" })), /scrivi il JSON in ~/);
+});
+
 test("rename (F54): ~/.agentrica/config.json copied to ~/.aigentrica, only once, and read by the server", async () => {
   const home = newHome();
   const legacy = join(home, ".agentrica", "config.json");
@@ -226,4 +270,32 @@ test("F150-05: autoUpdate on by default; the wait after publication only from 24
   for (const wait of ["12", "23", "721", "24.5", '"48"']) assert.equal(parseConfig(`{"version":1,"updateWaitHours":${wait}}`), undefined, wait);
   assert.equal(parseConfigForm(DEFAULTS, { updateWaitHours: 1 }), undefined);
   assert.deepEqual(parseConfigForm(DEFAULTS, { updateWaitHours: 72 }), { ...DEFAULTS, updateWaitHours: 72 });
+});
+
+test("F165-07: configure shows a history never chosen as off; turning it on is the choice, turning the panel on follows the form", async () => {
+  const answers: Record<string, unknown>[] = [];
+  const shown: unknown[] = [];
+  const run = async (home: string, answer: Record<string, unknown>) => {
+    answers.push(answer);
+    const { client } = await start(home, [], (params) => {
+      shown.push(params.requestedSchema.properties.history!.default);
+      return { action: "accept", content: answers.at(-1) as never };
+    });
+    assert.match(promptText(await client.getPrompt({ name: "configure" })), /salvata/);
+    const read = readConfig(configPath(home));
+    return ["config" in read && [read.config.panel, read.config.history], readChoice(dirname(configPath(home)))];
+  };
+  const home = newHome();
+  writeConfig(configPath(home), { ...DEFAULTS, panel: false });
+  assert.deepEqual(await run(home, { panel: false, history: false }), [[false, true], undefined], "unchanged: no choice, nothing written");
+  assert.deepEqual(await run(home, { panel: false, history: true }), [[false, true], "on"]);
+  assert.deepEqual(shown, [false, false]);
+  const other = newHome();
+  writeConfig(configPath(other), { ...DEFAULTS, panel: false });
+  assert.deepEqual(await run(other, { panel: true, history: false }), [[true, false], undefined], "the form said off");
+
+  const plain = newHome();
+  writeConfig(configPath(plain), { ...DEFAULTS, panel: false });
+  const { client } = await start(plain);
+  assert.match(promptText(await client.getPrompt({ name: "configure" })), /Cronologia: spenta, perché il pannello era già spento/);
 });

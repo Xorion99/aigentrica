@@ -4,7 +4,7 @@
 // On the phone Usage and Measurements stay in the menu, where the sidebar opens in a Sheet and, from 360 px, the Project
 // views are also in a bar at the bottom (F118-05).
 // A banner when the session is closed (F66-UX-05).
-import { ActivityIcon, ArrowLeftIcon, BarChart3Icon, ClipboardListIcon, CloudIcon, FileTextIcon, PlayIcon, RefreshCwIcon, GaugeIcon, KanbanIcon, LayoutDashboardIcon, LayoutGridIcon, LayoutTemplateIcon, ListChecksIcon, ListTodoIcon, LoaderIcon, MessagesSquareIcon, MilestoneIcon, MoonIcon, ScaleIcon, Settings2Icon, SquareTerminalIcon, SunIcon, TriangleAlertIcon, UsersIcon, WifiIcon, WifiOffIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, ArrowLeftIcon, BarChart3Icon, ClipboardListIcon, CloudIcon, FileTextIcon, PlayIcon, RefreshCwIcon, GaugeIcon, KanbanIcon, LayoutDashboardIcon, LayoutGridIcon, LayoutTemplateIcon, ListChecksIcon, ListTodoIcon, LoaderIcon, MessagesSquareIcon, MilestoneIcon, MoonIcon, ScaleIcon, Settings2Icon, SlidersHorizontalIcon, SquareTerminalIcon, SunIcon, TriangleAlertIcon, UsersIcon, WifiIcon, WifiOffIcon, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { BrandMark, Inline, Wordmark } from "@/components/common";
 import { PaletteButton } from "@/components/palette-button";
@@ -12,6 +12,7 @@ import { ProjectSelector } from "@/components/project-selector";
 import { lastProject, usePanelContext } from "@/components/panel-context";
 import { AttentionButton } from "@/components/sheets";
 import { useOpenTerminals } from "@/components/terminals";
+import { NewsNotice } from "@/components/news";
 import { RestartButton, UpdateSignal } from "@/components/upgrade";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { NoKeychain } from "@/components/no-keychain";
@@ -198,7 +199,7 @@ function NavItems({ views }: { views: readonly View[] }) {
   );
 }
 
-const WORKSPACE_ICONS: Record<(typeof WORKSPACE_TABS)[number], LucideIcon> = { "": LayoutGridIcon, activity: ActivityIcon, usage: BarChart3Icon };
+const WORKSPACE_ICONS: Record<(typeof WORKSPACE_TABS)[number], LucideIcon> = { "": LayoutGridIcon, activity: ActivityIcon, usage: BarChart3Icon, settings: SlidersHorizontalIcon };
 
 /** F140-06: with «All projects» the sidebar shows the Workspace's group alone (§1.4). */
 function WorkspaceNav() {
@@ -370,6 +371,7 @@ export function AppSidebar() {
         {panel && <span className="font-mono text-mono-sm text-muted-foreground group-data-[collapsible=icon]:hidden">v{panel.version}</span>}
         {/* F147-05: restarting comes first. F150-09: then, with the launcher, only a problem of the automatic update. */}
         {panel?.restart ? <RestartButton version={panel.restart} /> : state && <UpdateSignal />}
+        {panel && !panel.restart && <NewsNotice key={panel.version} version={panel.version} />}
         <div className="mt-2 group-data-[collapsible=icon]:mt-1">
           <ProjectSelector />
         </div>

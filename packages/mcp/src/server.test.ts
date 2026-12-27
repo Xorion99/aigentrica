@@ -86,27 +86,27 @@ test("four read-only tools and eval, which writes only locally; no tool opens a 
   const { TOKEN_RULE } = await import("./texts/it.ts");
   assert.ok((client.getInstructions() ?? "").includes(TOKEN_RULE));
   assert.ok(text(director).includes(TOKEN_RULE));
-  assert.match(TOKEN_RULE, /Mai chiedere né accettare un token di GitHub in chat.+Sistema › GitHub › «Salva token».+suo terminale.+token set github.+revocarlo/);
+  assert.match(TOKEN_RULE, /Mai chiedere né accettare un token di GitHub in chat.+Sistema › GitHub\).+suo terminale.+token set github --owner <proprietario>.+revocarlo/);
 });
 
 test("F143-04: the token rule in both languages: no token in the chat, the command for the user's own terminal", async () => {
   const it = await import("./texts/it.ts");
   const en = await import("./texts/en.ts");
-  const o = { agents: 56, departments: 5, codes: "AIBPD, AICA, AIPCA, AISA, AIWDA", example: "aibpd-01-business", exampleId: "AIBPD-01", panel: false };
-  assert.match(en.TOKEN_RULE, /Never ask for or accept a GitHub token in the chat.+System › GitHub › «Save token».+their own terminal.+token set github.+revoke/);
+  const o = { agents: 56, departments: 5, codes: "AIBPD, AICA, AIPCA, AISA, AIWDA", example: "aibpd-01-business", exampleId: "AIBPD-01", panel: "none", report: false } as const;
+  assert.match(en.TOKEN_RULE, /Never ask for or accept a GitHub token in the chat.+System › GitHub\).+their own terminal.+token set github --owner <owner>.+revoke/);
   for (const [texts, rule] of [[it.it, it.TOKEN_RULE], [en.en, en.TOKEN_RULE]] as const) {
     assert.ok(texts.server.instructions(o).includes(rule));
-    assert.match(texts.github.noToken, /token set github.+doctor/);
+    assert.match(texts.github.noToken("acme"), /token set github --owner acme .+doctor/);
   }
 });
 
-test("server instructions within 4096 characters in both languages, with the panel (F35-R1)", async () => {
+test("server instructions within 4096 characters in both languages, with the panel on and off (F35-R1, F165)", async () => {
   // Claude Code (2.1.330) truncates a stdio server's instructions at 4096 characters, unless CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH:
   // the number is not documented, it comes from the client's code. ponytail: if Claude Code changes it, update it here.
   const { it } = await import("./texts/it.ts");
   const { en } = await import("./texts/en.ts");
-  const o = { agents: 56, departments: 5, codes: "AIBPD, AICA, AIPCA, AISA, AIWDA", example: "aibpd-01-business", exampleId: "AIBPD-01", panel: true };
-  for (const texts of [it, en]) assert.ok(texts.server.instructions(o).length <= 4096, texts.locale);
+  const o = { agents: 56, departments: 5, codes: "AIBPD, AICA, AIPCA, AISA, AIWDA", example: "aibpd-01-business", exampleId: "AIBPD-01", report: true };
+  for (const texts of [it, en]) for (const panel of ["on", "off"] as const) assert.ok(texts.server.instructions({ ...o, panel }).length <= 4096, `${texts.locale} ${panel}`);
 });
 
 test("check: a project folder the server cannot read gives a clear error, without stopping it", { skip: uncheckedRealpath() }, async () => {
@@ -140,8 +140,8 @@ test("F120, F141, F142: the outbound requests are the npm version check (update.
   // (F151-11) the live panel on 127.0.0.1, for an opening code and «Restart», panel-pages.ts (F158-04) keeps its open
   // pages (node:http types only); terminal.ts (F153-05) answers the
   // panel's terminal routes (node:http types only); plan-git.ts (F155-05) runs git pull from the project's own remote,
-  // only after the user's confirmation in the panel (the word «fetch» is git's, there is no fetch() in it).
-  assert.deepEqual(calling.sort(), ["credentials.ts", "github.ts", "launcher/updater.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "panel-process.ts", "panel.ts", "plan-git.ts", "terminal.ts", "update.ts", "writes.ts"]);
+  // only after the user's confirmation in the panel; installer.ts (F161-15) serves the installer's page on 127.0.0.1 (the word «fetch» is git's, there is no fetch() in it).
+  assert.deepEqual(calling.sort(), ["credentials.ts", "github.ts", "installer.ts", "launcher/updater.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "panel-process.ts", "panel.ts", "plan-git.ts", "terminal.ts", "update.ts", "writes.ts"]);
   assert.ok(!/\bfetch\(|node:https?["']/.test(readFileSync(join(import.meta.dirname, "plan-git.ts"), "utf8")), "plan-git.ts: git does the pull, the module opens no connection");
   assert.deepEqual([...new Set(readFileSync(join(import.meta.dirname, "panel-open.ts"), "utf8").match(/https?:\/\/[^/:"'`\s]+/g))], ["http://127.0.0.1"], "panel-open.ts calls the local panel only");
   for (const f of ["credentials.ts", "github.ts"]) {
@@ -150,7 +150,7 @@ test("F120, F141, F142: the outbound requests are the npm version check (update.
     const code = source.replace(/^\s*(?:\/\/|\/\*\*|\*).*$/gm, "");
     assert.ok(!/\/user\b|\/collaborators|\/comments|\/reactions|\/check-runs|\/check-suites/.test(code), `${f}: never /user, collaborators, comments, reactions or the Checks API`);
   }
-  for (const f of ["panel.ts", "panel-pages.ts", "panel-process.ts", "panel-api.ts", "terminal.ts"]) assert.ok(!/\bfetch\(/.test(readFileSync(join(import.meta.dirname, f), "utf8")), `${f}: the panel opens no connection to the outside`);
+  for (const f of ["panel.ts", "panel-pages.ts", "panel-process.ts", "panel-api.ts", "terminal.ts", "installer.ts"]) assert.ok(!/\bfetch\(/.test(readFileSync(join(import.meta.dirname, f), "utf8")), `${f}: the panel opens no connection to the outside`);
   // F154-04 (SEC-154-05): the one connection of the panel, to the project's app, goes to a loopback address by its type.
   const api = readFileSync(join(import.meta.dirname, "panel-api.ts"), "utf8");
   assert.equal(api.match(/\bhttps?Request\(/g)!.length, 2);
@@ -271,11 +271,11 @@ test("without agents/ next to the package the server does not start: one line on
   try {
     const src = join(root, "packages", "mcp", "src");
     mkdirSync(src, { recursive: true });
-    for (const file of ["server.ts", "mcp-server.ts", "auto-update.ts", "design-tool.ts", "cases.ts", "check.ts", "client-config.ts", "credentials.ts", "github.ts", "setup.ts", "design.ts", "eval.ts", "orchestration.ts", "catalog.ts", "config.ts", "history.ts", "prompt.ts", "panel.ts", "app-frame.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "panel-process.ts", "plan-git.ts", "project-lang.ts", "questions.ts", "local-files.ts", "project.ts", "projects.ts", "sessions.ts", "state.ts", "terminal.ts", "tokensave.ts", "update.ts", "usage.ts", "writes.ts"]) copyFileSync(join(import.meta.dirname, file), join(src, file));
+    for (const file of ["server.ts", "mcp-server.ts", "auto-update.ts", "design-tool.ts", "cases.ts", "check.ts", "client-config.ts", "credentials.ts", "github.ts", "setup.ts", "design.ts", "eval.ts", "orchestration.ts", "catalog.ts", "common-settings.ts", "config.ts", "history.ts", "history-choice.ts", "prompt.ts", "panel.ts", "app-frame.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "new-project.ts", "panel-process.ts", "panel-texts.ts", "plan-git.ts", "project-lang.ts", "project-settings.ts", "questions.ts", "safe-node.ts", "local-files.ts", "project.ts", "projects.ts", "sessions.ts", "settings-api.ts", "state.ts", "switches.ts", "terminal.ts", "tokensave.ts", "update.ts", "usage.ts", "via-launcher.ts", "writes.ts"]) copyFileSync(join(import.meta.dirname, file), join(src, file));
     mkdirSync(join(src, "launcher"));
     for (const file of ["contract.ts", "files.ts", "npm.ts", "versions.ts"]) copyFileSync(join(import.meta.dirname, "launcher", file), join(src, "launcher", file));
     mkdirSync(join(src, "texts"));
-    for (const file of ["index.ts", "it.ts", "en.ts"]) copyFileSync(join(import.meta.dirname, "texts", file), join(src, "texts", file));
+    for (const file of ["index.ts", "it.ts", "en.ts", "settings.ts"]) copyFileSync(join(import.meta.dirname, "texts", file), join(src, "texts", file));
     const catalogSrc = join(import.meta.dirname, "..", "..", "catalog", "src");
     mkdirSync(join(root, "packages", "catalog", "src"), { recursive: true });
     for (const file of ["index.ts", "departments.ts", "markdown.ts", "library.ts", "content.ts"]) {

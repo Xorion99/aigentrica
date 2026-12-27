@@ -32,8 +32,9 @@ export type AgentTab = (typeof AGENT_TABS)[number];
 export const USAGE_GROUPS = ["byDay", "byAgent", "byModel", "bySession"] as const;
 export type UsageGroup = (typeof USAGE_GROUPS)[number];
 
-// F140-06: the Workspace (the selector's «All projects») has its own three views, as sub-views of «#/workspace».
-export const WORKSPACE_TABS = ["", "activity", "usage"] as const;
+// F140-06: the Workspace (the selector's «All projects») has its own views, as sub-views of «#/workspace»; F161-23: «settings»,
+// the common settings of every project.
+export const WORKSPACE_TABS = ["", "activity", "usage", "settings"] as const;
 
 export const EVENT_KINDS = ["", "call", "report", "question"] as const;
 
@@ -97,6 +98,10 @@ export function href(view: View, sub = "", params: Record<string, string> = {}):
   return `#/${[PATHS[view], sub].filter(Boolean).join("/")}${query ? `?${query}` : ""}`;
 }
 
+/** The Dev Room of «New project» (F161-07), the only view of a project without one: its steps beside the terminals. */
+export const isNewProject = ({ view, params }: Route): boolean => view === "devroom" && params.get("new") === "1" && !params.get("project");
+export const newProjectHref = (): string => href("devroom", "", { new: "1", project: "" });
+
 /** The address of the Design Studio over the Dev Room, at full window («studio=1»), with its selection. */
 export const studioHref = (params: Record<string, string> = {}): string => href("devroom", "", { studio: "1", ...params });
 
@@ -128,6 +133,9 @@ export function studioAlias(hash: string): string | null {
 export function pick<T extends string>(value: string | null, allowed: readonly T[]): T {
   return allowed.includes(value as T) ? (value as T) : allowed[0]!;
 }
+
+/** A filter's value from the address: one of its options, or "" («All») for any other, such as the «base-ui-…» ids saved before F167 (R3). */
+export const pickOrAll = (value: string | null, options: readonly string[]): string => pick(value, ["", ...options]);
 
 /** The tab of the Agents page for a sub-view: the graph without one, the directory for the old «departments». */
 export const agentTab = (sub: string): AgentTab => pick(sub === "departments" ? "directory" : sub, AGENT_TABS);

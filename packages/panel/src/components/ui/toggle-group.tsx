@@ -21,6 +21,14 @@ const ToggleGroupContext = React.createContext<
 })
 
 /**
+ * F167-02: «All» has the value "", which Base UI's Toggle replaces with a generated id (`valueProp || undefined`): it was
+ * never pressed and a click on it reported that id. Inside the group "" is this word; outside it stays "".
+ */
+const EMPTY = "(empty)"
+const inside = (value: string) => value || EMPTY
+const outside = (value: string) => (value === EMPTY ? "" : value)
+
+/**
  * Base UI's arrows skip an aria-disabled item, but here one that cannot be used stays reachable and says why (A11Y-154-05,
  * F131-UX-01): with one in the group the arrows, Home and End go through all of them. The focus moves Base UI's tab stop.
  */
@@ -42,6 +50,9 @@ function ToggleGroup({
   spacing = 2,
   orientation = "horizontal",
   children,
+  value,
+  defaultValue,
+  onValueChange,
   ...props
 }: ToggleGroupPrimitive.Props &
   VariantProps<typeof toggleVariants> & {
@@ -61,6 +72,9 @@ function ToggleGroup({
         className
       )}
       onKeyDown={reachAll}
+      value={value?.map(inside)}
+      defaultValue={defaultValue?.map(inside)}
+      onValueChange={(next, details) => onValueChange?.(next.map(outside), details)}
       {...props}
     >
       <ToggleGroupContext.Provider
@@ -77,6 +91,7 @@ function ToggleGroupItem({
   children,
   variant = "default",
   size = "default",
+  value,
   ...props
 }: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) {
   const context = React.useContext(ToggleGroupContext)
@@ -84,6 +99,7 @@ function ToggleGroupItem({
   return (
     <TogglePrimitive
       data-slot="toggle-group-item"
+      value={value === undefined ? undefined : inside(value)}
       data-variant={context.variant || variant}
       data-size={context.size || size}
       data-spacing={context.spacing}

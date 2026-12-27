@@ -85,7 +85,14 @@ export interface CatalogEntry {
  */
 export type Opened = "opened" | { address: string } | "page" | "shown" | "opening" | null;
 
-/** F140-06: the session's side of the panel: its calls go to the history, its questions to files. */
+/** F165: the agents of this session, with the panel or without: calls and reports go to the history, if it is on. */
+export interface Session {
+  record(activity: Omit<Activity, "time" | "report" | "reportedAt">): void;
+  /** The report of the last call to agent `id`; «unknown» if the agent was not loaded in this session. */
+  report(id: string, summary: string): "saved" | "unsaved" | "unknown";
+}
+
+/** F140-06: the session's side of the page: its questions go to files, and to the same history. */
 export interface Panel {
   /**
    * F151-11, F158: asks the single panel to open on this project, starting it if it is not running; the panel decides
@@ -94,9 +101,6 @@ export interface Panel {
   open(auto?: boolean): Promise<Opened>;
   /** Writes the question for the single panel and waits for its answer; with `signal` aborted the question goes. */
   ask(question: QuestionInput, signal: AbortSignal, options?: AskOptions): Promise<Answer>;
-  record(activity: Omit<Activity, "time" | "report" | "reportedAt">): void;
-  /** The report of the last call to agent `id`; false if the agent was not loaded in this session. */
-  report(id: string, summary: string): boolean;
   /** A page of the single panel is open (panel.json `viewers`). */
   hasViewers(): boolean;
   /** F122-05: a page was open and none is any more (the notice with the command to reopen it). */
@@ -172,7 +176,8 @@ const PAGE_TYPES: Record<string, string> = {
   ".webmanifest": "application/manifest+json",
 };
 
-export function pageFiles(pageDir: string): Map<string, { body: Buffer; type: string }> {
+/** `index` is the page served at «/»; the folder's other one is left out (F161-15: the panel and the installer's page). */
+export function pageFiles(pageDir: string, index = "index.html"): Map<string, { body: Buffer; type: string }> {
   const routes = new Map<string, { body: Buffer; type: string }>();
   let entries;
   try {
@@ -186,7 +191,8 @@ export function pageFiles(pageDir: string): Map<string, { body: Buffer; type: st
     const path = join(entry.parentPath, entry.name);
     const route = `/${relative(pageDir, path).split(sep).join("/")}`;
     const body = readFileSync(path);
-    if (route === "/index.html") routes.set("/", { body: Buffer.from(body.toString("utf8").replace(/<html lang="[a-z]+">/, `<html lang="${lang}">`)), type });
+    if (type === PAGE_TYPES[".html"] && route !== `/${index}`) continue;
+    if (route === `/${index}`) routes.set("/", { body: Buffer.from(body.toString("utf8").replace(/<html lang="[a-z]+">/, `<html lang="${lang}">`)), type });
     else routes.set(route, { body, type });
   }
   return routes;
@@ -207,8 +213,10 @@ export function cookie(req: IncomingMessage, name: string): string | undefined {
   return undefined;
 }
 
-export function send(res: ServerResponse, status: number, body = "", type = "text/plain; charset=utf-8") {
-  res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type });
+export type Headers = Record<keyof typeof SECURITY_HEADERS, string>;
+
+export function send(res: ServerResponse, status: number, body = "", type = "text/plain; charset=utf-8", headers: Headers = SECURITY_HEADERS) {
+  res.writeHead(status, { ...headers, "Content-Type": type });
   res.end(body);
 }
 
@@ -217,16 +225,62 @@ export function send(res: ServerResponse, status: number, body = "", type = "tex
  * texts becomes <code>. No style and no script: the CSP stays the same. The page's fetch calls (no text/html in Accept)
  * get the text, which the page shows as it is (CR-122-01).
  */
-export function refuse(req: IncomingMessage, res: ServerResponse, text: string) {
-  if (!req.headers.accept?.includes("text/html")) return send(res, 403, text);
+export function refuse(req: IncomingMessage, res: ServerResponse, text: string, headers: Headers = SECURITY_HEADERS, title = T.panel.title) {
+  if (!req.headers.accept?.includes("text/html")) return send(res, 403, text, undefined, headers);
   const escaped = text.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
   const body = escaped.replace(/`([^`]+)`/g, "<code>$1</code>");
   send(
     res,
     403,
-    `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><title>${T.panel.title}</title></head><body><main><h1>AIgentrica</h1><p>${body}</p></main></body></html>\n`,
+    `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><title>${title}</title></head><body><main><h1>AIgentrica</h1><p>${body}</p></main></body></html>\n`,
     "text/html; charset=utf-8",
+    headers,
   );
+}
+
+/** What `admit` needs to know of the page it guards: the panel's or, since F161-15, the installer's. */
+export interface Gate {
+  port: number;
+  cookieName: string;
+  token: string;
+  /** True once for an opening code given and not expired. */
+  useCode(given: string | null): boolean;
+  /** The token itself in the address (`?t=`), only for the panel: the sessions of older versions open panel.json's url. */
+  tokenInAddress?: boolean;
+  headers?: Headers;
+  title?: string;
+  texts: { usedCode: string; badToken: string; noCookie: string; stale: string };
+}
+
+/**
+ * The defences of this file's header, in one place before every route: Host, the code or the token exchanged for the
+ * cookie, the cookie and, for the writes, Origin and JSON (SEC-161-29: one function, not a copy, for both pages). The
+ * address of a request that passed them, undefined if answered here.
+ */
+export function admit(req: IncomingMessage, res: ServerResponse, gate: Gate): URL | undefined {
+  const { port, cookieName, token, texts, headers = SECURITY_HEADERS, title } = gate;
+  const origin = `http://127.0.0.1:${port}`;
+  const no = (status: number, text: string) => void send(res, status, text, undefined, headers);
+  const refused = (text: string) => void refuse(req, res, text, headers, title);
+  const enter = () => {
+    res.writeHead(303, { ...headers, Location: "/", "Set-Cookie": `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/` });
+    return void res.end();
+  };
+  if (req.headers.host !== `127.0.0.1:${port}`) return no(421, T.panel.badHost);
+  const url = new URL(req.url ?? "/", origin);
+  if (req.method === "GET" && url.pathname === "/") {
+    // F151-11: the one-time code of the openings.
+    if (url.searchParams.has("c")) return gate.useCode(url.searchParams.get("c")) ? enter() : refused(texts.usedCode);
+    if (gate.tokenInAddress && url.searchParams.has("t")) return sameSecret(url.searchParams.get("t") ?? undefined, token) ? enter() : refused(texts.badToken);
+  }
+  const given = cookie(req, cookieName);
+  if (!sameSecret(given, token)) return refused(given === undefined ? texts.noCookie : texts.stale);
+  // The writes: fixed Origin and JSON (SEC-CFG-01).
+  if (req.method === "POST") {
+    if (req.headers.origin !== origin) return no(403, T.panel.badOrigin);
+    if (!req.headers["content-type"]?.startsWith("application/json")) return no(415, T.panel.needJson);
+  }
+  return url;
 }
 
 export function readBody(req: IncomingMessage): Promise<string> {
@@ -290,6 +344,22 @@ export function changedAt(root: string, folder: "plan" | "design"): number {
     return 0;
   }
 }
+/** F165: what the session records. Without `history` nothing is written, but report still accepts only loaded agents. */
+export function agentSession(history: History | undefined): Session {
+  const loaded = new Set<string>();
+  return {
+    record({ id, codeName, role, department, director, task, taskId }) {
+      loaded.add(id);
+      history?.append({ type: "call", agent: { id, codeName, role, department, director }, task, ...(taskId ? { taskId } : {}) });
+    },
+    report(id, summary) {
+      if (!loaded.has(id)) return "unknown";
+      history?.append({ type: "report", id, report: summary });
+      return history ? "saved" : "unsaved";
+    },
+  };
+}
+
 /**
  * F140-06: the session's side of the panel. `history` is undefined with the history off: then the single panel shows the
  * session and its questions only (the user's choice, 2026-12-19). `panel` gives the live panel, starting it if needed.
@@ -301,8 +371,6 @@ export function sessionPanel(
   viewers: () => number = () => panelViewers(files.home),
   browser: (url: string) => Promise<boolean> = openBrowser,
 ): Panel {
-  // The agents loaded in this session: report accepts only them, as before F140-06. The calls are in the history.
-  const loaded = new Set<string>();
   let viewed = false;
   return {
     async open(auto = false) {
@@ -326,16 +394,6 @@ export function sessionPanel(
         history?.append({ type: "answer", qid: id, choices: answer.choices, note: answer.note });
         return answer;
       });
-    },
-    record(entry) {
-      loaded.add(entry.id);
-      const { id, codeName, role, department, director, task, taskId } = entry;
-      history?.append({ type: "call", agent: { id, codeName, role, department, director }, task, ...(taskId ? { taskId } : {}) });
-    },
-    report(id, summary) {
-      if (!loaded.has(id)) return false;
-      history?.append({ type: "report", id, report: summary });
-      return true;
     },
     hasViewers: () => viewers() > 0,
     closedAfterViewing() {

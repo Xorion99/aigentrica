@@ -1,7 +1,7 @@
 // doctor and status (F83): a healthy project made from init's files, then broken one piece at a time, on a temporary
 // home with made-up data. No test touches the real ~/.aigentrica or ~/.claude.json, and none uses the network.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,6 +17,7 @@ import { servePanel } from "./panel-process.ts";
 import { readPlan } from "./project.ts";
 import { addProject, updateRegistry } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
+import { privateNode, SAFE_NODE } from "./safe-node.ts";
 import { T } from "./texts/index.ts";
 import type { TokensaveState } from "./tokensave.ts";
 
@@ -41,7 +42,7 @@ function write(path: string, text: string, mode = 0o644) {
   writeFileSync(path, text, { mode });
 }
 const deps = (home: string, root: string, extra: Partial<DoctorDeps> = {}): DoctorDeps => ({
-  home, root, nodeVersion: "22.12.0", platform: process.platform, latest: VERSION, serverPath: "/x/_npx/1/node_modules/@aigentrica/mcp/dist/mcp/src/server.js", tracked: () => false, ...extra,
+  home, root, nodeVersion: SAFE_NODE[22]!, platform: process.platform, latest: VERSION, serverPath: "/x/_npx/1/node_modules/@aigentrica/mcp/dist/mcp/src/server.js", tracked: () => false, ...extra,
 });
 const bad = (checks: Check[]) => checks.filter((c) => c.level !== "ok");
 
@@ -119,15 +120,20 @@ test("doctor (F150-08): a pinned user-scope entry is fixed by install; the launc
     version: 1, current: "2.13.0", installed: { "2.13.0": { integrity: "sha512-x", commit, logIndex: "123456", installedAt: "2026-12-22T10:00:00.000Z", requires: 1 } },
     lastError: { at: "2026-12-22T11:00:00.000Z", message: "firma non valida" }, inactive: "autoUpdate spento", invalid: { "2.14.0": "provenance" },
   }), 0o600);
-  const used = lines({ probe: () => "22.12.0" });
-  assert.ok(used.some((c) => c.level === "ok" && /\/opt\/homebrew\/bin\/node \(22\.12\.0\)/.test(c.text)));
+  // Just installed: no session has started it, so update.json has no current version yet.
+  const state = readFileSync(join(home, ".aigentrica", "update.json"), "utf8");
+  write(join(home, ".aigentrica", "update.json"), JSON.stringify({ version: 1, installed: { [VERSION]: { integrity: "sha512-x", commit, logIndex: "1", installedAt: "2026-12-26T10:00:00.000Z", requires: 1 } }, invalid: {} }), 0o600);
+  assert.ok(lines({ probe: () => SAFE_NODE[22]! }).some((c) => c.level === "ok" && c.text === T.doctor.launcherVersion(VERSION, commit, "1", "2026-12-26")));
+  write(join(home, ".aigentrica", "update.json"), state, 0o600);
+  const used = lines({ probe: () => SAFE_NODE[22]! });
+  assert.ok(used.some((c) => c.level === "ok" && c.text === T.doctor.launcherNodeOk("/opt/homebrew/bin/node", SAFE_NODE[22]!)));
   assert.ok(used.some((c) => c.level === "ok" && c.text.includes("2.13.0") && c.text.includes("de571be1295c") && !c.text.includes(commit) && c.text.includes("123456")));
   assert.ok(used.some((c) => c.level === "warn" && /2026-12-22 11:00.*firma non valida/.test(c.text) && c.fix === T.doctor.fixLauncherLog));
   assert.ok(used.some((c) => c.level === "warn" && /autoUpdate spento/.test(c.text)));
   assert.ok(used.some((c) => c.level === "warn" && /2\.14\.0/.test(c.text)));
   // Under the launcher no registry answer is expected: null is the launcher's line, not «check off».
   const launcherPath = join(home, ".aigentrica", "versions", "2.13.0", "node_modules", "@aigentrica", "mcp", "dist", "mcp", "src", "server.js");
-  const update = lines({ probe: () => "22.12.0", latest: null, serverPath: launcherPath }).find((c) => /^Versione /.test(c.text));
+  const update = lines({ probe: () => SAFE_NODE[22]!, latest: null, serverPath: launcherPath }).find((c) => /^Versione /.test(c.text));
   assert.equal(update?.text, T.doctor.updateLauncher(VERSION));
 });
 
@@ -145,7 +151,7 @@ test("doctor (SEC-150-03, SEC-150-13): npm too old for the automatic update is s
   const checks = (state: object) => {
     const installed = { "2.13.0": { integrity: "sha512-x", commit: "de571be1295c0123456789abcdef0123456789ab", logIndex: "1", installedAt: "2026-11-01T10:00:00.000Z", requires: 1 } };
     write(join(home, ".aigentrica", "update.json"), JSON.stringify({ version: 1, current: "2.13.0", installed, invalid: {}, ...state }), 0o600);
-    return launcherChecks(entry, { home, probe: () => "24.15.0", now }, npxCommand);
+    return launcherChecks(entry, { home, probe: () => SAFE_NODE[24]!, now }, npxCommand);
   };
   const stale = (list: Check[]) => list.find((c) => /14/.test(c.text) && c.level === "warn");
   assert.equal(stale(checks({ lastCheckOk: "2026-12-07T10:00:00.000Z" }))?.text, T.doctor.launcherStale("2026-12-07"));
@@ -179,6 +185,23 @@ test("doctor: a configuration readable by others is a warning, but not on Window
   // On Windows the mode always reads 0o666: as if open, so the warning shows when the platform says darwin.
   assert.ok(diagnose(deps(home, root, { platform: "darwin" })).some((c) => c.level === "warn" && c.fix?.startsWith("chmod 600")));
   assert.deepEqual(bad(diagnose(deps(home, root, { platform: "win32" }))), []);
+});
+
+test("doctor: new-projects.json (F161-21): every reason it is refused, without its text; no line without it", () => {
+  const { home, root } = place();
+  const path = join(home, ".aigentrica", "new-projects.json");
+  chmodSync(join(home, ".aigentrica"), 0o700);
+  const about = () => diagnose(deps(home, root)).filter((c) => c.text.includes("new-projects.json"));
+  assert.deepEqual(about(), []);
+  write(path, JSON.stringify({ version: 1, rules: "Astro" }), 0o600);
+  assert.deepEqual(about().map((c) => c.level), ["ok"]);
+  write(path, JSON.stringify({ version: 1, rules: `my plan\n@.env\nghp_${"a".repeat(36)}` }), 0o600);
+  const [refused] = about();
+  assert.equal(refused?.level, "fail");
+  assert.match(refused!.text, /Riga 2: .*Riga 3: sembra un token di GitHub/);
+  assert.doesNotMatch(refused!.text, /my plan|ghp_/);
+  write(path, JSON.stringify({ version: 2 }), 0o600);
+  assert.deepEqual(about().map((c) => c.level), ["warn"]);
 });
 
 test("doctor: outside a project the project checks are skipped; the update check off or unanswered is not a warning", () => {
@@ -216,7 +239,7 @@ test("status: version, open phase with its tasks, check and the last session, wi
   const before = readdirSync(home, { recursive: true }).sort();
   const run = await output(() => runStatus([root], home));
   assert.equal(run.code, 0);
-  assert.match(run.text, new RegExp(`AIgentrica ${VERSION.replace(/\./g, "\\.")} · lingua it · pannello acceso · storico acceso`));
+  assert.match(run.text, new RegExp(`AIgentrica ${VERSION.replace(/\./g, "\\.")}\\nLingua: it, dalle impostazioni comuni\\.\\nSquadra: tutti gli agenti, dalle impostazioni comuni\\.\\nPannello: acceso, dalle impostazioni comuni\\.\\nCronologia: accesa, in ~/\\.aigentrica/history/`));
   assert.match(run.text, /Fase aperta: F0 .*: 0 di \d+ attività fatte\./);
   assert.match(run.text, /check: nessun problema\./);
   assert.match(run.text, /Sessioni salvate: 1; l'ultima del 2026-01-02 10:00 UTC, 1 chiamata, 0 domande\./);
@@ -227,16 +250,16 @@ test("status: version, open phase with its tasks, check and the last session, wi
 
 test("doctor (F87-03, F150-08): the language from the registry, else an old --lang, else the saved one, else a warning", () => {
   const { home, root } = place();
-  const langCheck = () => diagnose(deps(home, root)).find((c) => /[Ll]ingua/.test(c.text))!;
+  const langCheck = () => diagnose(deps(home, root)).find((c) => /^(La lingua|Lingua)/.test(c.text))!;
   chmodSync(join(home, ".aigentrica"), 0o700);
   addProject(root, "Prova", home);
   updateRegistry((projects) => projects.map((p) => ({ ...p, lang: "en" as const })), home);
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langProject("en") });
+  assert.deepEqual(langCheck(), { level: "ok", text: `Lingua: en${T.status.from.project("lang", projectKey(root))}` });
   updateRegistry((projects) => projects.map(({ lang: _, ...p }) => p), home);
   write(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { aigentrica: { command: "npx", args: ["-y", `@aigentrica/mcp@${VERSION}`, "--lang", "en"] } } }));
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langEntry("en") });
+  assert.deepEqual(langCheck(), { level: "ok", text: "Lingua: en, da --lang nel file .mcp.json del repository." });
   rmSync(join(root, ".mcp.json"));
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langSaved("it") });
+  assert.deepEqual(langCheck(), { level: "ok", text: "Lingua: it, dalle impostazioni comuni." });
   write(join(home, ".aigentrica", "config.json"), JSON.stringify({ version: 1, lang: "" }), 0o600);
   assert.equal(langCheck().level, "warn");
   assert.match(langCheck().fix!, /projects lang/);
@@ -256,7 +279,7 @@ test("status (F87-01): with two phases in progress, the one of the last task_id 
 test("status: history off in the configuration", async () => {
   const { home, root } = place();
   write(join(home, ".aigentrica", "config.json"), JSON.stringify({ version: 1, history: false }), 0o600);
-  assert.match((await output(() => runStatus([root], home))).text, /Storico delle sessioni spento\./);
+  assert.match((await output(() => runStatus([root], home))).text, /Cronologia: spenta\./);
 });
 
 /** A port free right now, for a real panel (F151-11: the opening code is asked to it). */
@@ -286,6 +309,11 @@ test("F140-06 panel: the single panel opened on the nearest registered project, 
     assert.equal(await runPanel([], home, async (url) => (opened.push(url), true), print, async () => info), 0);
     // F151-11: a one-time code in the address, never the token.
     assert.match(opened.pop()!, at(projectKey(realpathSync.native(sub))));
+    // F161-QA-06: the icon and the installer open it from the home folder, which is no project to look for.
+    process.chdir(home);
+    assert.equal(await runPanel([], home, async (url) => (opened.push(url), true), print, async () => info), 0);
+    assert.match(opened.pop()!, at(""));
+    process.chdir(sub);
     chmodSync(join(home, ".aigentrica"), 0o700);
     assert.ok("added" in addProject(root, "Prova", home));
     assert.equal(await runPanel([], home, async (url) => (opened.push(url), false), print, async () => info), 0);
@@ -313,7 +341,7 @@ test("F140-07: a running panel of a version this package cannot use is a warning
 // F143-03: doctor's GitHub checks, with a made-up keychain and a fake GitHub; no network.
 const SECRET = "github_pat_test" + "x".repeat(40);
 function chainOf(values: Partial<Record<Account, string>>): Keychain {
-  return { save: async () => true, read: async (account) => values[account], remove: async () => true, has: async (account) => values[account] !== undefined, asks: true };
+  return { save: async () => true, read: async (account) => values[account], remove: async () => true, has: async (account) => values[account] !== undefined, missing: async (account) => values[account] === undefined, asks: true };
 }
 /** A fake api.github.com: `routes` maps a path (without query) to a JSON body or an HTTP status. */
 function fakeGitHub(routes: Record<string, unknown>, seen: string[] = []): typeof fetch {
@@ -382,7 +410,7 @@ test("F142-03 W5, W6: the write token by presence and expiry, its secret never r
   const ok = await githubChecks(root, home, { chain: chain(later), get: fakeGitHub(healthy(open)) });
   assert.ok(ok.some((c) => c.level === "ok" && c.text === T.doctor.github.writeOk(later)), JSON.stringify(ok));
   const near = await githubChecks(root, home, { chain: chain(soon), get: fakeGitHub(healthy(open)) });
-  assert.ok(near.some((c) => c.level === "warn" && c.text === T.doctor.github.writeExpiring(soon, 3) && c.fix === T.doctor.github.fixWrite));
+  assert.ok(near.some((c) => c.level === "warn" && c.text === T.doctor.github.writeExpiring(soon, 3) && c.fix === T.doctor.github.fixWrite()));
   assert.ok(!reads.includes("github.write"), "never its secret: that read opens macOS's dialog");
 });
 
@@ -458,4 +486,22 @@ test("doctor (F159): the command prints one line on tokensave and writes nothing
   const { text } = await output(() => runDoctor([root, "--no-update-check"], home));
   assert.equal(text.split("\n").filter((line) => /tokensave/.test(line)).length, 1);
   assert.deepEqual(readdirSync(home, { recursive: true }).sort(), before);
+});
+
+test("doctor (SEC-161-23): a Node with known vulnerabilities is a warning, the registered one when the launcher is", { skip: process.platform === "win32" && "a symlink needs a privilege" }, () => {
+  const { home, root } = place();
+  const old = "24.1.0";
+  const [text, fix] = [T.doctor.nodeUnsafe(old, SAFE_NODE[24]!), T.doctor.fixNodeUnsafe];
+  const warned = (extra: Partial<DoctorDeps>) => bad(diagnose(deps(home, root, extra))).filter((c) => c.text.includes(old));
+  assert.deepEqual(warned({ nodeVersion: old }), [{ level: "warn", text, fix }]);
+
+  const own = privateNode(process.platform, home);
+  mkdirSync(dirname(own), { recursive: true });
+  symlinkSync(process.execPath, own);
+  const register = (command: string) => write(join(home, ".claude.json"), JSON.stringify({ mcpServers: { aigentrica: { command, args: [join(home, ".aigentrica", "launcher", "start.mjs")] } } }));
+  register("/opt/homebrew/bin/node");
+  assert.deepEqual(warned({ nodeVersion: old, probe: () => SAFE_NODE[24]! }), [], "the Node that runs doctor does not matter");
+  assert.deepEqual(warned({ probe: () => old }), [{ level: "warn", text, fix }]);
+  register(own);
+  assert.deepEqual(warned({ probe: () => old }), [{ level: "warn", text: T.doctor.ownNodeUnsafe(old, SAFE_NODE[24]!), fix: T.doctor.fixOwnNode }]);
 });

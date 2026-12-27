@@ -152,14 +152,14 @@ test("F141-04: rate limit, refusal, network error and the call budget are Unavai
 test("F141-04: resolveState reads plan/ unless the registry and the keychain give GitHub, and says why when it falls back", async () => {
   const root = project("resolve");
   const home = join(temp, "home");
-  const chain = (secret?: string): Keychain => ({ save: async () => true, remove: async () => true, read: async (account) => (account === "github" ? secret : undefined), has: async (account) => account === "github" && secret !== undefined, asks: true });
+  const chain = (secret?: string): Keychain => ({ save: async () => true, remove: async () => true, read: async (account) => (account === "github" ? secret : undefined), has: async (account) => account === "github" && secret !== undefined, missing: async (account) => account !== "github" || secret === undefined, asks: true });
   const { get } = fakeGitHub(ROUTES);
   const unregistered = await resolveState(root, { home, chain: chain(SECRET), get });
   assert.deepEqual([unregistered.source, unregistered.notice], ["plan", null]);
   updateRegistry(() => [{ id: projectKey(root), name: "resolve", root, addedAt: "2026-12-20T10:00:00Z", github: REPOS }], home);
   const noToken = await resolveState(root, { home, chain: chain(), get });
   assert.equal(noToken.source, "plan");
-  assert.match(noToken.notice!, /token set github/);
+  assert.match(noToken.notice!, /token set github --owner owner /);
   assert.equal(noToken.keychain, undefined);
   // F155-05 (#69): no keychain is told apart and asks for no token.
   const noKeychain = await resolveState(root, { home, chain: undefined, get });

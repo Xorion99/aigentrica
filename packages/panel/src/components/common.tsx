@@ -156,21 +156,31 @@ export function Failed({ text, onRetry }: { text: string; onRetry: () => void })
   );
 }
 
+/** False if the browser refused, or has no clipboard (a page not in a secure context). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Copies a text (a code, file:line places, a note); «Copied» for two seconds. */
 export function CopyButton({ text, label = t.copy }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
+  const [result, setResult] = useState<"" | "done" | "failed">("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
-    await navigator.clipboard.writeText(text).catch(() => {});
-    setDone(true);
+    // SEC-161-08: «Copied» only if it was; the clipboard still has what it had before.
+    setResult((await copyText(text)) ? "done" : "failed");
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setDone(false), 2000);
+    timer.current = setTimeout(() => setResult(""), 2000);
   };
   return (
     <Button variant="outline" size="sm" onClick={() => void copy()}>
-      {done ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-      <span aria-live="polite">{done ? t.copied : label}</span>
+      {result === "done" ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+      <span aria-live="polite">{result === "done" ? t.copied : result === "failed" ? t.copyFailed : label}</span>
     </Button>
   );
 }
@@ -235,6 +245,7 @@ export function Filter({
   options,
   onChange,
   labels,
+  hints,
   counts,
   all = true,
 }: {
@@ -243,13 +254,15 @@ export function Filter({
   options: readonly string[];
   onChange: (v: string) => void;
   labels?: Record<string, string>;
+  /** What a value means, in its tooltip in place of the label. */
+  hints?: Record<string, string>;
   counts?: Record<string, number>;
   all?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const list = all ? ["", ...options] : options;
   const text = (o: string) => labels?.[o] ?? (o || t.all);
-  const count = (o: string) => counts && <span className="font-mono text-xs tabular-nums text-muted-foreground">{counts[o] ?? 0}</span>;
+  const count = (o: string) => counts && <span className="font-mono text-xs tabular-nums text-muted-foreground group-data-pressed/toggle:text-current">{counts[o] ?? 0}</span>;
   // F153-13: options written by hand can be whole sentences: each is cut with an ellipsis (the full text in the tooltip and
   // in the accessible name, which is the text itself), and with more than MENU_AFTER the row becomes a menu.
   return (
@@ -291,7 +304,7 @@ export function Filter({
       ) : (
         <ToggleGroup aria-label={label} variant="outline" size="sm" value={[value]} onValueChange={(v) => onChange(String(v[0] ?? ""))} className="max-w-full flex-wrap">
           {list.map((o) => (
-            <ToggleGroupItem key={o || "all"} value={o} title={text(o)} className={cn("max-w-full", !labels && "font-mono")}>
+            <ToggleGroupItem key={o || "all"} value={o} title={hints?.[o] ?? text(o)} className={cn("max-w-full", !labels && "font-mono")}>
               <span className="min-w-0 max-w-60 truncate">{text(o)}</span>
               {count(o)}
             </ToggleGroupItem>

@@ -2,8 +2,9 @@
 // (?inspect=kind:id, F76-IA-03) so it can be copied and Back closes it. It replaces the agent Sheet of F66. Its content
 // reads the shared state: an SSE update re-renders it without closing it or moving the focus (F76-A11Y-03). Esc and the
 // close button replace the address without the parameter, and Base UI gives the focus back to the element that opened it.
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Assignees, CopyButton, DeptTag, Failed, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
+import { Markdown } from "@/components/markdown";
 import { MessageList } from "@/components/conversation";
 import { QuestionForm } from "@/components/forms";
 import { usePanelContext } from "@/components/panel-context";
@@ -14,7 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { date, t, time, tokens } from "@/lib/i18n";
+import { currentLang, date, day, t, time, tokens, type Lang } from "@/lib/i18n";
 import { useCatalog, useFindingDetail, usePlan, useResource, useTaskCalls } from "@/hooks/use-panel";
 import {
   callsOf,
@@ -90,6 +91,76 @@ function CatalogFields({ entry, catalog, status }: { entry: CatalogEntry; catalo
   );
 }
 
+/** /api/agent (packages/mcp/src/panel-texts.ts). */
+interface Instructions {
+  lang: Lang;
+  role: string;
+  rules: string;
+  cards: { id: string; title: string; source: string; url: string | null; version: string; verified: string; expired: boolean }[];
+}
+
+/** F167-13: what the model receives when it loads the agent, read when its tab opens. The texts keep their own language (A11). */
+function InstructionsOf({ id, version }: { id: string; version: string }) {
+  const { data, failed, loading, reload } = useResource<Instructions>(`/api/agent?id=${id}`, true);
+  const n = t.instructions;
+  if (loading) return <LoadingRows rows={3} />;
+  if (failed || !data) return <Failed text={n.failed} onRetry={reload} />;
+  return (
+    <>
+      <p className="text-body-sm text-muted-foreground">
+        {n.hint(version)} {data.lang !== currentLang() && n.otherLang}
+      </p>
+      <Accordion multiple defaultValue={["role"]}>
+        <AccordionItem value="role">
+          <AccordionTrigger>{n.role}</AccordionTrigger>
+          <AccordionContent>
+            <Markdown text={data.role} lang={data.lang} />
+          </AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="rules">
+          <AccordionTrigger>{n.rules}</AccordionTrigger>
+          <AccordionContent>
+            <Markdown text={data.rules} lang={data.lang} />
+          </AccordionContent>
+        </AccordionItem>
+        {data.cards.length > 0 && (
+          <AccordionItem value="library">
+            <AccordionTrigger>{n.library(data.cards.length)}</AccordionTrigger>
+            <AccordionContent>
+              <ul className="flex flex-col gap-3">
+                {data.cards.map((c) => (
+                  <li key={c.id} className="flex flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-2 text-body-md">
+                      <span lang={data.lang}>{c.title}</span>
+                      {c.expired && (
+                        <Badge variant="outline" className="border-warn/40 bg-warn/10 text-warn">
+                          {n.recheck}
+                        </Badge>
+                      )}
+                    </span>
+                    <span className="text-body-sm text-muted-foreground">
+                      {n.source}{" "}
+                      {c.url ? (
+                        <a href={c.url} target="_blank" rel="noreferrer">
+                          {c.source}
+                          <span className="sr-only"> {t.app.newTab}</span>
+                        </a>
+                      ) : (
+                        c.source
+                      )}{" "}
+                      · {n.card(c.version, day(c.verified))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </AccordionContent>
+          </AccordionItem>
+        )}
+      </Accordion>
+    </>
+  );
+}
+
 /**
  * An agent, or one of its calls (id «AISA-02@<time>»): that call whole, the others below, the open questions while it
  * waits, «Rate». An agent never called in the session shows what the catalogue says of it (F77-04).
@@ -110,7 +181,20 @@ function agentView(state: PanelState, target: Inspect, catalog: readonly Catalog
         </>
       ),
       description: `${entry.role} · ${t.department(entry.department)}`,
-      body: <CatalogFields entry={entry} catalog={catalog!} status={<StatusBadge status="never" />} />,
+      body: (
+        <Tabs defaultValue="profile">
+          <TabsList className="mb-2 h-auto flex-wrap justify-start">
+            <TabsTrigger value="profile">{t.inspectorTabs.profile}</TabsTrigger>
+            <TabsTrigger value="instructions">{t.inspectorTabs.instructions}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="profile">
+            <CatalogFields entry={entry} catalog={catalog!} status={<StatusBadge status="never" />} />
+          </TabsContent>
+          <TabsContent value="instructions" className="flex flex-col gap-3">
+            <InstructionsOf id={entry.id} version={state.version} />
+          </TabsContent>
+        </Tabs>
+      ),
     };
   }
   const others = mine.filter((c) => c !== main);
@@ -143,9 +227,10 @@ function agentView(state: PanelState, target: Inspect, catalog: readonly Catalog
         )}
         {/* F81-05: the agent's conversation in the session next to its last call (or the call opened from the address). */}
         <Tabs defaultValue="call">
-          <TabsList className="mb-2">
+          <TabsList className="mb-2 h-auto flex-wrap justify-start">
             <TabsTrigger value="call">{t.inspectorTabs.call}</TabsTrigger>
             <TabsTrigger value="conversation">{t.inspectorTabs.conversation}</TabsTrigger>
+            <TabsTrigger value="instructions">{t.inspectorTabs.instructions}</TabsTrigger>
           </TabsList>
           <TabsContent value="call" className="flex flex-col gap-4">
         <section className="flex flex-col gap-1.5">
@@ -180,6 +265,9 @@ function agentView(state: PanelState, target: Inspect, catalog: readonly Catalog
           <TabsContent value="conversation" className="flex flex-col gap-3">
             <p className="text-body-sm text-muted-foreground">{t.agentConversationHint}</p>
             <MessageList messages={conversation(sessionSource(state), { agent: main.id })} live sender={false} label={t.messagesOf(main.codeName)} empty={t.noMessages} />
+          </TabsContent>
+          <TabsContent value="instructions" className="flex flex-col gap-3">
+            <InstructionsOf id={main.id} version={state.version} />
           </TabsContent>
         </Tabs>
         {entry && <CatalogFields entry={entry} catalog={catalog!} />}
@@ -623,7 +711,11 @@ function shown(state: PanelState, target: Inspect, catalog: readonly CatalogEntr
 }
 
 export function InspectorSheet() {
-  const { state, inspecting, closeInspect } = usePanelContext();
+  const { state, inspecting: asked, closeInspect } = usePanelContext();
+  // While the Sheet closes it keeps what it showed: the address no longer names it, and «no longer in the session» would flash.
+  const [kept, setKept] = useState(asked);
+  if (asked && (asked.kind !== kept?.kind || asked.id !== kept.id)) setKept(asked);
+  const inspecting = asked ?? kept;
   // The title takes the focus when the Sheet opens: the first control may be the rating, at the bottom (F66-15).
   const title = useRef<HTMLHeadingElement>(null);
   const { catalog } = useCatalog();
@@ -631,8 +723,8 @@ export function InspectorSheet() {
   const { plan } = usePlan(inspecting?.kind === "phase" || inspecting?.kind === "task" ? state?.planAt : undefined);
   const view = state && inspecting ? shown(state, inspecting, catalog, plan) : null;
   return (
-    <Sheet open={inspecting !== null} onOpenChange={(open) => !open && closeInspect()}>
-      <SheetContent side="right" className="w-full gap-0 sm:max-w-xl" initialFocus={title}>
+    <Sheet open={asked !== null} onOpenChange={(open) => !open && closeInspect()}>
+      <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl" initialFocus={title}>
         <SheetHeader className="border-b" data-dept={view?.dept}>
           <SheetTitle ref={title} tabIndex={-1} className="flex flex-wrap items-center gap-2 pr-8 text-headline-md outline-none">
             {view ? view.title : inspecting ? <span className="font-mono">{inspecting.id}</span> : null}

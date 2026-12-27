@@ -129,3 +129,8 @@ Every completed phase of the AIgentrica plan with the lessons that use it as an 
 | F155 | no new concept |
 | F158 | no new concept |
 | F159 | no new concept |
+| F161 | senza-terminale |
+| F164 | no new concept |
+| F165 | mcp |
+| F166 | safety |
+| F167 | no new concept |

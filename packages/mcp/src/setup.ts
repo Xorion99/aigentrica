@@ -11,17 +11,22 @@
 // A registration with the same name in the same scope is replaced: running again with a new version updates it.
 // If Node ≥ 22, npm or claude are missing, it says so and prints the commands to run by hand.
 // Since F159 install then offers tokensave (tokensave.ts): --tokensave is a yes, --no-tokensave skips it.
+// Since F161-15 a registration that is already right is not touched, one to replace keeps its options (UX-161-19), and
+// install ends by offering the panel's icon (R-161-24). Since F165-06 the first installation asks there whether to use the
+// panel at all; a choice already made is not asked again. The installer's page (installer-steps.ts) registers from here too.
 // If AIgentrica is also registered in another scope, it says so after the registration (F30-08): Claude Code uses the
 // one closest to the project and the user would see two different commands.
 import { spawnSync, type StdioOptions } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir, release } from "node:os";
-import { join, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
 import type { FirstVersion, StableNode } from "./launcher-install.ts";
 import { parseArgs } from "node:util";
 import type { TokensaveDeps } from "./tokensave.ts";
+import { serverFlags, type Config } from "./config.ts";
+import { MAX_DAYS, shownHistoryPath } from "./history.ts";
 import { VERSION } from "./prompt.ts";
-import { isLang, T } from "./texts/index.ts";
+import { isLang, lang, T } from "./texts/index.ts";
 import { installKind } from "./update.ts";
 
 const NAME = "aigentrica";
@@ -60,6 +65,18 @@ export interface SetupDeps {
   launcher?(packageRoot: string): Promise<LauncherSetup>;
   /** F159: the optional tokensave step of install; absent: no step. */
   tokensave?: TokensaveDeps;
+  /** F161-15: the last step of install; absent: no step. `icon`: whether this system has one; `ask` needs a terminal. */
+  panel?: PanelDeps;
+}
+
+export interface PanelDeps {
+  icon: boolean;
+  /** undefined: nobody answered. */
+  ask?: ((question: string) => Promise<boolean | undefined>) | undefined;
+  /** Whether the panel is off, for config.json or the registration. */
+  isOff(): Promise<boolean>;
+  /** Saves the choice not to use it; false if it could not (already said why). */
+  turnOff(say: (line: string) => void): Promise<boolean>;
 }
 
 export interface LauncherSetup {
@@ -83,6 +100,35 @@ export function cmdLine(command: string, args: string[]): string | undefined {
 }
 
 /**
+ * F129: npm installs `claude` on Windows as a claude.cmd shim (cmd-shim), which Node starts only through cmd.exe, and a
+ * cmd.exe line cannot carry a JSON entry (" and %). The shim's last line names the real program next to it: that one
+ * starts without a shell, so neither the entry nor the key reach a cmd.exe line (SEC-CFG-06), nor a registration's
+ * variable (SEC-161-35). A .js goes to this Node.
+ * ponytail: only npm's shim format (`"%dp0%\<file>" %*`, older `%~dp0`); any other .cmd keeps the cmd.exe fallback.
+ */
+export function shimTarget(command: string, args: string[], env: NodeJS.ProcessEnv = process.env, read = (path: string) => readFileSync(path, "utf8")): { command: string; args: string[] } | undefined {
+  if (!/^[A-Za-z0-9._-]+$/.test(command)) return undefined;
+  const pathKey = Object.keys(env).find((key) => key.toUpperCase() === "PATH");
+  for (const dir of (pathKey ? (env[pathKey] ?? "") : "").split(";")) {
+    // Only absolute folders: a relative one (".") would read a claude.cmd from the user's project.
+    if (!win32.isAbsolute(dir)) continue;
+    let text: string;
+    try {
+      text = read(win32.join(dir, `${command}.cmd`));
+    } catch {
+      continue;
+    }
+    const target = /"%~?dp0%?\\([^"\r\n]+)"\s+%\*/.exec(text)?.[1];
+    if (!target) return undefined;
+    const file = win32.join(dir, target);
+    if (/\.[cm]?js$/i.test(file)) return { command: process.execPath, args: [file, ...args] };
+    if (/\.exe$/i.test(file)) return { command: file, args };
+    return undefined;
+  }
+  return undefined;
+}
+
+/**
  * Whether a command that failed through `cmd /c` does not exist. The code does not say it: `cmd /c` answers 1 for an
  * unknown command (9009 is only for the lines of a batch file), like many programs that fail, and its message is
  * translated. where.exe looks for it in the PATH alone, with the extensions of PATHEXT.
@@ -102,7 +148,13 @@ export function realRun(platform: NodeJS.Platform) {
     const missing = (direct.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
     if (!(missing && platform === "win32")) return { status: direct.status, stdout: direct.stdout ?? "", stderr: direct.stderr ?? "", missing };
     const line = cmdLine(command, args);
-    if (!line) return { status: null, stdout: "", stderr: "", missing: true };
+    if (!line) {
+      // SEC-161-35: `connect` has already removed the registration when a variable with " or % has to be written again.
+      const shim = shimTarget(command, args);
+      if (!shim) return { status: null, stdout: "", stderr: "", missing: true };
+      const viaShim = spawnSync(shim.command, shim.args, options);
+      return { status: viaShim.status, stdout: viaShim.stdout ?? "", stderr: viaShim.stderr ?? "" };
+    }
     const viaCmd = spawnSync("cmd.exe", ["/d", "/s", "/c", line], { ...options, windowsVerbatimArguments: true });
     return { status: viaCmd.status, stdout: viaCmd.stdout ?? "", stderr: viaCmd.stderr ?? "", missing: missingOnWindows(command, viaCmd.status) };
   };
@@ -134,13 +186,38 @@ export function clientServers(home: string, cwd: string, read = (path: string) =
   };
   const user = json(join(home, ".claude.json"));
   const projects = user?.projects as Record<string, unknown> | undefined;
+  const folder = repositoryRoot(cwd) ?? cwd;
   return {
     user: servers(user),
     project: servers(json(join(cwd, ".mcp.json"))),
     // On Windows Claude Code writes the folder with /, older versions with \ (F146), and the drive letter as the
     // current folder has it, c:/ or C:/ (#59): every entry of the same folder counts.
-    local: Object.assign({}, ...Object.entries(projects ?? {}).filter(([key]) => sameFolder(key, cwd)).map(([, config]) => servers(config))),
+    local: Object.assign({}, ...Object.entries(projects ?? {}).filter(([key]) => sameFolder(key, folder)).map(([, config]) => servers(config))),
   };
+}
+
+/**
+ * The git repository `folder` is in, for a worktree the main one; null outside git. Claude Code keeps the local scope there,
+ * for every subfolder and worktree (F166 K10, tried with 2.1.358 on 2026-12-26). A submodule is its own root; the worktrees of
+ * a bare repository, or of a submodule, share the git folder itself (F166-09, 2026-12-27). Without running git, whose
+ * environment and configuration would count too.
+ */
+export function repositoryRoot(folder: string): string | null {
+  for (let dir = folder; isAbsolute(dir); dir = dirname(dir)) {
+    const git = join(dir, ".git");
+    if (existsSync(git)) {
+      try {
+        if (!statSync(git).isFile()) return dir;
+        const own = resolve(dir, /^gitdir: (.+)$/m.exec(readFileSync(git, "utf8"))![1]!.trim());
+        const common = resolve(own, readFileSync(join(own, "commondir"), "utf8").trim());
+        return basename(common) === ".git" ? dirname(common) : common;
+      } catch {
+        return dir;
+      }
+    }
+    if (dirname(dir) === dir) break;
+  }
+  return null;
 }
 
 /** The same folder written with / or \ and, for a Windows path, with the drive letter in either case. */
@@ -153,6 +230,7 @@ function sameFolder(a: string, b: string): boolean {
 }
 
 const run = realRun(process.platform);
+const terminal = process.stdin.isTTY && process.stdout.isTTY;
 const REAL: SetupDeps = {
   platform: process.platform,
   nodeVersion: process.versions.node,
@@ -162,11 +240,12 @@ const REAL: SetupDeps = {
   registered: (name) => registeredScopes(homedir(), process.cwd(), undefined, name),
   userEntry: () => clientServers(homedir(), process.cwd()).user[NAME],
   launcher: async (packageRoot) => {
-    const { firstVersion, placeLauncher, stableNode, startScript } = await import("./launcher-install.ts");
+    const { firstVersion, placeLauncher, registeredNode, stableNode, startScript } = await import("./launcher-install.ts");
     const { launcherPaths } = await import("./launcher/files.ts");
     const paths = launcherPaths(homedir());
     placeLauncher(packageRoot, paths);
-    return { node: stableNode(), start: startScript(paths), first: await firstVersion() };
+    const start = startScript(paths);
+    return { node: registeredNode(clientServers(homedir(), process.cwd()).user[NAME], start) ?? stableNode(), start, first: await firstVersion() };
   },
   tokensave: {
     platform: process.platform,
@@ -178,7 +257,13 @@ const REAL: SetupDeps = {
     run,
     read: (path) => readFileSync(path, "utf8"),
     umask: (mask) => process.umask(mask),
-    ask: process.stdin.isTTY && process.stdout.isTTY ? async (question) => (await import("./tokensave.ts")).askYes(question) : undefined,
+    ask: terminal ? async (question) => (await import("./tokensave.ts")).askYes(question) : undefined,
+  },
+  panel: {
+    icon: process.platform === "darwin" || process.platform === "win32",
+    ask: terminal ? async (question) => (await import("./tokensave.ts")).askYes(question, undefined, true) : undefined,
+    isOff: async () => (await import("./switches.ts")).choices(homedir()).panel !== "on",
+    turnOff: async (say) => (await import("./switches.ts")).save(homedir(), { panel: false }, say),
   },
 };
 
@@ -187,6 +272,75 @@ export function fromSource(entry: unknown): boolean {
   const args = (entry as { args?: unknown } | undefined)?.args;
   const script = Array.isArray(args) ? args.find((arg): arg is string => typeof arg === "string" && /server\.[jt]s$/.test(arg)) : undefined;
   return script !== undefined && installKind(script) === "source";
+}
+
+/** Where the server's own options start in a registered command: after the script or the package. */
+const SCRIPT = /(?:^|[\\/])(?:server\.[jt]s|start\.mjs)$|^@aigentrica\/mcp(?:@.*)?$/;
+
+/** The server's options in a registered command; none for a command of another shape. */
+export function entryArgs(entry: unknown): string[] {
+  const args = (entry as { args?: unknown } | null | undefined)?.args;
+  if (!Array.isArray(args) || !args.every((arg): arg is string => typeof arg === "string")) return [];
+  const script = args.findIndex((arg) => SCRIPT.test(arg));
+  return script === -1 ? [] : args.slice(script + 1);
+}
+
+/**
+ * The entries fixed by the command registered in Claude Code for the user, read as the server reads them. Not seen: a
+ * registration inside one project, other clients, CLAUDE_CONFIG_DIR (the page says so). A command the server would
+ * refuse fixes nothing.
+ */
+export const fixedEntries = (home: string): Partial<Config> => fixedBy(clientServers(home, home).user[NAME]);
+
+/**
+ * F166-07 (K11): the command a session in `root` starts, the closest to the project (local, .mcp.json, user), with the
+ * entries it fixes. The panel, `status`, `doctor`, `history` and `projects` all read it here.
+ */
+export function registrationIn(home: string, root: string): { scope: Scope; fixed: Partial<Config> } {
+  const servers = clientServers(home, root);
+  const scope = (["local", "project"] as const).find((each) => Object.hasOwn(servers[each], NAME)) ?? "user";
+  return { scope, fixed: fixedBy(servers[scope][NAME]) };
+}
+export const fixedIn = (home: string, root: string): Partial<Config> => registrationIn(home, root).fixed;
+
+/** The same for one registered command. */
+export function fixedBy(entry: unknown): Partial<Config> {
+  try {
+    const flags = serverFlags(entryArgs(entry));
+    // Without the check there is nothing to install (launcher/main.ts).
+    return flags.updateCheck === false ? { ...flags, autoUpdate: false } : flags;
+  } catch {
+    return {};
+  }
+}
+
+/** An option without its value: `--lang=en` is `--lang`. */
+const bare = (arg: string) => arg.split("=")[0]!;
+
+/** The options in groups: each with its value, if it takes one. */
+function optionPairs(args: readonly string[]): string[][] {
+  const pairs: string[][] = [];
+  for (const arg of args) {
+    if (arg.startsWith("--")) pairs.push([arg]);
+    else pairs.at(-1)?.push(arg);
+  }
+  return pairs;
+}
+
+/**
+ * UX-161-19: the options of the registration there is, with `given` in place of the same ones; those the server would
+ * refuse are all left out. `--panel` and `--no-panel` are the same option. `dropped`: the options of --drop.
+ */
+export function mergeFlags(entry: unknown, given: readonly string[], dropped: readonly string[] = []): string[] {
+  const kept = entryArgs(entry);
+  try {
+    serverFlags(kept);
+  } catch {
+    return [...given];
+  }
+  const name = (flag: string) => bare(flag).replace("--no-panel", "--panel");
+  const taken = new Set(["--no-ratings", ...given.filter((arg) => arg.startsWith("--")).map(name)]);
+  return [...optionPairs(kept).filter(([flag]) => !dropped.includes(bare(flag!)) && !taken.has(name(flag!))).flat(), ...given];
 }
 
 /** The command the client starts the server with. */
@@ -204,9 +358,14 @@ interface SetupArgs {
   flags: string[];
   from: string | undefined;
   force: boolean;
+  /** F165-07: options to take out of the registration there is, which is replaced and never removed first: the others and its variables stay. */
+  drop: string[];
   /** F159: true with --tokensave, false with --no-tokensave, undefined to ask. */
   tokensave: boolean | undefined;
 }
+
+/** What --drop takes: every option a registration can hold (serverFlags). */
+const DROPPABLE = ["lang", "agents", "panel", "no-panel", "no-history", "no-update-check", "no-auto-update"];
 
 /** The checked options of the command; a wrong one throws with the message for the user. */
 function setupArgs(mode: "add" | "install", args: string[]): SetupArgs {
@@ -222,19 +381,24 @@ function setupArgs(mode: "add" | "install", args: string[]): SetupArgs {
       // ponytail: accepted and dropped since F120 (2.2.0), like the server does; to remove at 3.0.
       "no-ratings": { type: "boolean" },
       "no-update-check": { type: "boolean" },
+      // F165-05: as the server accepts it, so the command that rewrites a registration with it works.
+      "no-history": { type: "boolean" },
       // ponytail: --from installs from an npm pack .tgz, to try install before the release (F23-10).
       from: { type: "string" },
       // F150-07: the launcher's flag (ADR D10), and the replacement of a registration from a clone.
       "no-auto-update": { type: "boolean" },
       force: { type: "boolean" },
+      drop: { type: "string", multiple: true },
       tokensave: { type: "boolean" },
       "no-tokensave": { type: "boolean" },
     },
   });
   // F150: only the user scope; the old per-project registrations are found by doctor.
   if (values.project || values.local) throw new Error(T.setup.noProjectScope);
-  if (mode === "add" && (values.from || values["no-auto-update"] || values.tokensave || values["no-tokensave"])) throw new Error(T.setup.onlyInstall);
+  if (mode === "add" && (values.from || values["no-auto-update"] || values.drop || values.tokensave || values["no-tokensave"])) throw new Error(T.setup.onlyInstall);
   if (values.tokensave && values["no-tokensave"]) throw new Error(T.setup.tokensaveBoth);
+  const drop = values.drop ?? [];
+  if (!drop.every((name) => DROPPABLE.includes(name))) throw new Error(T.setup.badDrop(DROPPABLE.join(", ")));
   const flags: string[] = [];
   if (values.lang !== undefined) {
     if (!isLang(values.lang)) throw new Error(T.server.langInvalid(values.lang));
@@ -248,8 +412,9 @@ function setupArgs(mode: "add" | "install", args: string[]): SetupArgs {
   if (values.panel) flags.push("--panel");
   if (values["no-panel"]) flags.push("--no-panel");
   if (values["no-update-check"]) flags.push("--no-update-check");
+  if (values["no-history"]) flags.push("--no-history");
   if (values["no-auto-update"]) flags.push("--no-auto-update");
-  return { flags, from: values.from, force: values.force ?? false, tokensave: values["no-tokensave"] ? false : values.tokensave };
+  return { flags, from: values.from, force: values.force ?? false, drop: drop.map((name) => `--${name}`), tokensave: values["no-tokensave"] ? false : values.tokensave };
 }
 
 type Say = (line?: string) => void;
@@ -269,34 +434,60 @@ function installGlobally(deps: SetupDeps, from: string | undefined, say: Say): s
   return root;
 }
 
-/** Registers `command` in Claude Code in place of an entry of the same scope; false if it failed (already said why). */
+export type Connected = { state: "same" } | { state: "added"; replaced: boolean } | { state: "missing" } | { state: "refused"; detail: string };
+
+/**
+ * The variables of an entry, as options of `claude mcp add`: before --scope, because --env takes every word that follows it.
+ * ponytail: for the length of the command they are in the process arguments, visible to other users of the same computer
+ * (risk accepted by the user, SEC-161-36, as SEC-CFG-04 in client-config.ts).
+ */
+function envArgs(entry: unknown): string[] {
+  const env = (entry as { env?: unknown } | null | undefined)?.env;
+  if (typeof env !== "object" || env === null) return [];
+  return Object.entries(env).flatMap(([name, value]) => (typeof value === "string" ? ["--env", `${name}=${value}`] : []));
+}
+const addCommand = (scope: Scope, command: readonly string[], entry: unknown) => ["mcp", "add", ...envArgs(entry), "--scope", scope, NAME, "--", ...command];
+
+/**
+ * Registers `command` in place of `entry`, the registration of the same scope: one that is already that command is not
+ * touched, one to replace keeps its variables (UX-161-19).
+ */
+export function connect(run: SetupDeps["run"], scope: Scope, command: readonly string[], entry: unknown): Connected {
+  const now = entry as { command?: unknown; args?: unknown } | null | undefined;
+  if (Array.isArray(now?.args) && JSON.stringify([now.command, ...now.args]) === JSON.stringify(command)) return { state: "same" };
+  const removed = run("claude", ["mcp", "remove", NAME, "--scope", scope]);
+  if (removed.missing) return { state: "missing" };
+  const added = run("claude", addCommand(scope, command, entry));
+  return added.status === 0 ? { state: "added", replaced: removed.status === 0 } : { state: "refused", detail: (added.stderr || added.stdout).trim() };
+}
+
+/** `connect` for the terminal; false if it failed (already said why). */
 function register(deps: SetupDeps, scope: Scope, command: string[], version: string, say: Say): boolean {
-  const addArgs = ["mcp", "add", "--scope", scope, NAME, "--", ...command];
+  const entry = deps.userEntry?.();
   const manual = () => {
     say(T.setup.manual);
-    say(`  ${shown(["claude", ...addArgs])}`);
+    say(`  ${shown(["claude", ...addCommand(scope, command, entry)])}`);
   };
-  const removed = deps.run("claude", ["mcp", "remove", NAME, "--scope", scope]);
-  if (removed.missing) {
+  const done = connect(deps.run, scope, command, entry);
+  if (done.state === "missing") {
     say(T.setup.noClaude);
     manual();
     say(T.setup.otherClients);
     return false;
   }
-  const added = deps.run("claude", addArgs);
-  if (added.status !== 0) {
+  if (done.state === "refused") {
     say(T.setup.addFailed);
-    if ((added.stderr || added.stdout).trim()) say((added.stderr || added.stdout).trim());
+    if (done.detail) say(done.detail);
     manual();
     return false;
   }
-  say(T.setup.registered(version, T.setup.scope[scope], removed.status === 0));
+  say(done.state === "same" ? T.setup.same : T.setup.registered(version, T.setup.scope[scope], done.replaced));
   say(T.setup.command(shown(command)));
   return true;
 }
 
 /** The entries in the other scopes are reported; one with the name before F54 in the same scope is removed. */
-function otherEntries(deps: SetupDeps, scope: Scope, say: Say): void {
+export function otherEntries(deps: Pick<SetupDeps, "registered" | "run">, scope: Scope, say: Say): void {
   for (const other of deps.registered?.(NAME).filter((s) => s !== scope) ?? []) say(T.setup.otherScope(T.setup.scope[other], NAME, other));
   for (const old of deps.registered?.(LEGACY) ?? []) {
     if (old !== scope) say(T.setup.otherScope(T.setup.scope[old], LEGACY, old));
@@ -326,9 +517,38 @@ async function launcherCommand(deps: SetupDeps, root: string, flags: string[], s
     return undefined;
   }
   say(T.setup.launcherReady(setup.first.version));
+  if (setup.first.kept) say(T.setup.launcherKept(VERSION, setup.first.version, setup.first.message.replace(/\p{Cc}/gu, " ")));
   if (!setup.node.stable) say(T.setup.nodeUnstable(setup.node.node));
   say(flags.includes("--no-auto-update") ? T.setup.autoUpdateOff : T.setup.autoUpdateOn);
   return { command: [setup.node.node, setup.start, ...flags], version: setup.first.version };
+}
+
+/**
+ * F161-15 (R-161-24): the icon and the panel, by the version just registered; without a terminal only their commands.
+ * F165-06: the first installation (`first`) asks whether to use the panel; a panel already off is only said.
+ */
+async function panelStep({ icon, ask, isOff, turnOff }: PanelDeps, run: SetupDeps["run"], base: string[], first: boolean, say: Say): Promise<void> {
+  const t = T.setup;
+  if (await isOff()) return say(t.panelStaysOff);
+  if (!ask) {
+    if (icon) say(t.iconByHand);
+    say(t.panelByHand);
+    return say(t.panelIsOn);
+  }
+  if (first) {
+    for (const line of t.panelAbout(shownHistoryPath, MAX_DAYS)) say(line);
+    const use = await ask(t.panelUse);
+    // Ctrl-C or Ctrl-D is not a choice: the panel stays as it is.
+    if (use === undefined) return say(t.panelIsOn);
+    if (!use) {
+      if (await turnOff(say)) say(t.panelOff);
+      return;
+    }
+  }
+  if (!icon) return say(t.panelByHand);
+  if (!first && !(await ask(t.panelQuestion))) return;
+  const [node, ...script] = base;
+  for (const args of [["--icon"], []]) run(node!, [...script, "panel", ...args, "--lang", lang], { show: true });
 }
 
 /** Runs the command; returns the exit code. */
@@ -350,16 +570,24 @@ export async function runSetup(mode: "add" | "install", args: string[], deps: Se
     say(T.setup.sourceKept(mode));
     return 1;
   }
+  const before = deps.userEntry?.();
   const root = mode === "install" ? installGlobally(deps, options.from, say) : "";
   if (root === undefined) return 1;
-  const viaLauncher = mode === "install" ? await launcherCommand(deps, root, options.flags, say) : undefined;
-  const command = viaLauncher?.command ?? serverCommand(mode, deps.platform, options.flags, root);
+  const flags = mergeFlags(before, options.flags, options.drop);
+  const viaLauncher = mode === "install" ? await launcherCommand(deps, root, flags, say) : undefined;
+  const command = viaLauncher?.command ?? serverCommand(mode, deps.platform, flags, root);
+  const kept = flags.slice(0, flags.length - options.flags.length);
+  if (kept.length > 0) say(T.setup.kept(shown(kept)));
   if (!register(deps, "user", command, viaLauncher?.version ?? VERSION, say)) return 1;
+  for (const option of options.drop) say(entryArgs(before).some((arg) => bare(arg) === option) ? T.setup.dropped(option) : T.setup.notThere(option));
   otherEntries(deps, "user", say);
   if (mode === "install" && deps.tokensave && options.tokensave !== false) {
     const { tokensaveStep } = await import("./tokensave.ts");
     await tokensaveStep(options.tokensave === true, deps.tokensave, say);
   }
   say(T.setup.restart);
+  // `--panel` is a choice too; `--no-panel` is read back from the registration.
+  const first = before === undefined && !options.flags.includes("--panel");
+  if (mode === "install" && deps.panel) await panelStep(deps.panel, deps.run, command.slice(0, 2), first, say);
   return 0;
 }

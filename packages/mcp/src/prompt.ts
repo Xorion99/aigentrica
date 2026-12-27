@@ -4,7 +4,7 @@ import { isExpired, type Agent, type Card, type Department, type Section } from 
 import { T } from "./texts/index.ts";
 
 /** Server version, equal to the one in package.json (prompt.test.ts checks it). */
-export const VERSION = "2.19.0";
+export const VERSION = "2.23.0";
 
 /**
  * A department of the --agents team. It has no `director`: with a filtered department the director may be outside the
@@ -68,6 +68,20 @@ export function selectSquad(catalog: readonly Department[], spec?: string, form 
     .filter((d) => d.agents.length > 0);
 }
 
+/** Why a squad cannot be saved, naming what is not recognised, for the panel's page and `projects agents`; undefined if it can. */
+export function squadProblem(catalog: readonly Department[], agents: string): string | undefined {
+  const names = agents.split(",").map((name) => name.trim()).filter((name) => name !== "");
+  if (names.length === 0) return T.settings.squadEmpty;
+  const unknown = names.filter((name) => {
+    try {
+      return selectSquad(catalog, name).length === 0;
+    } catch {
+      return true;
+    }
+  });
+  return unknown.length > 0 ? T.settings.squadUnknown(unknown.join(", ")) : undefined;
+}
+
 /** The line the agent introduces itself with: «AISA-02 · ALTAIR — Senior Software Architect, department AISA (Software)». */
 export function introLine({ department, agent }: Found): string {
   return T.prompt.intro(codeName(agent), agent.role, department.code, department.name);
@@ -91,7 +105,7 @@ export function today(): string {
 }
 
 /** The cards an agent can read (F125): its department's, then those of other departments linked to it. */
-function libraryOf(department: SquadDepartment): Card[] {
+export function libraryOf(department: SquadDepartment): Card[] {
   return [...department.library, ...department.linked];
 }
 

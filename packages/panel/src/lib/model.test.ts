@@ -42,7 +42,7 @@ import {
   type TaskState,
   type PanelQuestion,
 } from "./model.ts";
-import { byState, citedFindings, filterTasks, lanes, phaseGroup, planTasks, progress } from "./model.ts";
+import { byState, citedFindings, filterTasks, lanes, phaseGroup, phaseSteps, planTasks, progress, searchPhases, taskCounts } from "./model.ts";
 import { conversation, decisionRows, filterDecisions, projectState, sessionSource, unreadCount, usedDepartments, type AnsweredQuestion, type PanelGlobal } from "./model.ts";
 import { groupOf, href, parseHash, parseInspect, withInspect, agentTab, AGENT_TABS, GROUPS, TOP_VIEWS, VIEWS } from "./route.ts";
 
@@ -436,6 +436,9 @@ test("projects (F80): tasks of every phase, progress without cancelled, filters,
   assert.deepEqual(filterTasks(all, { dept: "AIWDA", state: "blocked" }).map((x) => x.id), ["F2-01"]);
   assert.deepEqual(filterTasks(all, { q: "aiwda-03" }).map((x) => x.id), ["F2-01"], "search finds agents");
   assert.deepEqual(filterTasks(all, { phase: "F1" }).length, 2);
+  assert.deepEqual(filterTasks(all, { state: "open" }).map((x) => x.id), ["F2-01", "F2-02"], "open: neither done nor cancelled (F167)");
+  assert.deepEqual(taskCounts(all, { dept: "AISA", state: "done" }, "state", ["open", "done"]), { "": 1, open: 1, done: 0 }, "the filter counted is left out, the others stay");
+  assert.equal(new Set(planTasks([plan[0]!, { ...plan[1]!, detail: { ...plan[1]!.detail!, tasks: [task("F2-01", "todo"), task("F2-01", "todo")] } }]).map((x) => x.key)).size, 4, "an id written twice has two keys");
   assert.deepEqual(byState(all).map((c) => [c.state, c.items.length]), [["todo", 1], ["inProgress", 0], ["blocked", 1], ["inReview", 0], ["done", 1], ["cancelled", 1]]);
   assert.deepEqual(lanes(all, "phase").map((l) => [l.key, l.items.length]), [["F1", 2], ["F2", 2]]);
   assert.deepEqual(lanes(all, "dept").map((l) => [l.key, l.items.length]), [["AISA", 1], ["AIWDA", 1], ["", 3]], "two departments, two lanes; none last");
@@ -444,6 +447,34 @@ test("projects (F80): tasks of every phase, progress without cancelled, filters,
   assert.deepEqual(citedFindings(all[2]!, [finding("SEC-01"), finding("SEC-1"), finding("")]).map((f) => f.id), ["SEC-01"], "whole ids only, phase findings never");
   assert.deepEqual(plan.map((p) => phaseGroup(p, "F9")), ["completed", "open", "next"]);
   assert.equal(phaseGroup({ id: "F3", status: "da fare" }, "F3"), "open", "the server's open phase");
+});
+
+test("Plan's navigation (F167): first six, dots, last three, the phase shown between two dots; ten or fewer are all there", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `F${i}`);
+  const row = (n: number, shown?: string, head?: number, tail?: number) => phaseSteps(ids(n), shown, head, tail).map((s) => ("id" in s ? s.id : `${s.from}…${s.to}`)).join(" ");
+  assert.equal(row(0), "");
+  assert.equal(row(1, "F0"), "F0");
+  assert.equal(row(10, "F4"), "F0 F1 F2 F3 F4 F5 F6 F7 F8 F9");
+  assert.equal(row(10, "F4", 2, 2), row(10), "on a phone too: the row wraps");
+  assert.equal(row(11, "F10"), "F0 F1 F2 F3 F4 F5 F6…F7 F8 F9 F10");
+  assert.equal(row(11, "F6"), "F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10", "a single missing phase is shown, not dots");
+  assert.equal(row(167, "F166"), "F0 F1 F2 F3 F4 F5 F6…F163 F164 F165 F166");
+  assert.equal(row(167, "F80"), "F0 F1 F2 F3 F4 F5 F6…F79 F80 F81…F163 F164 F165 F166");
+  assert.equal(row(167, "F6"), "F0 F1 F2 F3 F4 F5 F6 F7…F163 F164 F165 F166");
+  assert.equal(row(167, "F80", 2, 2), "F0 F1 F2…F79 F80 F81…F164 F165 F166");
+  assert.equal(row(167), "F0 F1 F2 F3 F4 F5 F6…F163 F164 F165 F166", "no phase in progress: none added");
+  assert.equal(row(167, "F900"), row(167));
+});
+
+test("the phase selector (F167): in progress first, then the latest; the number wins over the text", () => {
+  const phases = ["Base", "Città", "Ordini del 2080"].map((summary, i) => ({ id: `F${i}`, summary })).concat({ id: "F80", summary: "Pagamenti" }, { id: "F180", summary: "Resi" });
+  const find = (q: string, open?: string) => searchPhases(phases, q, open).map((p) => p.id);
+  assert.deepEqual(find("", "F1"), ["F1", "F180", "F80", "F2", "F0"]);
+  assert.deepEqual(find(""), ["F180", "F80", "F2", "F1", "F0"]);
+  assert.deepEqual(find("80", "F1"), ["F80", "F180", "F2"]);
+  assert.deepEqual(find(" f80 "), ["F80"]);
+  assert.deepEqual(find("citta"), ["F1"], "accents and case do not count");
+  assert.deepEqual(find("900"), []);
 });
 
 test("cowork (F81): conversation oldest first, answers after their question, channels by department and agent, unread", () => {
