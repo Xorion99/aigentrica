@@ -4,6 +4,33 @@
 
 Please do not open a public issue. Use GitHub's private vulnerability reporting on this repository (Security › Report a vulnerability). Describe the problem and how to reproduce it; do not include credentials or personal data.
 
+## Supported versions
+
+Only the latest version of `@aigentrica/mcp` on npm gets security fixes. A fix comes out as a new version; older versions are not patched.
+
+## What AIgentrica can reach
+
+- **The server** is a program on your computer that your client starts and talks to over stdio. It opens no port to the network, calls no models and uses no API keys. Your client sends what the model reads to the model provider.
+- **What leaves your computer** is listed command by command in [What stays on your computer](packages/mcp/README.md#what-stays-on-your-computer): mainly the version check and updates (npm and Sigstore), and GitHub for a project you connect. There is no telemetry.
+- **The panel** listens only on `127.0.0.1`. It needs a secret that becomes an `HttpOnly`, `SameSite=Strict` cookie, checks the `Host` of every request, and accepts writes only as JSON from its own origin. Its own pages load nothing from other sites. Two sandboxed frames can: the preview of a design screen, which may load Tailwind's CDN and Google Fonts, and your project's app in the Dev Room, served from localhost, which loads whatever it asks for. Connect only apps whose code you trust.
+- **The terminal in the panel** (macOS and Windows) is your own shell, with your permissions. The first terminal in a browser, after each start of the panel, asks for a 6-digit code shown only in a system window.
+- **GitHub tokens** are stored only in the system keychain (macOS and Linux), never in a file or an environment variable. On Windows they are not stored.
+
+## What `init` writes
+
+`init` writes the files of the [new project](packages/mcp/README.md#new-project) in the folder you choose and adds the project to the registry in `~/.aigentrica/`. Outside a git repository it also makes the first commit. In a new project, if even one of its files already exists, it writes nothing. By default `.claude/settings.json` holds the hooks, the confirmation rules and rules that deny Claude Code access to `~/.aigentrica/` and to the keychain commands. Those rules match commands and file tools: a script can get around them. `--no-confirm` leaves out both the confirmation and the deny rules.
+
+## What blocks and what advises
+
+Most controls are advice to the model or prompts of your client, not a security boundary: see [What blocks and what advises](packages/mcp/README.md#what-blocks-and-what-advises). In Codex, confirmations and the Stop hook are advisory: see the [Codex guide](learn/codex.md).
+
+## Out of scope
+
+- What the model writes, decides or runs, and prompt injection in the files it reads, unless AIgentrica's code lets it pass one of the limits above.
+- Vulnerabilities of your client, the model provider, GitHub, npm or [tokensave](packages/mcp/README.md#tokensave): report them to their authors.
+- An attacker who already runs programs as your user on your computer. Commands run by the model fall under the first point instead.
+- Settings you change yourself, such as removing the confirmation rules.
+
 ## Automatic updates and what they trust
 
 Since 2.13.0 `install` registers a small launcher in `~/.aigentrica/launcher` that updates AIgentrica by itself. Every 6 hours it asks `registry.npmjs.org` for the latest `@aigentrica/mcp`, waits at least 24 hours after publication, and installs a version only if:
