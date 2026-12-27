@@ -2,6 +2,23 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.22.0 — 2026-12-27
+
+### Added
+- **Settings for each project.** A project can have a language, a squad and a panel of its own, on or off, over the common ones. Choose them in the panel, System › This project's settings, or with `aigentrica-mcp projects lang`, `projects agents` and `projects panel`; `common` goes back to the common value. They apply from the next session, and nothing is written in the project's folder. F166.
+- **One GitHub token for each owner.** If your projects belong to different accounts or organisations, save a token for each one, in the panel or with `aigentrica-mcp token set github --owner <owner>`: every project uses its own owner's. The token you already have still works for the owners without one. An owner's token that has expired, or that GitHub refuses, is never replaced by another. F166.
+- **A Stitch key for each project**, in System › This project's settings; without it the project uses the common one. In a git repository it applies to the whole repository. F166.
+- `status`, `doctor` and the panel say where language, squad and panel come from. `doctor` warns when a repository's `.mcp.json` registers AIgentrica with options, or a Stitch entry of its own. F166.
+
+### Changed
+- The approval of a write on GitHub shows the owner and the token it will use. If that token changes before your ok, the approval is no longer valid. F166.
+- `token set` checks a token only on the repositories it is for. F166.
+- `projects lang <project> common` replaces `none`, which still works. F166.
+- `init` also stops Claude Code from running `secret-tool search`, which on Linux prints the secrets. In a project you already have, run `init` again to add the rule. F166.
+
+### Fixed
+- `status`, `doctor` and the panel did not see a server registered with local scope when you were in a subfolder or in a worktree of the repository. F166.
+
 ## 2.21.0 — 2026-12-26
 
 ### Added

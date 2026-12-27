@@ -2,6 +2,23 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.22.0 — 2026-12-27
+
+### Nuovo
+- **Impostazioni per ogni progetto.** Un progetto può avere lingua, squadra e pannello suoi, acceso o spento, sopra quelli comuni. Li scegli nel pannello, in Sistema › Impostazioni di questo progetto, o con `aigentrica-mcp projects lang`, `projects agents` e `projects panel`; `common` torna al valore comune. Valgono dalla prossima sessione e nella cartella del progetto non si scrive niente. F166.
+- **Un token GitHub per ogni proprietario.** Se i tuoi progetti sono di account o organizzazioni diverse, salva un token per ciascuno, dal pannello o con `aigentrica-mcp token set github --owner <proprietario>`: ogni progetto usa quello del suo proprietario. Il token che hai già continua a valere per i proprietari che non ne hanno uno. Il token di un proprietario scaduto, o rifiutato da GitHub, non viene mai sostituito da un altro. F166.
+- **Una chiave di Stitch per ogni progetto**, in Sistema › Impostazioni di questo progetto; senza, il progetto usa quella comune. In un repository git vale per tutto il repository. F166.
+- `status`, `doctor` e il pannello dicono da dove vengono lingua, squadra e pannello. `doctor` avvisa se il `.mcp.json` di un repository registra AIgentrica con opzioni, o una voce Stitch sua. F166.
+
+### Cambiato
+- L'approvazione di una scrittura su GitHub mostra il proprietario e il token che userà. Se quel token cambia prima del tuo ok, l'approvazione non vale più. F166.
+- `token set` verifica un token solo sui repository a cui serve. F166.
+- `projects lang <progetto> common` sostituisce `none`, che funziona ancora. F166.
+- `init` vieta a Claude Code anche `secret-tool search`, che su Linux mostra i segreti. In un progetto che hai già, rilancia `init` per aggiungere la regola. F166.
+
+### Corretto
+- `status`, `doctor` e il pannello non vedevano un server registrato con ambito local se eri in una sottocartella o in un worktree del repository. F166.
+
 ## 2.21.0 — 2026-12-26
 
 ### Nuovo

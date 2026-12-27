@@ -67,8 +67,8 @@ test("panel off before 2.21.0: the tools answer at once, nothing is kept, the no
     assert.equal(readChoice(data(home)), "told");
 
     assert.deepEqual(await call("ask_user", question), [en.server.panelOff.askUser]);
-    assert.deepEqual(await call("open_panel"), [en.server.panelOff.openPanel]);
-    assert.deepEqual(await call("design", { action: "brief", project: "shop", text: "x" }), [en.design.panelOff]);
+    assert.deepEqual(await call("open_panel"), [en.server.panelOff.openPanel("aigentrica-mcp panel --on")]);
+    assert.deepEqual(await call("design", { action: "brief", project: "shop", text: "x" }), [en.design.panelOff("aigentrica-mcp panel --on")]);
     assert.equal(existsSync(join(home, "design")), false, "design did nothing");
     assert.deepEqual(await call("report", { id: "AISA-02", summary: "Done." }), [en.server.report.unsaved("AISA-02 · ALTAIR")]);
     assert.equal((await client.callTool({ name: "report", arguments: { id: "AISA-03", summary: "Done." } })).isError, true, "not loaded");

@@ -41,6 +41,8 @@ export const time = (iso: string | Date) => new Date(iso).toLocaleTimeString(t.l
 export const date = (iso: string) => new Date(iso).toLocaleDateString(t.locale);
 /** A calendar day YYYY-MM-DD (a token's expiry, UTC as the server counts it): «20 marzo 2027» (CANOPUS-03). */
 export const day = (ymd: string) => new Date(ymd).toLocaleDateString(t.locale, { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+/** «shop, blog and docs», in the language of the texts. */
+export const list = (names: readonly string[]) => new Intl.ListFormat(t.locale).format(names);
 export const tokens = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toLocaleString(t.locale, { maximumFractionDigits: 1 })} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : num(n);
 export const pct = (n: number) => `${Math.round(n * 100)}%`;

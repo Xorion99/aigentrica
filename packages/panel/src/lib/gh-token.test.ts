@@ -21,3 +21,9 @@ test("#39: «Token saved» introduces only the lists that follow", () => {
     assert.ok(g.savedText("1 Jan", true, true).length > g.savedText("1 Jan", true, false).length);
   }
 });
+
+test("F166-07: a token names its owner or is the common one; the repositories to select are all those of the owner's projects", () => {
+  assert.deepEqual([it.ghToken.name("github", "acme"), it.ghToken.inText(it.ghToken.name("github.write", null))], ["Token di lettura di acme", "il token di scrittura comune"]);
+  assert.deepEqual([en.ghToken.inText(en.ghToken.name("github", "acme")), en.ghToken.inText(en.ghToken.name("github.write", null))], ["acme's read token", "the common write token"]);
+  for (const { ghToken: g } of [en, it]) assert.match(g.pick(["o/a", "o/b", "o/a", "o/c"]), /: o\/a, o\/b (and|e) o\/c\.$/);
+});

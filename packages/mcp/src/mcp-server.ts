@@ -36,6 +36,7 @@ import { agentSession, sessionPanel, type Panel } from "./panel.ts";
 import { ensurePanel, otherPanel } from "./panel-process.ts";
 import { startSession } from "./sessions.ts";
 import { readCodeLink } from "./project.ts";
+import { effective, settingsProblem, shownSettingsPath } from "./project-settings.ts";
 import { agentList, agentSummary, agentText, codeName, findAgent, libraryRead, promptName, selectSquad, today, VERSION, type Found, type SquadDepartment } from "./prompt.ts";
 import { lang, T } from "./texts/index.ts";
 import { fetchLatest, installKind, isNewer, launcherLatest, registryUrl, updateMessage } from "./update.ts";
@@ -87,9 +88,26 @@ if (configUsable) {
   }
   if (invalid) process.stderr.write(`aigentrica: ${T.server.configIgnored(shownPath, invalid)}\n`);
 }
-const settings: Config = { ...DEFAULTS, ...saved, ...flags };
-const spec = flags.agents ?? (settings.agents || undefined);
-const { panel: withPanel, updateCheck: withUpdateCheck } = settings;
+// F166-04: the project's own settings come before the flags. An unusable file, or a squad this catalogue does not have,
+// is left out with one line on stderr.
+const settingsRefused = settingsProblem();
+if (settingsRefused) process.stderr.write(`aigentrica: ${settingsRefused}\n`);
+function ownSquad(agents: string): boolean {
+  try {
+    selectSquad(full, agents || undefined, true);
+    return true;
+  } catch (error) {
+    process.stderr.write(`aigentrica: ${shownSettingsPath}: ${reason(error)}\n`);
+    return false;
+  }
+}
+const inEffect = effective(homedir(), flags, process.cwd(), ownSquad, saved ?? null);
+const spec = inEffect.agents.from === "command" ? inEffect.agents.value : inEffect.agents.value || undefined;
+const withPanel = inEffect.panel.value;
+// F166-08: `panel --on` does not reach a project whose own settings turn the panel off.
+const panelOn = inEffect.panel.from === "project" ? `aigentrica-mcp projects panel ${inEffect.panel.project} on` : "aigentrica-mcp panel --on";
+const withUpdateCheck = inEffect.updateCheck.value;
+const withHistory = inEffect.history.value;
 
 let catalog: SquadDepartment[];
 try {
@@ -133,7 +151,7 @@ try {
 /** The history of this session if it is recorded (F82; F165: without the page only by the user's choice). */
 function sessionHistory(page: boolean): History | undefined {
   try {
-    return pruned && historyActive({ history: settings.history, panel: page }) ? openHistory(realRoot(process.cwd()), homedir(), started, session) : undefined;
+    return pruned && historyActive({ history: withHistory, panel: page }) ? openHistory(realRoot(process.cwd()), homedir(), started, session) : undefined;
   } catch {
     return undefined;
   }
@@ -141,7 +159,9 @@ function sessionHistory(page: boolean): History | undefined {
 
 let panel: Panel | undefined;
 let history: History | undefined;
-if (withPanel && (panelAllowed || flags.panel)) {
+/** F166-04: --panel is what turned it on, not the project's own settings. */
+const panelAsked = withPanel && inEffect.panel.from === "command";
+if (withPanel && (panelAllowed || panelAsked)) {
   try {
     const root = realRoot(process.cwd());
     const stopSession = startSession(root, session, homedir(), started);
@@ -160,7 +180,7 @@ if (withPanel && (panelAllowed || flags.panel)) {
         });
     }
   } catch (error) {
-    if (flags.panel) fail(T.server.panelFailed(reason(error)));
+    if (panelAsked) fail(T.server.panelFailed(reason(error)));
     process.stderr.write(`aigentrica: ${T.server.panelSkipped(reason(error).replace(/\p{Cc}/gu, " "))}\n`);
   }
 }
@@ -232,7 +252,7 @@ function savedNow(): Config | undefined {
 
 /** F165-07 (PRIV-165-04): on in the file, but nothing is recorded, because the panel is off and the user never chose it. */
 function historyUnchosen(config: Config): boolean {
-  const page = fixed.has("panel") ? settings.panel : config.panel;
+  const page = flags.panel ?? config.panel;
   return !fixed.has("history") && config.history && !page && !historyActive({ history: true, panel: false });
 }
 
@@ -330,7 +350,7 @@ let panelShown = false;
 let closedNoticed = false;
 let otherNoticed = false;
 // F165 (PRIV-165-01): with the first answer and not at startup, or a session that never calls AIgentrica would use it up.
-let historyNoticed = !panelOff || !settings.history;
+let historyNoticed = !panelOff || !withHistory;
 
 /** F140-07: the notice for a panel of a version this session cannot use, null if the panel is usable or off. */
 function panelMismatch(): string | null {
@@ -586,7 +606,7 @@ function registerPanelTools(panel: Panel | undefined) {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => {
-      if (!panel) return remind({ content: [{ type: "text", text: off.openPanel }] });
+      if (!panel) return remind({ content: [{ type: "text", text: off.openPanel(panelOn) }] });
       panelShown = true;
       // F151-11: the address, with a one-time code, only if the browser did not start (the user's choice, 2026-12-23).
       const opened = await panel.open();
@@ -679,7 +699,7 @@ function registerPanelTools(panel: Panel | undefined) {
     },
   );
 
-  registerDesign(server, { panel, wait: WAIT_WITHOUT_PROGRESS_MS, panelMismatch, toldMismatch, showPanel, remind });
+  registerDesign(server, { panel, panelOn, wait: WAIT_WITHOUT_PROGRESS_MS, panelMismatch, toldMismatch, showPanel, remind });
 }
 
 await server.connect(new StdioServerTransport());

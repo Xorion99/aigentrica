@@ -97,6 +97,8 @@ export const DENY_RULES = [
   "Bash(security -i:*)",
   // F142-06 BETELGEUSE-01: the same on Linux, where secret-tool asks nothing (W11).
   "Bash(secret-tool lookup:*)",
+  // F166-05 (K12): it prints the secrets too.
+  "Bash(secret-tool search:*)",
   "Bash(secret-tool clear:*)",
   "Bash(secret-tool store:*)",
 ];

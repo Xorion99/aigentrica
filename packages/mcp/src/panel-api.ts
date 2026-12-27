@@ -10,7 +10,7 @@ import { request as httpsRequest } from "node:https";
 import { join, posix, win32 } from "node:path";
 import { appAddress, appUrl, frameAllowed, type AppAddress, type AppCheck } from "./app-frame.ts";
 import { checkProject, formatIssue } from "./check.ts";
-import { stitchScope, type clientWriter, type ConfigResult, type Run } from "./client-config.ts";
+import { commonStitch, stitchScope, type clientWriter, type ConfigResult, type Run } from "./client-config.ts";
 import type { Department } from "./catalog.ts";
 import { listDesigns, readRevision } from "./design.ts";
 import { configured, localState, resolveState } from "./github.ts";
@@ -18,11 +18,11 @@ import { planFreshness } from "./plan-git.ts";
 import { historyDir, lastTaskId, projectKey, MAX_DAYS, MAX_SESSIONS, projectHistory, shownHistoryPath, type PastQuestion } from "./history.ts";
 import { changedAt, PREVIEW_HEADERS, send, withForward, type Activity, type CatalogEntry } from "./panel.ts";
 import { isClosedFinding, readAuditFinding, readDecisions, readFullPlan, readPlan, readProject, type State } from "./project.ts";
-import { addProject, defaultName, readRegistry, rootProblem, setProjectLang, type Project } from "./projects.ts";
+import { addProject, defaultName, readRegistry, registryProblem, rootProblem, setProjectLang, type Project } from "./projects.ts";
 import { codeName, VERSION } from "./prompt.ts";
 import { pendingQuestions, type QuestionFile } from "./questions.ts";
 import { liveSessions, otherSessions, type SessionFile } from "./sessions.ts";
-import { clientServers } from "./setup.ts";
+import { clientServers, repositoryRoot } from "./setup.ts";
 import type { ApplyResult, Item } from "./migrate.ts";
 import { T, type Lang } from "./texts/index.ts";
 import type { InstallKind } from "./update.ts";
@@ -31,8 +31,8 @@ import { claudeProjectDir, subagentRuns, usageReport } from "./usage.ts";
 export interface ApiContext {
   home: string;
   catalog: readonly CatalogEntry[];
-  /** The history setting of config.json: off, the panel has no agents or activity to show (§2.9). */
-  historyOn: boolean;
+  /** Whether sessions are recorded, in one project (F166-07: its own panel counts) or as the common values say: if not, there are no agents or activity to show (§2.9). */
+  historyOn: (root?: string) => boolean;
   /** The registry's newer version, once known (the panel's own check, with updateCheck on). */
   latest: () => string | undefined;
   update: () => string | undefined;
@@ -177,7 +177,7 @@ export async function panelState(ctx: ApiContext, id: string | null, refresh = f
     update: ctx.update() ?? null,
     restart: ctx.installed?.() ?? null,
     // F82, PRIV-HIST-06: the page always says whether the history is on, where and for how long.
-    history: { on: ctx.historyOn, path: shownHistoryPath, days: MAX_DAYS, sessions: MAX_SESSIONS },
+    history: { on: ctx.historyOn(current?.root), path: shownHistoryPath, days: MAX_DAYS, sessions: MAX_SESSIONS },
     registry: "error" in read ? read.error : "ok",
     // F140-07: live sessions whose files this panel cannot read, by their package version.
     otherSessions: otherSessions(home, now),
@@ -200,8 +200,9 @@ const keychainless = async (root: string, state: State) => (state.keychain === f
 
 async function projectState(ctx: ApiContext, p: Resolved, live: SessionFile[], refresh: boolean) {
   const history = projectHistory(p.id, ctx.home);
+  const recorded = ctx.historyOn(p.root);
   const sessions = live
-    .map((s) => ({ session: s.session, startedAt: s.startedAt, packageVersion: s.packageVersion, activity: ctx.historyOn ? (history.session(s.session)?.activity ?? []) : ([] as Activity[]) }))
+    .map((s) => ({ session: s.session, startedAt: s.startedAt, packageVersion: s.packageVersion, activity: recorded ? (history.session(s.session)?.activity ?? []) : ([] as Activity[]) }))
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
   const firstStart = Math.min(...live.map((s) => Date.parse(s.startedAt)));
   // Claude Code's subagents since the oldest live session (F34-06): the project's folder of Claude Code is one for all.
@@ -218,7 +219,7 @@ async function projectState(ctx: ApiContext, p: Resolved, live: SessionFile[], r
   // The Projects views read /api/plan again when plan/ changes or GitHub is read again (F80-02, F141-06).
   const planAt = Math.max(cached.planAt, cached.github ? cached.readAt : 0);
   // F39-02: plan/ changed while sessions run and none of them loaded an agent.
-  const noAgent = live.length > 0 && ctx.historyOn && sessions.every((s) => s.activity.length === 0) && planAt > firstStart;
+  const noAgent = live.length > 0 && recorded && sessions.every((s) => s.activity.length === 0) && planAt > firstStart;
   const project = { ...(await readProject(p.root, lastTaskId(p.root, ctx.home), state)), root: p.root, problems: list("error"), contradictions: list("contradiction") };
   return { ...base, project, source, planAt, designAt: changedAt(p.root, "design"), noAgent };
 }
@@ -302,16 +303,23 @@ export async function projectRoute(ctx: ApiContext, path: string, q: URLSearchPa
   }
   // F118-04: Stitch in Claude Code's configuration for this folder; scopes only (SEC-CFG-06). F150-09: no more version.
   const servers = clientServers(ctx.home, p.root);
-  return json(res, { stitch: stitchScope(servers), notice: T.design.notice.question }), true;
+  // F166-06: `common`, the scope without the project's own key; `repository`, the folder its own key is for (K10), null outside git.
+  return json(res, { stitch: stitchScope(servers), common: commonStitch(servers), repository: repositoryRoot(p.root), notice: T.design.notice.question }), true;
 }
 
-/** F118-04: Stitch in the configuration after the confirmation in the page, for the folder of a registered project. */
-export async function clientWrite(ctx: ApiContext, id: unknown, key: unknown): Promise<{ status: number; result?: ConfigResult; text?: string }> {
+/**
+ * F118-04: Stitch in the configuration after the confirmation in the page, for the folder of a registered project. Without
+ * `scope` the common key, as before F166-06; with `local` the project's own: added, changed with `replace`, or `remove`d.
+ */
+export async function clientWrite(ctx: ApiContext, { project: id, key, scope = "user", replace, remove }: { project?: unknown; key?: unknown; scope?: unknown; replace?: unknown; remove?: unknown }): Promise<{ status: number; result?: ConfigResult; text?: string }> {
   const p = typeof id === "string" ? resolveProject(ctx.home, id) : null;
   if (!p) return { status: 404, text: T.panel.unknownProject };
   if (p.missing) return { status: 409, text: T.panel.folderMissing };
-  const result = await ctx.writer(p.root).stitch(clientServers(ctx.home, p.root), key);
-  const status = result.ok ? 200 : result.reason === "bad-key" ? 400 : result.reason === "busy" || result.reason === "exists" ? 409 : 422;
+  if ((scope !== "user" && scope !== "local") || (remove === true && scope !== "local")) return { status: 400, text: T.panel.badRequest };
+  const writer = ctx.writer(p.root);
+  const servers = clientServers(ctx.home, p.root);
+  const result = await (scope === "user" ? writer.stitch(servers, key) : remove === true ? writer.dropStitch(servers) : writer.ownStitch(servers, key, replace === true));
+  const status = result.ok ? 200 : result.reason === "bad-key" ? 400 : ["busy", "exists", "ambiguous"].includes(result.reason) ? 409 : result.reason === "not-there" ? 404 : 422;
   return { status, result };
 }
 
@@ -322,7 +330,14 @@ export async function clientWrite(ctx: ApiContext, id: unknown, key: unknown): P
 export function projectLang(home: string, id: unknown, lang: unknown): { status: number; result?: { lang: Lang | null }; text?: string } {
   if (typeof id !== "string" || !(lang === null || lang === "it" || lang === "en")) return { status: 400, text: T.panel.badRequest };
   if (!resolveProject(home, id)) return { status: 404, text: T.panel.unknownProject };
-  const set = setProjectLang(home, id, lang ?? undefined);
+  let set: ReturnType<typeof setProjectLang>;
+  try {
+    set = setProjectLang(home, id, lang ?? undefined);
+  } catch (error) {
+    const problem = registryProblem(error);
+    if (problem === undefined) throw error;
+    return { status: 409, text: problem };
+  }
   if (set === undefined || set === "ambiguous") return { status: 404, text: T.panel.unknownProject };
   return { status: 200, result: { lang } };
 }

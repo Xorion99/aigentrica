@@ -23,7 +23,11 @@ import { discardAll, unsaved } from "@/lib/settings-store";
 type Scope = "user" | "project" | "local";
 /** /api/client (F118-04): Stitch only since F150-09. */
 export interface ClientState {
+  /** Where the key in effect is; `common`: without the project's own (F166-06). */
   stitch: Scope | null;
+  common: Scope | null;
+  /** The git repository the project's own key is for, subfolders and worktrees included (K10); null outside git. */
+  repository: string | null;
   /** The Stitch notice of F108-03, in the server's language (F118-07). */
   notice: string;
 }

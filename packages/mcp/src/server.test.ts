@@ -86,17 +86,17 @@ test("four read-only tools and eval, which writes only locally; no tool opens a 
   const { TOKEN_RULE } = await import("./texts/it.ts");
   assert.ok((client.getInstructions() ?? "").includes(TOKEN_RULE));
   assert.ok(text(director).includes(TOKEN_RULE));
-  assert.match(TOKEN_RULE, /Mai chiedere né accettare un token di GitHub in chat.+Sistema › GitHub › «Salva token».+suo terminale.+token set github.+revocarlo/);
+  assert.match(TOKEN_RULE, /Mai chiedere né accettare un token di GitHub in chat.+Sistema › GitHub\).+suo terminale.+token set github --owner <proprietario>.+revocarlo/);
 });
 
 test("F143-04: the token rule in both languages: no token in the chat, the command for the user's own terminal", async () => {
   const it = await import("./texts/it.ts");
   const en = await import("./texts/en.ts");
   const o = { agents: 56, departments: 5, codes: "AIBPD, AICA, AIPCA, AISA, AIWDA", example: "aibpd-01-business", exampleId: "AIBPD-01", panel: "none", report: false } as const;
-  assert.match(en.TOKEN_RULE, /Never ask for or accept a GitHub token in the chat.+System › GitHub › «Save token».+their own terminal.+token set github.+revoke/);
+  assert.match(en.TOKEN_RULE, /Never ask for or accept a GitHub token in the chat.+System › GitHub\).+their own terminal.+token set github --owner <owner>.+revoke/);
   for (const [texts, rule] of [[it.it, it.TOKEN_RULE], [en.en, en.TOKEN_RULE]] as const) {
     assert.ok(texts.server.instructions(o).includes(rule));
-    assert.match(texts.github.noToken, /token set github.+doctor/);
+    assert.match(texts.github.noToken("acme"), /token set github --owner acme .+doctor/);
   }
 });
 
@@ -271,7 +271,7 @@ test("without agents/ next to the package the server does not start: one line on
   try {
     const src = join(root, "packages", "mcp", "src");
     mkdirSync(src, { recursive: true });
-    for (const file of ["server.ts", "mcp-server.ts", "auto-update.ts", "design-tool.ts", "cases.ts", "check.ts", "client-config.ts", "credentials.ts", "github.ts", "setup.ts", "design.ts", "eval.ts", "orchestration.ts", "catalog.ts", "common-settings.ts", "config.ts", "history.ts", "history-choice.ts", "prompt.ts", "panel.ts", "app-frame.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "new-project.ts", "panel-process.ts", "plan-git.ts", "project-lang.ts", "questions.ts", "safe-node.ts", "local-files.ts", "project.ts", "projects.ts", "sessions.ts", "settings-api.ts", "state.ts", "terminal.ts", "tokensave.ts", "update.ts", "usage.ts", "via-launcher.ts", "writes.ts"]) copyFileSync(join(import.meta.dirname, file), join(src, file));
+    for (const file of ["server.ts", "mcp-server.ts", "auto-update.ts", "design-tool.ts", "cases.ts", "check.ts", "client-config.ts", "credentials.ts", "github.ts", "setup.ts", "design.ts", "eval.ts", "orchestration.ts", "catalog.ts", "common-settings.ts", "config.ts", "history.ts", "history-choice.ts", "prompt.ts", "panel.ts", "app-frame.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "new-project.ts", "panel-process.ts", "plan-git.ts", "project-lang.ts", "project-settings.ts", "questions.ts", "safe-node.ts", "local-files.ts", "project.ts", "projects.ts", "sessions.ts", "settings-api.ts", "state.ts", "switches.ts", "terminal.ts", "tokensave.ts", "update.ts", "usage.ts", "via-launcher.ts", "writes.ts"]) copyFileSync(join(import.meta.dirname, file), join(src, file));
     mkdirSync(join(src, "launcher"));
     for (const file of ["contract.ts", "files.ts", "npm.ts", "versions.ts"]) copyFileSync(join(import.meta.dirname, "launcher", file), join(src, "launcher", file));
     mkdirSync(join(src, "texts"));

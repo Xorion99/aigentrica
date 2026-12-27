@@ -17,9 +17,9 @@
 // If AIgentrica is also registered in another scope, it says so after the registration (F30-08): Claude Code uses the
 // one closest to the project and the user would see two different commands.
 import { spawnSync, type StdioOptions } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir, release } from "node:os";
-import { join, sep, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
 import type { FirstVersion, StableNode } from "./launcher-install.ts";
 import { parseArgs } from "node:util";
 import type { TokensaveDeps } from "./tokensave.ts";
@@ -186,13 +186,38 @@ export function clientServers(home: string, cwd: string, read = (path: string) =
   };
   const user = json(join(home, ".claude.json"));
   const projects = user?.projects as Record<string, unknown> | undefined;
+  const folder = repositoryRoot(cwd) ?? cwd;
   return {
     user: servers(user),
     project: servers(json(join(cwd, ".mcp.json"))),
     // On Windows Claude Code writes the folder with /, older versions with \ (F146), and the drive letter as the
     // current folder has it, c:/ or C:/ (#59): every entry of the same folder counts.
-    local: Object.assign({}, ...Object.entries(projects ?? {}).filter(([key]) => sameFolder(key, cwd)).map(([, config]) => servers(config))),
+    local: Object.assign({}, ...Object.entries(projects ?? {}).filter(([key]) => sameFolder(key, folder)).map(([, config]) => servers(config))),
   };
+}
+
+/**
+ * The git repository `folder` is in, for a worktree the main one; null outside git. Claude Code keeps the local scope there,
+ * for every subfolder and worktree (F166 K10, tried with 2.1.358 on 2026-12-26). A submodule is its own root; the worktrees of
+ * a bare repository, or of a submodule, share the git folder itself (F166-09, 2026-12-27). Without running git, whose
+ * environment and configuration would count too.
+ */
+export function repositoryRoot(folder: string): string | null {
+  for (let dir = folder; isAbsolute(dir); dir = dirname(dir)) {
+    const git = join(dir, ".git");
+    if (existsSync(git)) {
+      try {
+        if (!statSync(git).isFile()) return dir;
+        const own = resolve(dir, /^gitdir: (.+)$/m.exec(readFileSync(git, "utf8"))![1]!.trim());
+        const common = resolve(own, readFileSync(join(own, "commondir"), "utf8").trim());
+        return basename(common) === ".git" ? dirname(common) : common;
+      } catch {
+        return dir;
+      }
+    }
+    if (dirname(dir) === dir) break;
+  }
+  return null;
 }
 
 /** The same folder written with / or \ and, for a Windows path, with the drive letter in either case. */
@@ -266,6 +291,17 @@ export function entryArgs(entry: unknown): string[] {
  * refuse fixes nothing.
  */
 export const fixedEntries = (home: string): Partial<Config> => fixedBy(clientServers(home, home).user[NAME]);
+
+/**
+ * F166-07 (K11): the command a session in `root` starts, the closest to the project (local, .mcp.json, user), with the
+ * entries it fixes. The panel, `status`, `doctor`, `history` and `projects` all read it here.
+ */
+export function registrationIn(home: string, root: string): { scope: Scope; fixed: Partial<Config> } {
+  const servers = clientServers(home, root);
+  const scope = (["local", "project"] as const).find((each) => Object.hasOwn(servers[each], NAME)) ?? "user";
+  return { scope, fixed: fixedBy(servers[scope][NAME]) };
+}
+export const fixedIn = (home: string, root: string): Partial<Config> => registrationIn(home, root).fixed;
 
 /** The same for one registered command. */
 export function fixedBy(entry: unknown): Partial<Config> {

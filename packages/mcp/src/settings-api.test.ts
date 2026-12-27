@@ -1,7 +1,7 @@
 // F161-21: «Common settings», server side: the two saves with fingerprint and lock, the entries fixed by the command, the
 // restart of the panel for entries saved since its start. Temporary homes only.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,10 +9,13 @@ import { after, test } from "node:test";
 import { setAutoUpdate } from "./auto-update.ts";
 import { commonPath, type Common } from "./common-settings.ts";
 import { configLockPath, configPath, DEFAULTS, readConfig, writeConfig, type Config } from "./config.ts";
+import { projectLang } from "./panel-api.ts";
 import { type Handover, servePanel } from "./panel-process.ts";
-import { saveCommon, saveConfig, settingsView } from "./settings-api.ts";
+import { projectSettingsView, saveCommon, saveConfig, saveProjectSettings, settingsView, type ProjectSettingsView } from "./settings-api.ts";
 import { readChoice } from "./history-choice.ts";
+import { addProject } from "./projects.ts";
 import { fixedEntries } from "./setup.ts";
+import { T } from "./texts/index.ts";
 
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "aigentrica-settings-")));
 after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -231,4 +234,98 @@ test("F165-07: the page knows a history never chosen with the panel off; turning
   assert.equal(settingsView(flag, false).config.historyUnchosen, true);
   writeConfig(configPath(flag), { ...DEFAULTS, history: false });
   assert.equal(settingsView(flag, false).config.historyUnchosen, false);
+});
+
+/** A registered project in `folder`, with its view and a save as the page sends it. */
+function own(h: string, folder: string, name: string) {
+  mkdirSync(folder, { recursive: true });
+  const added = addProject(folder, name, h);
+  assert.ok("added" in added);
+  const { id } = added.added;
+  const view = () => {
+    const reply = projectSettingsView(h, id);
+    assert.equal(reply.status, 200);
+    return reply.result as ProjectSettingsView;
+  };
+  return { id, view, save: (changes: object) => saveProjectSettings(h, { project: id, ...changes }) };
+}
+
+test("F166-07: a project's settings say what is in effect, from where, and what the common value would give", () => {
+  const h = home();
+  const shop = own(h, join(h, "work", "shop"), "shop");
+  assert.deepEqual(shop.view().panel, { own: null, value: true, from: "default", above: null, common: true });
+  assert.equal(config(h, { lang: "en", agents: "aisa" }).status, 200);
+  assert.deepEqual(shop.view().lang, { own: null, value: "en", from: "common", above: null, common: "en" });
+  assert.deepEqual(shop.view().agents, { own: null, value: "aisa", from: "common", above: null, common: "aisa" });
+  // Its own value: every agent is an exception too, and the common value stays in sight.
+  assert.deepEqual((shop.save({ agents: "" }).result as ProjectSettingsView).agents, { own: "", value: "", from: "project", above: null, common: "aisa" });
+  shop.save({ agents: " aiwda-08 , aica " });
+  assert.equal(shop.view().agents.own, "aiwda-08 , aica");
+  // The option of the command decides the common value, never the project's.
+  register(h, ["/x/.aigentrica/launcher/start.mjs", "--no-panel"]);
+  assert.deepEqual(shop.view().panel, { own: null, value: false, from: "command", above: null, common: false });
+  assert.deepEqual((shop.save({ panel: true }).result as ProjectSettingsView).panel, { own: true, value: true, from: "project", above: null, common: false });
+  assert.deepEqual((shop.save({ panel: null, agents: null }).result as ProjectSettingsView).panel.own, null);
+  assert.equal(shop.view().agents.from, "common");
+  // A project inside another follows it, by name.
+  const inner = own(h, join(h, "work", "shop", "inner"), "inner");
+  shop.save({ panel: true });
+  assert.deepEqual(inner.view().panel, { own: null, value: true, from: "project", above: "shop", common: true });
+});
+
+test("F166-07 (K11): an AIgentrica registered in the repository's .mcp.json shows in where a value comes from, and the project's own wins", () => {
+  const h = home();
+  const folder = join(h, "work", "cloned");
+  const cloned = own(h, folder, "cloned");
+  writeFileSync(join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { aigentrica: { command: "node", args: ["/x/.aigentrica/launcher/start.mjs", "--no-panel", "--agents", "aica"] } } }));
+  assert.deepEqual([cloned.view().panel.from, cloned.view().panel.value, cloned.view().agents.from, cloned.view().agents.value], ["command", false, "command", "aica"]);
+  cloned.save({ panel: true, agents: "" });
+  assert.deepEqual([cloned.view().panel.from, cloned.view().panel.value, cloned.view().agents.from, cloned.view().agents.value], ["project", true, "project", ""]);
+});
+
+test("F166-07: a wrong squad, body or project saves nothing; an unusable file is said and left as it is", () => {
+  const h = home();
+  const shop = own(h, join(h, "work", "shop"), "shop");
+  const path = join(h, ".aigentrica", "project-settings.json");
+  for (const agents of ["nobody", "  "]) assert.equal(shop.save({ agents }).status, 422, agents);
+  for (const changes of [{ panel: "no" }, { extra: 1 }, { agents: 3 }]) assert.equal(shop.save(changes).status, 400, JSON.stringify(changes));
+  assert.equal(saveProjectSettings(h, { project: "0".repeat(32), panel: false }).status, 404);
+  assert.equal(projectSettingsView(h, "0".repeat(32)).status, 404);
+  assert.equal(existsSync(path), false);
+  writeFileSync(path, "{", { mode: 0o600 });
+  assert.equal(shop.save({ panel: false }).status, 409);
+  assert.ok(shop.view().problem);
+  assert.equal(readFileSync(path, "utf8"), "{");
+  rmSync(join(h, "work", "shop"), { recursive: true });
+  assert.equal(projectSettingsView(h, shop.id).status, 409);
+});
+
+test("REGULUS-166-01: with the registry in use, a project's settings and language are not saved and the page says why", () => {
+  const h = home();
+  const shop = own(h, join(h, "work", "shop"), "shop");
+  writeFileSync(join(h, ".aigentrica", "projects.lock"), String(process.pid));
+  const busy = { status: 409, text: T.projects.registryError.busy("~/.aigentrica/projects.json") };
+  assert.deepEqual(shop.save({ panel: false }), busy);
+  assert.deepEqual(projectLang(h, shop.id, "en"), busy);
+});
+
+test("F166-07: the page says whether a project's own sessions are recorded, not only the common ones", async () => {
+  const h = home();
+  const shop = own(h, join(h, "work", "shop"), "shop");
+  const blog = own(h, join(h, "work", "blog"), "blog");
+  // As a user of 2.20 with the panel off, who never chose the history without it: nothing is recorded.
+  writeConfig(configPath(h), { ...DEFAULTS, panel: false });
+  shop.save({ panel: true });
+  assert.deepEqual([shop.view().history, blog.view().history], [{ here: true, common: false }, { here: false, common: false }]);
+  const served = (await servePanel(h, { catalog: [], updateCheck: false, packageJson: undefined }))!;
+  try {
+    const { port, url } = served.info;
+    const on = async (id: string) => {
+      const reply = await fetch(`http://127.0.0.1:${port}/api/state?project=${id}`, { headers: { cookie: `aigentrica_panel_${port}=${url.slice(-64)}` } });
+      return ((await reply.json()) as { history: { on: boolean } }).history.on;
+    };
+    assert.deepEqual([await on(shop.id), await on(blog.id), await on("")], [true, false, false]);
+  } finally {
+    await served.close();
+  }
 });
