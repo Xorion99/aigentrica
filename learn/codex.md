@@ -23,7 +23,11 @@ This setup pins the package version and uses manual updates. To update the serve
 
 ## Confirm changes and review the Stop hook
 
-**Treat confirmations and the Stop hook as advisory in Codex.** AIgentrica does not yet write or verify this configuration. Keep explicit human confirmation for pushes, merges, publication and deployment in `AGENTS.md`. In a trusted project, copy these experimental rules into `.codex/rules/aigentrica.rules` to prompt on matching commands:
+**Treat confirmations and the Stop hook as advisory in Codex.** AIgentrica does not yet write or verify this configuration. Keep explicit human confirmation for pushes, merges, publication and deployment in `AGENTS.md`.
+
+Set `approvals_reviewer = "user"` at the top of the project's `.codex/config.toml`, before any `[table]`. Otherwise Codex may send these prompts to its automatic reviewer instead of asking you.
+
+In a trusted project, copy these experimental rules into `.codex/rules/aigentrica.rules` to prompt on matching commands:
 
 ```python
 prefix_rule(pattern=["git", "push"], decision="prompt")
