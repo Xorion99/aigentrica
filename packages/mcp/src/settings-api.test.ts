@@ -9,11 +9,13 @@ import { after, test } from "node:test";
 import { setAutoUpdate } from "./auto-update.ts";
 import { commonPath, type Common } from "./common-settings.ts";
 import { configLockPath, configPath, DEFAULTS, readConfig, writeConfig, type Config } from "./config.ts";
+import { projectLang } from "./panel-api.ts";
 import { type Handover, servePanel } from "./panel-process.ts";
 import { projectSettingsView, saveCommon, saveConfig, saveProjectSettings, settingsView, type ProjectSettingsView } from "./settings-api.ts";
 import { readChoice } from "./history-choice.ts";
 import { addProject } from "./projects.ts";
 import { fixedEntries } from "./setup.ts";
+import { T } from "./texts/index.ts";
 
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "aigentrica-settings-")));
 after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -296,6 +298,15 @@ test("F166-07: a wrong squad, body or project saves nothing; an unusable file is
   assert.equal(readFileSync(path, "utf8"), "{");
   rmSync(join(h, "work", "shop"), { recursive: true });
   assert.equal(projectSettingsView(h, shop.id).status, 409);
+});
+
+test("REGULUS-166-01: with the registry in use, a project's settings and language are not saved and the page says why", () => {
+  const h = home();
+  const shop = own(h, join(h, "work", "shop"), "shop");
+  writeFileSync(join(h, ".aigentrica", "projects.lock"), String(process.pid));
+  const busy = { status: 409, text: T.projects.registryError.busy("~/.aigentrica/projects.json") };
+  assert.deepEqual(shop.save({ panel: false }), busy);
+  assert.deepEqual(projectLang(h, shop.id, "en"), busy);
 });
 
 test("F166-07: the page says whether a project's own sessions are recorded, not only the common ones", async () => {

@@ -1116,6 +1116,7 @@ export const en = {
         badExpiry: "The expiry goes from tomorrow to one year. Nothing was saved.",
         noKeychain: "There is no usable system keychain here. Nothing was saved.",
         replace: "Another token was saved in the meantime: close and open again to replace it. Nothing was saved.",
+        ownerChanged: "Meanwhile this project's repositories have changed, and this token would have been saved under another owner: it was not saved. Close, check whose token it is and try again.",
         offline: "The panel does not answer. Nothing was saved.",
       })[reason] ?? "Saving in the system keychain failed. Nothing was saved.",
     saved: (name: string) => `${name} saved`,

@@ -538,7 +538,7 @@ test("F142-08 G-S, «Save token»: the page's headers only; the token saved as t
   const { served, port, page } = await panel(p, keys.chain, github.get);
   const SECRET = "github_pat_sentinel" + "s".repeat(40);
   const save = (body: object, headers: Record<string, string> = page) => call(port, "POST", "/api/github/token", headers, JSON.stringify(body));
-  const body = { project: p.id, tool: "github", token: SECRET, expires: inDays(90) };
+  const body = { project: p.id, owner: "owner", tool: "github", token: SECRET, expires: inDays(90) };
   const answers: string[] = [];
   try {
     // R2: cookie, Origin and JSON, as the approved writes; nothing saved by a refused request.
@@ -603,7 +603,7 @@ test("F142-08 R1, R5: github.write is never read back; a failed save leaves no i
   const p = project("gs-token-write");
   const ctx = (chain: Keychain | undefined): WriteContext => ({ home: p.home, chain, get: fakeGitHub().get, resolve: (id) => resolveProject(p.home, id) });
   const keys = storingChain({ asks: false });
-  const saved = await tokenSave(ctx(keys.chain), { project: p.id, tool: "github.write", token: WRITE, expires: inDays(30) });
+  const saved = await tokenSave(ctx(keys.chain), { project: p.id, owner: "owner", tool: "github.write", token: WRITE, expires: inDays(30) });
   assert.equal(saved.status, 200);
   assert.equal(saved.result.asks, false, "the page warns: no second gesture here");
   assert.ok(keys.items.has("github.write:owner"));

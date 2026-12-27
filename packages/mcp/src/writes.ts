@@ -648,17 +648,18 @@ export async function tokenStatus(ctx: WriteContext, projectId: unknown): Promis
 }
 
 /** Why a token was not saved; the page has a text for each (R2: the server never echoes the token). */
-type TokenRefusal = "badRequest" | "noKeychain" | "replace" | "badExpiry" | "invalid" | "failed" | "notStored" | "unknownProject" | "badRepo" | "otherOwner";
+type TokenRefusal = "badRequest" | "noKeychain" | "replace" | "badExpiry" | "invalid" | "failed" | "notStored" | "unknownProject" | "badRepo" | "otherOwner" | "ownerChanged";
 
 /**
  * F142-08 «Save token»: always the token of the project's owner (F166-05), the common one only for a project without
- * repositories. R1 the same checks as `token set` (saveToken), R3 a token already there replaced only with
+ * repositories; `owner`, the one the page showed, must still be it, or a token would go to another owner's repositories
+ * (VEGA-166-01). R1 the same checks as `token set` (saveToken), R3 a token already there replaced only with
  * `replace: true` (the page asks first), then the permissions on the registry's repositories and the project's GitHub
  * checks of doctor. The answer carries tool, expiry and those outcomes, never the token.
  */
 export async function tokenSave(
   ctx: WriteContext,
-  body: { project?: unknown; tool?: unknown; token?: unknown; expires?: unknown; replace?: unknown },
+  body: { project?: unknown; owner?: unknown; tool?: unknown; token?: unknown; expires?: unknown; replace?: unknown },
 ): Promise<{ status: number; result: Record<string, unknown> }> {
   const no = (status: number, reason: TokenRefusal, extra: Record<string, unknown> = {}) => ({ status, result: { ok: false, reason, ...extra } });
   const tool = TOOLS.find((t) => t === body.tool);
@@ -668,6 +669,7 @@ export async function tokenSave(
   const github = registered(ctx.home, body.project)?.github;
   const owner = github && ownerOf(github);
   if (github && !owner) return no(422, "otherOwner");
+  if ((owner ?? null) !== (body.owner ?? null)) return no(409, "ownerChanged");
   const slot = slotOf(tool, owner);
   if (body.replace !== true && (await chain.has(slot))) return no(409, "replace", { expires: (await expiryOf(chain, slot)) ?? null });
   const outcome = await saveToken(chain, slot, body.token, body.expires);

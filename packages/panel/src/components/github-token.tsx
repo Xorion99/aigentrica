@@ -169,7 +169,7 @@ function DropBox({ owner, checked, onChange }: { owner: string; checked: boolean
   );
 }
 
-function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool; status: TokenStatus; open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
+function SaveDialog({ tool, status, open, onOpenChange: change, onSaved }: { tool: Tool; status: TokenStatus; open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
   const g = t.ghToken;
   // What is saved is the owner's token, so the common one is not replaced (F166-05).
   const { owner } = status;
@@ -187,6 +187,11 @@ function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool;
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  // The owner changed under the dialog: the card behind it is read again, but only once it closes.
+  const onOpenChange = (next: boolean) => {
+    change(next);
+    if (!next && failed === "ownerChanged") onSaved();
+  };
 
   // A new step moves the focus to its title, as in Stitch's activation.
   useEffect(() => {
@@ -199,7 +204,7 @@ function SaveDialog({ tool, status, open, onOpenChange, onSaved }: { tool: Tool;
     setInvalid(null);
     setFailed(null);
     setSaving(true);
-    const reply = await post("/api/github/token", { tool, token: token.trim(), expires, replace: present });
+    const reply = await post("/api/github/token", { tool, owner, token: token.trim(), expires, replace: present });
     setToken(""); // R4: emptied after every send, failed or not
     setShown(false);
     setSaving(false);
@@ -571,27 +576,27 @@ function TokenRow({ tool, token, owner, refused, onRemove, onSave }: { tool: Too
   const replaces = token.present && (token.own || owner === null);
   const id = tool === "github" ? "gh-row-read" : "gh-row-write";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+    <li className="flex flex-wrap items-center justify-between gap-2 py-2">
       <div className="min-w-0 max-w-prose">
-        <dt id={id} className="text-body-md font-medium wrap-anywhere">
+        <p id={id} className="text-body-md font-medium wrap-anywhere">
           {g.name(tool, owner)}
-        </dt>
-        <dd className={`text-body-md ${warn ? "" : "text-muted-foreground"}`}>
+        </p>
+        <p className={`text-body-md ${warn ? "" : "text-muted-foreground"}`}>
           {warn && <CircleAlertIcon aria-hidden className="mr-1.5 inline size-4 align-[-3px] text-warn" />}
           {text}
-        </dd>
+        </p>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex min-w-0 flex-wrap gap-2">
         {token.present && (
           <Button variant="ghost" size="sm" aria-describedby={id} onClick={onRemove}>
             {g.remove}
           </Button>
         )}
-        <Button variant={token.present ? "outline" : "default"} size="sm" aria-describedby={id} onClick={onSave}>
+        <Button variant={token.present ? "outline" : "default"} size="sm" aria-describedby={id} onClick={onSave} className="h-auto min-h-7 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere">
           {replaces ? g.replaceButton : g.saveButton(owner)}
         </Button>
       </div>
-    </div>
+    </li>
   );
 }
 
@@ -671,11 +676,11 @@ export function GitHubTokens() {
           <p className="text-body-md text-muted-foreground">{status.failed ? g.unreadable : g.loading}</p>
         ) : (
           <>
-            <dl className="divide-y">
-              <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <ul className="divide-y">
+              <li className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <div className="min-w-0">
-                  <dt className="text-body-md font-medium">{g.reposHead(project)}</dt>
-                  <dd className="text-body-md text-muted-foreground break-all">{data.repos ? g.repos(data.repos.state, data.repos.code) : g.notLinked}</dd>
+                  <p className="text-body-md font-medium wrap-anywhere">{g.reposHead(project)}</p>
+                  <p className="text-body-md text-muted-foreground break-all">{data.repos ? g.repos(data.repos.state, data.repos.code) : g.notLinked}</p>
                 </div>
                 <div className="flex gap-2">
                   {data.repos && (
@@ -687,12 +692,12 @@ export function GitHubTokens() {
                     {data.repos ? g.change : g.linkButton}
                   </Button>
                 </div>
-              </div>
+              </li>
               {data.keychain &&
                 TOOLS.map((each) => (
                   <TokenRow key={each} tool={each} token={data.tools[each]} owner={owner} refused={each === "github" && refused} onRemove={() => show("remove", each)} onSave={() => show("save", each)} />
                 ))}
-            </dl>
+            </ul>
             {!data.keychain && (
               <Alert>
                 <CircleAlertIcon aria-hidden className="text-warn" />

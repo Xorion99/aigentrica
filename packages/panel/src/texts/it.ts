@@ -1087,6 +1087,7 @@ export const it: Texts = {
         badExpiry: "La scadenza va da domani a un anno. Non è stato salvato nulla.",
         noKeychain: "Qui non c'è un portachiavi del sistema utilizzabile. Non è stato salvato nulla.",
         replace: "Nel frattempo è stato salvato un altro token: chiudi e riapri per sostituirlo. Non è stato salvato nulla.",
+        ownerChanged: "Nel frattempo i repository di questo progetto sono cambiati, e questo token sarebbe finito sotto un altro proprietario: non è stato salvato. Chiudi, controlla di chi è il token e riprova.",
         offline: "Il pannello non risponde. Non è stato salvato nulla.",
       })[reason] ?? "Il salvataggio nel portachiavi del sistema non è riuscito. Non è stato salvato nulla.",
     saved: (name: string) => `${name} salvato`,

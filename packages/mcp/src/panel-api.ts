@@ -18,7 +18,7 @@ import { planFreshness } from "./plan-git.ts";
 import { historyDir, lastTaskId, projectKey, MAX_DAYS, MAX_SESSIONS, projectHistory, shownHistoryPath, type PastQuestion } from "./history.ts";
 import { changedAt, PREVIEW_HEADERS, send, withForward, type Activity, type CatalogEntry } from "./panel.ts";
 import { isClosedFinding, readAuditFinding, readDecisions, readFullPlan, readPlan, readProject, type State } from "./project.ts";
-import { addProject, defaultName, readRegistry, rootProblem, setProjectLang, type Project } from "./projects.ts";
+import { addProject, defaultName, readRegistry, registryProblem, rootProblem, setProjectLang, type Project } from "./projects.ts";
 import { codeName, VERSION } from "./prompt.ts";
 import { pendingQuestions, type QuestionFile } from "./questions.ts";
 import { liveSessions, otherSessions, type SessionFile } from "./sessions.ts";
@@ -330,7 +330,14 @@ export async function clientWrite(ctx: ApiContext, { project: id, key, scope = "
 export function projectLang(home: string, id: unknown, lang: unknown): { status: number; result?: { lang: Lang | null }; text?: string } {
   if (typeof id !== "string" || !(lang === null || lang === "it" || lang === "en")) return { status: 400, text: T.panel.badRequest };
   if (!resolveProject(home, id)) return { status: 404, text: T.panel.unknownProject };
-  const set = setProjectLang(home, id, lang ?? undefined);
+  let set: ReturnType<typeof setProjectLang>;
+  try {
+    set = setProjectLang(home, id, lang ?? undefined);
+  } catch (error) {
+    const problem = registryProblem(error);
+    if (problem === undefined) throw error;
+    return { status: 409, text: problem };
+  }
   if (set === undefined || set === "ambiguous") return { status: 404, text: T.panel.unknownProject };
   return { status: 200, result: { lang } };
 }

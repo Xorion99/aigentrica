@@ -13,7 +13,7 @@ import { safeDir, takeLock, writePrivate } from "./local-files.ts";
 import { parentFolder } from "./new-project.ts";
 import { resolveProject } from "./panel-api.ts";
 import { effective, readProjectSettings, SettingsError, settingsProblem, type ProjectSettings, type Source } from "./project-settings.ts";
-import { dataDir, readRegistry, setProjectSettings } from "./projects.ts";
+import { dataDir, readRegistry, registryProblem, setProjectSettings } from "./projects.ts";
 import { squadProblem } from "./prompt.ts";
 import { fixedEntries, fixedIn } from "./setup.ts";
 import { choices } from "./switches.ts";
@@ -258,8 +258,9 @@ export function saveProjectSettings(home: string, sent: unknown): Reply {
   try {
     setProjectSettings(home, id, { ...(agents === undefined ? {} : { agents: agents && agents.trim() }), ...(panel === undefined ? {} : { panel }) });
   } catch (error) {
-    if (error instanceof SettingsError) return { status: 409, text: error.message };
-    throw error;
+    const problem = error instanceof SettingsError ? error.message : registryProblem(error);
+    if (problem === undefined) throw error;
+    return { status: 409, text: problem };
   }
   return projectSettingsView(home, id);
 }

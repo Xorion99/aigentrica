@@ -125,7 +125,6 @@ function Entries({ name, view, reload }: { name: string; view: ProjectSettingsVi
   const save = async (entry: Entry, path: string, body: object): Promise<string | null> => {
     const reply = await post(path, body);
     if (reply.status === 200) {
-      setSome(false);
       reload();
       void refresh();
       toast(p.savedToast(name, p.saved[entry]));
@@ -172,7 +171,7 @@ function Entries({ name, view, reload }: { name: string; view: ProjectSettingsVi
       >
         {squadChoice === "some" && (
           <Reveal>
-            <SquadField key={agents.own ?? ""} saved={agents.own || agents.common} save={(value) => own("agents", value)} />
+            <SquadField saved={agents.own || agents.common} save={(value) => own("agents", value)} />
           </Reveal>
         )}
       </Row>

@@ -10,7 +10,7 @@ import { githubChecks } from "./doctor.ts";
 import { resolveState } from "./github.ts";
 import { projectKey } from "./history.ts";
 import { resolveProject } from "./panel-api.ts";
-import { runProjects, updateRegistry } from "./projects.ts";
+import { linkGitHub, runProjects, updateRegistry } from "./projects.ts";
 import { T } from "./texts/index.ts";
 import { approve, prepare, tokenRemove, tokenSave, tokenStatus, type WriteContext } from "./writes.ts";
 
@@ -234,8 +234,26 @@ test("K5: a token is checked only on its owner's repositories, the common one on
   // The page saves for the project's owner and checks only there.
   const github = fakeGitHub();
   const ctx: WriteContext = { home: p.home, chain, get: github.get, resolve: (id) => resolveProject(p.home, id) };
-  assert.equal((await tokenSave(ctx, { project: p.id("a"), tool: "github", token: ACME, expires: inDays(40), replace: true })).status, 200);
+  assert.equal((await tokenSave(ctx, { project: p.id("a"), owner: "acme", tool: "github", token: ACME, expires: inDays(40), replace: true })).status, 200);
   assert.deepEqual([pairs(github.sent), items.get("github:acme.expires"), items.get("github:beta.expires")], [[`acme ${ACME}`], inDays(40), inDays(30)]);
+});
+
+test("VEGA-166-01: the page saves a token only for the owner it showed; a registry changed meanwhile saves nothing and asks GitHub nothing", async () => {
+  const p = place("owner-changed", TWO);
+  const { chain, items } = fakeChain({});
+  const github = fakeGitHub();
+  const ctx: WriteContext = { home: p.home, chain, get: github.get, resolve: (id) => resolveProject(p.home, id) };
+  const save = (owner?: unknown) => tokenSave(ctx, { project: p.id("a"), owner, tool: "github", token: ACME, expires: inDays(30), replace: true });
+  const refused = { status: 409, result: { ok: false, reason: "ownerChanged" } };
+  linkGitHub(p.home, "a", { state: "gamma/state", code: "gamma/code" });
+  assert.deepEqual(await save("acme"), refused, "linked to another owner");
+  linkGitHub(p.home, "a", undefined);
+  assert.deepEqual(await save("acme"), refused, "unlinked: not the common token");
+  linkGitHub(p.home, "a", TWO.a);
+  for (const owner of [null, undefined, "beta"]) assert.deepEqual(await save(owner), refused, String(owner));
+  assert.deepEqual([[...items.keys()], github.sent], [[], []]);
+  assert.equal((await save("acme")).status, 200);
+  assert.deepEqual([[...items.keys()], pairs(github.sent)], [["github:acme", "github:acme.expires"], [`acme ${ACME}`]]);
 });
 
 test("K7, K8: token --owner saves only for an owner in the registry, asked before the token; removes and lists by owner", async () => {
@@ -326,7 +344,7 @@ test("PRIV-166-03, 04: no token and no list of the owners with one is written on
   const answers = [
     await capture(["set", "github", "--owner", "acme", "--expires", inDays(30)], { ...ctx, input: async () => ACME }),
     await capture(["status"], ctx),
-    await tokenSave(ctx, { project: p.id("b"), tool: "github", token: BETA, expires: inDays(30) }),
+    await tokenSave(ctx, { project: p.id("b"), owner: "beta", tool: "github", token: BETA, expires: inDays(30) }),
     await tokenStatus(ctx, p.id("b")),
     await resolveState(p.root("a"), ctx),
     await githubChecks(p.root("a"), p.home, ctx),

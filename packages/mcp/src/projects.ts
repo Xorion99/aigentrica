@@ -180,6 +180,12 @@ class RegistryError extends Error {
   }
 }
 
+/** What a refusal of the registry says to the user, for the commands and the panel's page; undefined for any other error. */
+export function registryProblem(error: unknown): string | undefined {
+  if (!(error instanceof RegistryError)) return undefined;
+  return error.reason === "version" ? T.projects.unknownVersion(shownRegistryPath, error.version, VERSION) : T.projects.registryError[error.reason](shownRegistryPath);
+}
+
 /**
  * Reads the registry and works on it under projects.lock, taken exclusively so the command and the panel do not lose
  * each other's changes. A lock left by a dead pid is removed once. `ponytail:` no waiting on a busy lock: both writers
@@ -522,10 +528,8 @@ export async function runProjects(args: string[], home = homedir(), cwd = proces
   try {
     return await command.run({ target, value: rest[0], values, home, cwd, chain });
   } catch (error) {
-    if (error instanceof SettingsError) return (err(error.message), 1);
-    if (!(error instanceof RegistryError)) throw error;
-    if (error.reason === "version") err(p.unknownVersion(shownRegistryPath, error.version, VERSION));
-    else err(p.registryError[error.reason](shownRegistryPath));
-    return 1;
+    const problem = error instanceof SettingsError ? error.message : registryProblem(error);
+    if (problem === undefined) throw error;
+    return (err(problem), 1);
   }
 }
