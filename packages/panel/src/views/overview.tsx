@@ -1,18 +1,18 @@
 // Operations (F76-05, F76-07), the landing view, on the operations_dashboard mockup adapted: the state of the project in
-// six numbers, what needs you inline with its action, one card per live session with its questions and its agents
-// (F140-06, §1.4), and the recent activity. Every number
+// six numbers, the agents' questions (F168, R30–R32), what else needs you with its action, one card per live session with
+// its agents (F140-06, §1.4), and the recent activity. Every number
 // comes from the server's state; «failed» and «blocked» do not exist (decision «Execution controls (F76)»).
-import { ArrowRightIcon, HistoryIcon } from "lucide-react";
+import { ArrowRightIcon, HistoryIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { EventStream } from "@/components/activity";
 import { DeptTag, Empty, Failed, Inline, LoadingRows, Metric, PriorityBadge, StatusBadge } from "@/components/common";
 import { usePanelContext } from "@/components/panel-context";
-import { ClosedQuestions } from "@/components/forms";
+import { ClosedQuestions, goTo, PageQuestions } from "@/components/forms";
 import { NewSession } from "@/components/new-session";
-import { AlertItem, QuestionList } from "@/components/sheets";
+import { AlertItem } from "@/components/sheets";
 import { ViewHeader } from "@/components/shell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { useResource } from "@/hooks/use-panel";
 import { getJson } from "@/lib/api";
@@ -21,6 +21,9 @@ import { alerts, chain, dept, findingKey, latestByAgent, recentTokens, sessionMe
 import { href } from "@/lib/route";
 
 const RECENT = 8;
+
+const QUESTIONS = "ops-questions";
+const toQuestions = () => goTo(QUESTIONS);
 
 function Section({ id, title, more, children }: { id: string; title: string; more?: { to: string; label: string } | undefined; children: React.ReactNode }) {
   return (
@@ -66,7 +69,13 @@ function Status({ state }: { state: PanelState }) {
         <Metric label={t.metricWorking} value={m.working} note={t.metricWorkingOf(m.used)} to={href("agents", "directory")} tone={m.working > 0 ? "ok" : undefined} />
         <Metric label={t.metricWaiting} value={m.waiting} tone={m.waiting > 0 ? "warn" : undefined} to={href("agents", "directory")} />
         <Metric label={t.metricSilent} value={m.silent} to={href("agents", "directory")} />
-        <Metric label={t.metricQuestions} value={m.questions} tone={m.questions > 0 ? "warn" : undefined} />
+        <Metric
+          label={t.metricQuestions}
+          value={m.questions}
+          tone={m.questions > 0 ? "warn" : undefined}
+          note={m.questions > 0 && <span className="underline underline-offset-3">{t.ws.goToQuestions}</span>}
+          go={m.questions > 0 ? toQuestions : undefined}
+        />
         <Metric label={t.metricCritical} value={m.critical} to={href("findings")} tone={m.critical > 0 ? "warn" : undefined} />
         <TokensMetric />
       </div>
@@ -74,21 +83,35 @@ function Status({ state }: { state: PanelState }) {
   );
 }
 
-/** F76-07: questions, notices, contradictions and P0 findings, each with its action. */
+/** F168 (R30–R32): every open question of the project, the oldest first, in one place of the page; none, no section. */
+function Questions({ state }: { state: PanelState }) {
+  const { closed } = usePanelContext();
+  if (state.questions.length === 0 && closed.length === 0) return null;
+  return (
+    <section aria-labelledby={QUESTIONS} className="flex flex-col gap-3">
+      <h2 id={QUESTIONS} tabIndex={-1} className="scroll-mt-20 text-headline-md font-semibold outline-none">
+        {t.questionsHead(state.questions.length)}
+      </h2>
+      <ClosedQuestions />
+      <PageQuestions questions={state.questions} />
+    </section>
+  );
+}
+
+/** F76-07: notices, contradictions and P0 findings, each with its action. */
 function Attention({ state }: { state: PanelState }) {
   const { closed, inspectHref } = usePanelContext();
   const notices = alerts(state);
   const p0 = state.project.findings.filter((f) => f.priority === "P0");
-  if (closed.length === 0 && notices.length === 0 && p0.length === 0) {
-    // The questions are in their session's card below (F140-06): «nothing to decide» only when there are none.
-    return state.questions.length > 0 ? null : <p className="text-body-md text-muted-foreground">{t.attentionEmpty}</p>;
+  if (notices.length === 0 && p0.length === 0) {
+    // The questions have their own section above (F168): «nothing to decide» only when there are none.
+    return state.questions.length > 0 || closed.length > 0 ? null : <p className="text-body-md text-muted-foreground">{t.attentionEmpty}</p>;
   }
   return (
     <section aria-labelledby="ops-attention" className="flex flex-col gap-4 rounded-xl bg-secondary p-4 ring-1 ring-warn/40 md:p-5">
       <h2 id="ops-attention" className="text-headline-md font-semibold">
         {t.attention}
       </h2>
-      <ClosedQuestions />
       {p0.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-headline-sm font-semibold">{t.p0Head(p0.length)}</h3>
@@ -159,7 +182,7 @@ function Agents({ activity, questions }: { activity: PanelState["activity"]; que
       );
 }
 
-/** One live session (§1.4): when it started, its questions with their action, its agents at work. */
+/** One live session (§1.4): when it started, how many questions wait above, its agents at work. */
 function SessionCard({ live, state }: { live: LiveSession; state: PanelState }) {
   const id = `ops-s-${live.session}`;
   const questions = state.questions.filter((q) => q.session === live.session);
@@ -169,7 +192,12 @@ function SessionCard({ live, state }: { live: LiveSession; state: PanelState }) 
         {t.ws.session(time(live.startedAt))}
       </h3>
       {live.packageVersion !== state.version && <p className="text-body-sm text-muted-foreground">{t.ws.otherVersion(live.packageVersion, state.version)}</p>}
-      {questions.length > 0 && <QuestionList questions={questions} closed={false} />}
+      {questions.length > 0 && (
+        <Button variant="ghost" size="sm" onClick={toQuestions} className="self-start bg-warn/15 hover:bg-warn/25">
+          <MessageCircleQuestionIcon aria-hidden className="text-warn" data-icon="inline-start" />
+          {t.ws.waiting(questions.length)}
+        </Button>
+      )}
       {state.history.on && <Agents activity={live.activity} questions={questions} />}
     </section>
   );
@@ -233,6 +261,7 @@ export function Overview() {
       ) : (
         <div className="flex flex-col gap-8">
           <Status state={state} />
+          <Questions state={state} />
           <Attention state={state} />
           <div className="grid gap-8 xl:grid-cols-2">
             <Sessions state={state} />

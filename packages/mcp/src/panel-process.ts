@@ -292,7 +292,7 @@ const ok = (result: unknown): Reply => ({ status: 200, result });
 
 /** The GET routes of the whole panel; those of one project are in panel-api.ts, projectRoute. None changes anything. */
 const READS = new Map<string, (routes: Routes, query: URLSearchParams) => Reply | Promise<Reply>>([
-  ["/api/state", async ({ ctx }, q) => ok(await panelState(ctx, q.get("project"), q.get("refresh") === "1"))],
+  ["/api/state", async ({ ctx }, q) => ok(await panelState(ctx, q.get("project"), q.get("refresh") === "1", q.get("new")))],
   ["/api/workspace", ({ home }) => ok(workspace(home))],
   // F77-01: the catalogue for the directory, fixed while the panel runs.
   ["/api/catalog", ({ ctx }) => ok(ctx.catalog)],

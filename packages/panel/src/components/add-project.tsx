@@ -5,6 +5,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { foundTexts, NewProjectFields, NewProjectFound, useNewProject } from "@/components/new-project";
 import { usePanelContext } from "@/components/panel-context";
+import { adoptTerminals } from "@/components/terminals";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -242,7 +243,10 @@ export function AddProjectDialog() {
   /** The project the form describes is in the registry: opening it ends its preparation (F161-01 §5). */
   const openCreated = (id: string) => {
     const kept = preparation();
-    if (kept && kept.name === created.found?.form.name && kept.folder === created.found.form.folder) prepare(null);
+    if (kept && kept.name === created.found?.form.name && kept.folder === created.found.form.folder) {
+      adoptTerminals(id, kept.name);
+      prepare(null);
+    }
     finish(id, null);
   };
   /** The folder is already there with something in it: the same path, in the other tab. */

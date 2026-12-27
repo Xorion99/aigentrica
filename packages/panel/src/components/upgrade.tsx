@@ -5,7 +5,7 @@
 import { AlertTriangleIcon, ArrowUpCircleIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LoaderIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { usePanelContext } from "@/components/panel-context";
-import { panelRestarted } from "@/components/terminals";
+import { panelRestarted, terminalsElsewhere } from "@/components/terminals";
 import { toast } from "@/components/toaster";
 import { UnsavedDialog } from "@/components/unsaved";
 import { Alert } from "@/components/ui/alert";
@@ -112,7 +112,7 @@ const RESTART_WAIT_MS = 20_000;
  * the page then waits until the panel works with the saved entries. Changes not saved there are asked about first.
  */
 export function RestartButton({ version }: { version?: string }) {
-  const { panel } = usePanelContext();
+  const { panel, project } = usePanelContext();
   const [unsavedAsk, setUnsavedAsk] = useState(false);
   const [step, setStep] = useState<"idle" | "restarting" | "lost">("idle");
   const [ask, setAsk] = useState<number | null>(null);
@@ -177,7 +177,7 @@ export function RestartButton({ version }: { version?: string }) {
         <DialogContent initialFocus={cancel}>
           <DialogHeader>
             <DialogTitle>{t.restart.askTitle}</DialogTitle>
-            <DialogDescription>{ask !== null ? t.restart.askText(ask) : ""}</DialogDescription>
+            <DialogDescription>{ask !== null ? t.restart.askText(ask, terminalsElsewhere(project)) : ""}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button ref={cancel} variant="outline" onClick={() => setAsk(null)}>

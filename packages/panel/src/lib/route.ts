@@ -33,8 +33,8 @@ export const USAGE_GROUPS = ["byDay", "byAgent", "byModel", "bySession"] as cons
 export type UsageGroup = (typeof USAGE_GROUPS)[number];
 
 // F140-06: the Workspace (the selector's «All projects») has its own views, as sub-views of «#/workspace»; F161-23: «settings»,
-// the common settings of every project.
-export const WORKSPACE_TABS = ["", "activity", "usage", "settings"] as const;
+// the common settings of every project. F168 (R64): the old «activity» and «usage» of every project lead to the first.
+export const WORKSPACE_TABS = ["", "settings"] as const;
 
 export const EVENT_KINDS = ["", "call", "report", "question"] as const;
 

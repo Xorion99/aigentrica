@@ -9,7 +9,7 @@ import { DevRoomAnnouncer, DevRoomStrip } from "@/components/devroom";
 import { Choices, HINT, OFF } from "@/components/form-parts";
 import { usePanelContext } from "@/components/panel-context";
 import { useWide } from "@/components/studio/columns";
-import { NewProjectTerminals, openNewProject, useNewProjectTerminal } from "@/components/terminals";
+import { adoptTerminals, NewProjectTerminals, openNewProject, useNewProjectTerminal } from "@/components/terminals";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { post } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { commandParts, previewPath, requestOf, stepsOf, type CommandKey, type NewProjectForm } from "@/lib/new-project";
-import { markCopied, prepare, takeArrival, usePreparation } from "@/lib/preparation";
+import { markCopied, markId, prepare, takeArrival, usePreparation } from "@/lib/preparation";
 import { href, navigate } from "@/lib/route";
 import { isMac } from "@/lib/terminal";
 import { cn } from "@/lib/utils";
@@ -80,6 +80,7 @@ function useSteps(form: NewProjectForm, say: (text: string) => void): Omit<Room,
     latest.current.answer = next;
     setProblem("");
     setAnswer(next);
+    markId(next.id);
     if (!before) return;
     const news = [before.state !== "registered" && next.state === "registered" && t.steps.saidCreated(form.name), before.repo !== "ready" && next.repo === "ready" && t.steps.saidGitHub].filter(Boolean);
     if (news.length > 0) say(news.join(" "));
@@ -327,6 +328,7 @@ function Created({ room }: { room: Room }) {
   if (!answer || !created) return null;
   const open = () => {
     navigate(href("overview", "", { project: answer.id }));
+    adoptTerminals(answer.id, form.name);
     prepare(null);
   };
   return (
@@ -393,8 +395,16 @@ function StepList({ room, head }: { room: Room; head: boolean }) {
       ) : (
         !room.problem && <Waiting rows={stepsOf(form).length} />
       )}
-      {/* The folders stay, and so does the terminal: only the steps and the values of the form go. */}
-      <Button variant="outline" size="sm" className="self-start" onClick={() => prepare(null)}>
+      {/* The folders stay, and so does the terminal, in its project if there is one: only the steps and the form's values go. */}
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        onClick={() => {
+          if (created && room.answer) adoptTerminals(room.answer.id, form.name);
+          prepare(null);
+        }}
+      >
         {created ? s.close : s.cancel}
       </Button>
     </div>

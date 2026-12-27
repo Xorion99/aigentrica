@@ -58,7 +58,7 @@ function response() {
   return { res: res as unknown as ServerResponse, out };
 }
 
-test("panelState: projects in name order with their signals, all questions, unregistered sessions and the chosen project's live sessions", async () => {
+test("panelState: projects in name order with their signals, the project's questions, unregistered sessions and the chosen project's live sessions", async () => {
   const { home, folder } = place();
   const shop = folder("shop");
   const blog = folder("blog");
@@ -97,6 +97,55 @@ test("panelState: projects in name order with their signals, all questions, unre
   } finally {
     controller.abort();
     await asked.catch(() => {});
+    for (const stop of stops) stop();
+  }
+});
+
+test("F168 (R66): /api/state carries the questions of the project asked for, the oldest first; of the others only the number", async () => {
+  const { home, folder } = place();
+  const roots = { shop: folder("shop"), blog: folder("blog"), loose: folder("loose"), left: folder("left") };
+  const key = (name: keyof typeof roots) => projectKey(roots[name]);
+  addProject(roots.shop, "shop", home);
+  addProject(roots.blog, "blog", home);
+  addProject(roots.left, "left", home);
+  const controller = new AbortController();
+  const stops: (() => void)[] = [];
+  const waits: Promise<unknown>[] = [];
+  const ask = (name: keyof typeof roots, question: string, askedAt: string) => {
+    const session = newSessionId();
+    stops.push(startSession(roots[name], session, home)!);
+    const q = { id: randomUUID(), askedAt, header: "", question, options: [{ label: `${question} A`, description: "" }, { label: "B", description: "" }], multiple: false };
+    waits.push(askThroughFile({ home, project: key(name), session, kind: "ask_user", expiresAt: new Date(Date.now() + 60_000) }, q, controller.signal, 10).catch(() => {}));
+  };
+  try {
+    // The session that asked last started first: the order is that of the questions, not of the sessions.
+    ask("shop", "shop-late", "2026-12-27T11:00:00.000Z");
+    ask("shop", "shop-early", "2026-12-27T10:00:00.000Z");
+    ask("blog", "blog-one", "2026-12-27T09:00:00.000Z");
+    ask("loose", "loose-one", "2026-12-27T08:00:00.000Z");
+    // Taken out of the registry while its session is on: no path in the session's file.
+    ask("left", "left-one", "2026-12-27T07:00:00.000Z");
+    updateRegistry((list) => list.filter((p) => p.id !== key("left")), home);
+    const texts = async (id: string | null, preparing: string | null = null) => {
+      const state = await panelState(context(home), id, false, preparing);
+      const body = JSON.stringify(state);
+      const seen = state.questions.map((q) => q.question);
+      for (const other of ["shop-early", "shop-late", "blog-one", "loose-one", "left-one"]) if (!seen.includes(other)) assert.ok(!body.includes(other), `${other} in the answer for ${id ?? preparing ?? "the Workspace"}`);
+      return seen;
+    };
+    assert.deepEqual(await texts(key("shop")), ["shop-early", "shop-late"]);
+    assert.deepEqual(await texts(key("blog")), ["blog-one"]);
+    assert.deepEqual(await texts(null), ["left-one", "loose-one"], "the Workspace answers the folders not registered");
+    assert.deepEqual(await texts(""), ["left-one", "loose-one"]);
+    assert.deepEqual(await texts(null, key("loose")), ["loose-one"], "«New project», before the registry");
+    assert.deepEqual(await texts(null, key("blog")), ["blog-one"], "and after it");
+    assert.deepEqual(await texts(key("loose")), [], "an id not in the registry");
+    const state = await panelState(context(home), key("shop"));
+    assert.deepEqual(state.projects.map((p) => [p.name, p.questions]), [["blog", 1], ["shop", 2]]);
+    assert.deepEqual(state.unregistered.map((u) => [u.project, u.root, u.questions, u.sessions]).sort(), [[key("loose"), roots.loose, 1, 1], [key("left"), null, 1, 1]].sort());
+  } finally {
+    controller.abort();
+    await Promise.all(waits);
     for (const stop of stops) stop();
   }
 });
