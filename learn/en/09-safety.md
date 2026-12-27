@@ -25,6 +25,8 @@ For privacy, data stays on your computer. From phase F20 a rating, token totals 
 
 A secret kept in a file is still a secret. Since phase F122 the panel's address, with its token, is written in a file so that a terminal command can reopen the page without the model; since F140 it is the single panel's `~/.aigentrica/panel.json`. The file is readable only by you, lives as long as the panel, and the token changes every time the panel starts instead of lasting for days. Whoever reads it checks it before opening it and, if anything is off, treats the panel as off: failing closed. See [packages/mcp/src/panel-process.ts](../../packages/mcp/src/panel-process.ts).
 
+Least privilege also applies to your own keys. Since phase F166 AIgentrica keeps one GitHub token for each owner, that is, one account or organisation, and each project uses only its own owner's. If that token has expired, the project reads its state from `plan/` and tells you: it does not try another one, because a key sent to the wrong place is a leaked key. Which token applies is decided in one place in the code, [packages/mcp/src/credentials.ts](../../packages/mcp/src/credentials.ts).
+
 For sources, since phase F25 each department has a library of cards with source, version, verification date and a date by which to recheck, for example [agents/ai_cybersecurity_agency/it/library/01-owasp-top-10-2025.md](../../agents/ai_cybersecurity_agency/it/library/01-owasp-top-10-2025.md). The sources' addresses are kept apart, in [agents/ai_cybersecurity_agency/sources.json](../../agents/ai_cybersecurity_agency/sources.json), which never goes to the model: they only serve an automatic check for news.
 
 ## Try it
