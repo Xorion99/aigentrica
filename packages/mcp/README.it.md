@@ -62,7 +62,7 @@ Serve Node 22 o successivo, con npm. L'[aggiornamento automatico](#aggiornamento
 **Una volta per computer (consigliato)**, per Claude Code:
 
 ```sh
-npx -y @aigentrica/mcp@2.22.0 install
+npx -y @aigentrica/mcp@2.23.0 install
 ```
 
 Dalla 2.13.0 installa il pacchetto con `npm install -g` (il comando `aigentrica-mcp` del terminale), mette un piccolo lanciatore in `~/.aigentrica/launcher/`, installa una prima versione verificata in `~/.aigentrica/versions/` e registra il lanciatore in Claude Code con ambito `user`: ogni progetto che apri ha già AIgentrica, e nei tuoi progetti non finisce niente dell'installazione di AIgentrica. Da lì AIgentrica [si aggiorna da sola](#aggiornamento-automatico), senza reinstallare, riconnettere né ricaricare la finestra. Riavvia Claude Code una volta e controlla con `claude mcp list`. Lanciato di nuovo, lascia com'è una registrazione già giusta; una da sostituire conserva le sue opzioni e le sue variabili. Dalla 2.20.2, se trova una versione più vecchia installa subito la sua, con gli stessi controlli dell'aggiornamento automatico; se non ci riesce resta in uso la vecchia e dice perché. Alla fine, dalla 2.21.0, la prima installazione chiede se usare il [pannello](#pannello-locale): con un sì crea l'icona e apre la pagina, con un no non fa né l'una né l'altra cosa. Rilanciato, chiede solo dell'icona, e niente se il pannello è spento; senza un terminale interattivo il pannello è acceso e stampa i comandi.
@@ -74,7 +74,7 @@ Le opzioni del server (`--lang`, `--agents`, `--no-panel`, `--no-history`, `--no
 **Senza installare nulla**, per Claude Code, senza aggiornamento automatico:
 
 ```sh
-npx -y @aigentrica/mcp@2.22.0 add
+npx -y @aigentrica/mcp@2.23.0 add
 ```
 
 Registra il server avviato con npx (su Windows `cmd /c npx`), che al primo avvio scarica il pacchetto nella sua cache, con ambito `user`. La versione resta quella indicata: il server ti dice solo quando ne esce una nuova.
@@ -82,10 +82,10 @@ Registra il server avviato con npx (su Windows `cmd /c npx`), che al primo avvio
 **A mano in Claude Code**, senza `install` né `add` e senza aggiornamento automatico:
 
 ```sh
-claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.22.0
+claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.23.0
 ```
 
-Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.22.0`.
+Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.23.0`.
 
 **Altri client MCP**: aggiungi il server alla configurazione del client, di solito un file JSON come questo:
 
@@ -94,7 +94,7 @@ Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica
   "mcpServers": {
     "aigentrica": {
       "command": "npx",
-      "args": ["-y", "@aigentrica/mcp@2.22.0"]
+      "args": ["-y", "@aigentrica/mcp@2.23.0"]
     }
   }
 }
@@ -107,7 +107,7 @@ Su Windows:
   "mcpServers": {
     "aigentrica": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.22.0"]
+      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.23.0"]
     }
   }
 }
@@ -116,7 +116,7 @@ Su Windows:
 **Permessi minimi.** Senza il lanciatore, quindi senza aggiornamento automatico: aggiorni a mano come prima. Installa il pacchetto in una cartella sua e avvialo con il permission model di Node: il server può solo leggere quella cartella, e Node blocca scritture su file, connessioni di rete e processi figli. Il server non ne ha bisogno, quindi funziona uguale; i permessi limitano i danni di un eventuale difetto futuro. Con questi permessi il controllo della versione non parte: aggiungi `--no-update-check` in fondo al comando. Il [pannello](#pannello-locale) con questi permessi non parte. Il tool `check` non legge `plan/` e `audit/` e lo dice, invece di rispondere «nessun problema di formato»: per usarlo aggiungi un altro `--allow-fs-read` con la cartella del progetto.
 
 ```sh
-npm install -g --ignore-scripts @aigentrica/mcp@2.22.0
+npm install -g --ignore-scripts @aigentrica/mcp@2.23.0
 npm root -g
 ```
 
@@ -209,7 +209,7 @@ Metti il compito fra virgolette: Claude Code separa gli argomenti con gli spazi.
 **Squadra.** Con `--agents` il server carica solo gli agenti che indichi: id di agenti e sigle di reparti, separati da virgole, senza distinguere maiuscole. Per esempio tutto il reparto software più l'agente dell'accessibilità:
 
 ```sh
-npx -y @aigentrica/mcp@2.22.0 install --agents aisa,aiwda-08
+npx -y @aigentrica/mcp@2.23.0 install --agents aisa,aiwda-08
 ```
 
 Nel menu dei comandi restano solo i prompt della squadra, e anche `list_agents` e `agent` vedono solo quelli. Senza `--agents` ci sono tutti gli agenti. Un id o una sigla sconosciuti fermano il server con un messaggio che li nomina, nei log del client. In Claude Code i prompt non entrano nel contesto del modello (lo abbiamo verificato con `/context`): la squadra rende il menu più corto, ma non fa risparmiare token.
@@ -522,18 +522,18 @@ Poi chiedi all'agente di aprire il pannello (tool `open_panel`): la pagina si ap
 
 - **Operazioni**: lo stato del progetto in sei numeri (al lavoro sugli agenti usati, aspettano te, senza resoconto, domande aperte, rilievi P0 e P1 aperti, token di oggi e degli ultimi 7 giorni), ciò che serve da te con la sua azione e, dalla 2.8.0, una scheda per ogni sessione accesa del progetto, con le sue domande e gli agenti al lavoro; senza sessioni aperte, l'ora dell'ultima e la sua conversazione; dalla 2.14.0 **Nuova sessione** nell'intestazione, che apre Claude Code nella cartella del progetto senza messaggio (un link `claude-cli://open`), o copia la cartella se non si apre nulla; il pannello mostra lo stato e non avvia né ferma agenti;
 - **Attività**: ogni chiamata, resoconto e domanda della sessione, dal più recente, con un filtro e, dalla 1.22.0, una ricerca per testo e agente tenuti nell'indirizzo, e «Metti in pausa», che conta le righe nuove e le fa entrare quando riprendi; da 1.16.0 le **Sessioni precedenti** del progetto (dalla 2.12.5 una scheda propria, `#/activity/past`, a cui rimanda Agenti, aperta subito quando la cartella del progetto non c'è più) dalla [cronologia delle sessioni](#cronologia-delle-sessioni), ognuna si apre con chiamate, resoconti, domande e risposte, e una nota che dice se la cronologia è accesa, dove e come spegnerla;
-- **Agenti**: lo stato di ogni agente viene solo dalle chiamate della sessione (al lavoro, coordina, resoconto inviato, senza resoconto, aspetta te, mai chiamato), in quattro sotto-viste (dalla 2.12.4 la pagina si apre sul **Grafo**, la prima scheda): **Catalogo** (tutti gli agenti di AIgentrica in schede, con ricerca, filtri per reparto e per stato e ordine nell'indirizzo; con `--agents` segna chi è fuori squadra), **Cronologia** (una riga per chiamata, la più recente in alto), **Grafo** (dalla 1.14.0 al posto della mappa a corsie: una freccia fra due chiamate consecutive, «Nascondi i conclusi» e sotto l'elenco dei passaggi; dalla 1.22.0 una linea del tempo: una riga per reparto e un nodo per ogni turno di un agente, un agente richiamato torna più a destra, così le frecce vanno sempre avanti; un carosello che si apre sugli ultimi turni) e **Subagent di Claude Code** (tipo, descrizione e stato). Una riga apre il dettaglio: il compito intero, il resoconto che l'agente ha mandato con il tool `report`, le chiamate precedenti e «Valuta»;
+- **Agenti**: lo stato di ogni agente viene solo dalle chiamate della sessione (al lavoro, coordina, resoconto inviato, senza resoconto, aspetta te, mai chiamato), in quattro sotto-viste (dalla 2.12.4 la pagina si apre sul **Grafo**, la prima scheda): **Catalogo** (tutti gli agenti di AIgentrica in schede, con ricerca, filtri per reparto e per stato e ordine nell'indirizzo; con `--agents` segna chi è fuori squadra), **Cronologia** (una riga per chiamata, la più recente in alto), **Grafo** (dalla 1.14.0 al posto della mappa a corsie: una freccia fra due chiamate consecutive, «Nascondi i conclusi» e sotto l'elenco dei passaggi; dalla 1.22.0 una linea del tempo: una riga per reparto e un nodo per ogni turno di un agente, un agente richiamato torna più a destra, così le frecce vanno sempre avanti; un carosello che si apre sugli ultimi turni) e **Subagent di Claude Code** (tipo, descrizione e stato). Una riga apre il dettaglio: il compito intero, il resoconto che l'agente ha mandato con il tool `report`, le chiamate precedenti e «Valuta»; dalla 2.23.0 anche le **Istruzioni**, pure di un agente mai chiamato: il ruolo, le regole comuni del reparto e le sue schede della biblioteca con fonte, versione e data, cioè il testo che il modello riceve, in sola lettura;
 - **Conversazione** (dalla 1.19.0): la sessione come conversazione, dalla più vecchia: il compito di ogni chiamata, il suo resoconto, le domande con la tua risposta e la nota e gli avvisi del pannello, ognuno con tipo, agente, ruolo, ora e collegamenti all'agente, all'attività del backlog data con `task_id` e alla sua fase. Canali: «Sessione» e uno per reparto usato, con i messaggi nuovi dall'ultima volta che hai guardato (contati nel browser); una domanda aperta ha «Rispondi». Le sessioni precedenti della [cronologia delle sessioni](#cronologia-delle-sessioni) si aprono nella stessa vista. In sola lettura: da qui si scrive solo la risposta a una domanda, e la pagina dice che gli agenti li esegue il modello del client, quindi nessun «online». Dalla 1.22.0 i messaggi scorrono in un'area loro che si apre sugli ultimi, come una chat: un messaggio nuovo ti tiene in fondo solo se c'eri, altrimenti «Nuovi messaggi» ti porta giù; una ricerca per testo e agente li filtra, con il conteggio, e «Mostra nella conversazione» riporta un risultato nel suo contesto. L'inspector di un agente ha la stessa conversazione, la sua, nella scheda «Conversazione»;
 - **Decisioni** (dalla 1.19.0): la tabella «Decisioni» di `plan/README.md` con lo stato scritto (accettata, sostituita con il collegamento a quella che l'ha sostituita, o nessuno), le «Proposte da confermare» della fase in corso e le risposte date nella sessione, con ricerca e filtro per stato; letta solo quando si apre la vista o cambia il piano, da una rotta di sola lettura; da qui non si approva nulla;
-- **Piano**: la fase in corso con obiettivo, attività fatte sul totale, i suoi rilievi aperti (ognuno si apre nell'inspector), backlog con l'esito di ogni attività e criteri di accettazione; dalla 2.7.0 **Riprendi in Claude Code**, il messaggio di ripresa dal piano in un link `claude-cli://open` per la cartella del progetto (Claude Code chiede di confermare la cartella e non invia nulla senza Invio), oppure da copiare; gli agenti chiamati nella sessione, per reparto; tutte le fasi con quella in corso segnata;
+- **Piano**: la fase in corso con obiettivo, attività fatte sul totale, i suoi rilievi aperti (ognuno si apre nell'inspector), backlog con l'esito di ogni attività e criteri di accettazione; dalla 2.7.0 **Riprendi in Claude Code**, il messaggio di ripresa dal piano in un link `claude-cli://open` per la cartella del progetto (Claude Code chiede di confermare la cartella e non invia nulla senza Invio), oppure da copiare; gli agenti chiamati nella sessione, per reparto. Dalla 2.23.0 qualunque fase: il suo numero è nella riga sopra la scheda, e i puntini fra i numeri aprono una ricerca per numero o titolo; la fase resta nell'indirizzo, e «Torna alla fase in corso» riporta lì. L'elenco di tutte le fasi è nella Roadmap;
 - **Roadmap** (dalla 1.18.0): tutte le fasi del piano con il loro stato, le attività fatte sul totale (senza le annullate), l'issue e la fase in corso in evidenza, in tre sezioni (in corso, da fare e sospese, completate), con la ricerca per id e titolo della fase dalla 1.22.0; nessuna data, il piano non ne ha;
-- **Backlog** (dalla 1.18.0): tutte le attività di tutte le fasi in una tabella, con fase, stato, reparto e priorità, ricerca e filtri tenuti nell'indirizzo; un'attività si apre nell'inspector con il suo stato, i criteri e i rilievi della fase, i rilievi che cita per id e le chiamate fatte per lei con `task_id`, da tutte le sessioni della [cronologia](#cronologia-delle-sessioni) (con la cronologia spenta, da questa sessione), ognuna con il resoconto e le domande poste nel frattempo;
+- **Backlog** (dalla 1.18.0): tutte le attività di tutte le fasi in una tabella, con fase, stato, reparto e priorità, ricerca e filtri tenuti nell'indirizzo, dalla 2.23.0 anche per qualunque fase e per le attività aperte (tutte tranne fatte e annullate); un'attività si apre nell'inspector con il suo stato, i criteri e i rilievi della fase, i rilievi che cita per id e le chiamate fatte per lei con `task_id`, da tutte le sessioni della [cronologia](#cronologia-delle-sessioni) (con la cronologia spenta, da questa sessione), ognuna con il resoconto e le domande poste nel frattempo;
 - **Dev Room** (dalla 2.15.0): lo Studio Design del progetto, dalla 2.16.0 la sua app accesa su `localhost`, e un terminale nella cartella del progetto, in una vista sola: vedi [Dev Room e terminale](#dev-room-e-terminale);
-- **Kanban** (dalla 1.18.0): le attività per stato, della fase in corso, di una fase o di tutto il progetto, a corsie per fase o per reparto se vuoi; in sola lettura, come tutto il pannello: lo stato si cambia nel file del piano;
+- **Kanban** (dalla 1.18.0): le attività per stato, della fase in corso, di una fase o di tutto il progetto, a corsie per fase o per reparto se vuoi, dalla 2.23.0 con i filtri per reparto e priorità; in sola lettura, come tutto il pannello: lo stato si cambia nel file del piano;
 - **Rilievi**: i rilievi aperti delle fasi e degli audit, una tabella per priorità, con ricerca e filtri per reparto, priorità e stato tenuti nell'indirizzo, ogni opzione con il suo conteggio; la fonte apre la sua fase o dà il percorso dell'audit da copiare. Dalla 1.15.0 un rilievo si apre nell'inspector con ciò che dice il suo file d'audit (descrizione, evidenza, motivazione, raccomandazione, luogo, issue, contestazioni), letto solo all'apertura da una rotta di sola lettura che accetta solo i file e gli id che il server elenca da sé;
 - **Misure** (Valutazioni fino alla 2.1.0): una sintesi (misure salvate, l'ultima; nessun punteggio su 100), dalla 2.12.0 il confronto con e senza AIgentrica (casi vinti, pari e persi, token in più; i comandi per avviarne uno finché non ce n'è), lo storico delle misure di `eval` per caso e agente con l'ultima contro la precedente, e le misure, che restano sul tuo computer; una misura si apre nell'inspector;
 - **Consumo**: i token spesi nel progetto con Claude Code: totale, ingresso e uscita degli ultimi 7 giorni contro i 7 precedenti, un grafico dei 14 giorni e la ripartizione per giorno, agente (subagent), modello e sessione con ingresso, uscita e quota letta dalla cache; ogni grafico è anche una tabella o un elenco. Dalla 1.15.0 niente denaro: i file di Claude Code non hanno prezzi affidabili, quindi il pannello mostra solo i token misurati. Con un client diverso da Claude Code il consumo non è disponibile: il server non lo stima;
-- **Sistema**: le preferenze del browser (lingua, tema scuro, chiaro o come il sistema, sidebar compressa, movimento ridotto) e lo stato del pannello in sola lettura (indirizzo, versione, lingua del server, cronologia delle sessioni accesa o spenta, cartelle); dalla 2.4.0 anche come riaprire il pannello e, dalla 2.14.0, la scheda **Aprire il pannello** con i comandi che creano e tolgono l'icona. Dalla 2.22.0 comincia con le [impostazioni di questo progetto](#impostazioni-di-un-progetto) e i token GitHub [di ogni proprietario](#un-token-per-ogni-proprietario). Dalla 2.13.0 ha anche l'[aggiornamento automatico](#aggiornamento-automatico) con il suo interruttore, la versione in uso, l'ultimo controllo, aggiornamento ed errore e, finché un progetto del registro ha ancora un'installazione di una versione precedente, [Migrazione](#progetti-delle-versioni-precedenti) con anteprima e conferma. Quando qualcosa ferma l'aggiornamento automatico (una versione rifiutata, quella in uso deprecata, npm mancante), la barra laterale mostra «Aggiornamento da controllare», che porta lì.
+- **Sistema**: le preferenze del browser (lingua, tema scuro, chiaro o come il sistema, sidebar compressa, movimento ridotto) e lo stato del pannello in sola lettura (indirizzo, versione, lingua del server, cronologia delle sessioni accesa o spenta, cartelle); dalla 2.4.0 anche come riaprire il pannello e, dalla 2.14.0, la scheda **Aprire il pannello** con i comandi che creano e tolgono l'icona. Dalla 2.22.0 comincia con le [impostazioni di questo progetto](#impostazioni-di-un-progetto) e i token GitHub [di ogni proprietario](#un-token-per-ogni-proprietario). Dalla 2.13.0 ha anche l'[aggiornamento automatico](#aggiornamento-automatico) con il suo interruttore, la versione in uso, l'ultimo controllo, aggiornamento ed errore, dalla 2.23.0 le **Novità**, cioè che cosa è cambiato in ogni versione, da leggere anche senza rete, e, finché un progetto del registro ha ancora un'installazione di una versione precedente, [Migrazione](#progetti-delle-versioni-precedenti) con anteprima e conferma. Quando qualcosa ferma l'aggiornamento automatico (una versione rifiutata, quella in uso deprecata, npm mancante), la barra laterale mostra «Aggiornamento da controllare», che porta lì. Dalla 2.23.0, dopo un aggiornamento, dice anche a quale versione è passata AIgentrica, con il link alle novità, finché non le leggi o chiudi l'avviso.
 
 Quando la sessione finisce un banner dice di che ora sono i dati e i moduli si disabilitano. Quando un agente nuovo si mette al lavoro, o arriva una domanda, la pagina lo dice con un avviso breve, e la cronologia segna le chiamate nuove. Con «Attiva le notifiche» lo dice anche con una notifica di sistema quando la scheda del pannello non è in vista; serve il permesso del browser, e la notifica la mostra il browser, senza servizi esterni. La pagina e i suoi caratteri (Inter e JetBrains Mono, con la SIL Open Font License inclusa) vengono dal pacchetto: nessuna risorsa esterna.
 
