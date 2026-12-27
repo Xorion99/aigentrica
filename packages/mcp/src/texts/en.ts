@@ -907,9 +907,9 @@ export const en: Texts = {
     questionsInChat: "Questions will arrive in the chat.",
     squadSet: (name: string, squad: string) => `${name}: squad ${squad || "with all agents"}, from the next session in that folder.`,
     asCommon: {
-      lang: (name: string, value: string) => `${name}: language as in the common settings, now ${value}.`,
-      agents: (name: string, value: string) => `${name}: squad as in the common settings, now ${value || "all agents"}.`,
-      panel: (name: string, value: boolean) => `${name}: panel as in the common settings, now ${value ? "on" : "off"}.`,
+      lang: (name: string, value: string) => `${name}: the project's language removed. Now in effect: ${value}.`,
+      agents: (name: string, value: string) => `${name}: the project's squad removed. Now in effect: ${value || "all agents"}.`,
+      panel: (name: string, value: boolean) => `${name}: the project's choice on the panel removed. Now in effect: ${value ? "on" : "off"}.`,
     },
     unchanged: (name: string) => `${name}: it was already so, nothing has changed.`,
     settingsInvalid: (path: string) => `${path} is not valid: fix or delete it. The projects' settings do not apply until you do. The file was not changed.`,
@@ -943,6 +943,7 @@ export const en: Texts = {
     saved: "GitHub token saved in the system keychain. Only AIgentrica's GitHub reader reads it, at the moment of the call: the model, the history and the panel never see it.",
     savedWrite:
       "GitHub write token saved in the system keychain, with no application allowed to read it. Only the panel reads it, after you approve a write in its page: macOS then asks for your keychain password. Enter it and choose Allow, never Always Allow (that would let any program read it without asking). A keychain request that does not follow your own click in the panel: Deny.",
+    savedWriteNoAsk: "GitHub write token saved in the system keychain. AIgentrica reads it only after you approve a write in the panel's page.",
     noSecondGesture: "On this system the keychain does not ask before each read: any program you run can read the write token. Keep its expiry short and remove it when you do not need it (token remove github.write).",
     failed: "Saving in the system keychain failed. Nothing was saved.",
     noKeychain: "There is no usable keychain on this computer (Windows, or Linux without secret-tool): the GitHub token cannot be saved and the project's state is read from plan/.",
@@ -951,6 +952,7 @@ export const en: Texts = {
     removed:
       "GitHub token removed from the system keychain.\nIf it may have leaked, revoke it on GitHub too (https://github.com/settings/personal-access-tokens), create a new one and check the security log.",
     present: "present (system keychain)",
+    unreadable: "present, but it cannot be read",
     absent: "absent",
     verifying: (state: string, code: string) => `Permissions on ${state} (state) and ${code} (code):`,
     verifyingWrite: (state: string) => `Permissions on ${state} (state; writing is checked by the first write you approve):`,

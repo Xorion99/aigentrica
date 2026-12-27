@@ -924,9 +924,9 @@ export const it = {
     questionsInChat: "Le domande arriveranno in chat.",
     squadSet: (name: string, squad: string) => `${name}: squadra ${squad || "con tutti gli agenti"}, dalla prossima sessione in quella cartella.`,
     asCommon: {
-      lang: (name: string, value: string) => `${name}: lingua come nelle impostazioni comuni, ora ${value}.`,
-      agents: (name: string, value: string) => `${name}: squadra come nelle impostazioni comuni, ora ${value || "tutti gli agenti"}.`,
-      panel: (name: string, value: boolean) => `${name}: pannello come nelle impostazioni comuni, ora ${value ? "acceso" : "spento"}.`,
+      lang: (name: string, value: string) => `${name}: tolta la lingua del progetto. Ora vale: ${value}.`,
+      agents: (name: string, value: string) => `${name}: tolta la squadra del progetto. Ora vale: ${value || "tutti gli agenti"}.`,
+      panel: (name: string, value: boolean) => `${name}: tolta la scelta del progetto sul pannello. Ora vale: ${value ? "acceso" : "spento"}.`,
     },
     unchanged: (name: string) => `${name}: era già così, non è cambiato niente.`,
     settingsInvalid: (path: string) => `${path} non è valido: correggilo o cancellalo. Le impostazioni dei progetti non valgono finché non lo fai. Il file non è stato cambiato.`,
@@ -960,6 +960,7 @@ export const it = {
     saved: "Token di GitHub salvato nel portachiavi del sistema. Lo legge solo il lettore GitHub di AIgentrica, al momento della chiamata: il modello, la cronologia e il pannello non lo vedono mai.",
     savedWrite:
       "Token di scrittura di GitHub salvato nel portachiavi del sistema, senza app autorizzate a leggerlo. Lo legge solo il pannello, dopo che approvi una scrittura nella sua pagina: allora macOS ti chiede la password del portachiavi. Inseriscila e scegli Consenti, mai Sempre (permetterebbe a qualunque programma di leggerlo senza chiedere). Una richiesta del portachiavi che non segue un tuo clic nel pannello: Rifiuta.",
+    savedWriteNoAsk: "Token di scrittura di GitHub salvato nel portachiavi del sistema. AIgentrica lo legge solo dopo che approvi una scrittura nella pagina del pannello.",
     noSecondGesture: "Su questo sistema il portachiavi non chiede nulla prima di ogni lettura: qualunque programma che avvii può leggere il token di scrittura. Tieni breve la sua scadenza e toglilo quando non serve (token remove github.write).",
     failed: "Il salvataggio nel portachiavi del sistema non è riuscito. Non è stato salvato nulla.",
     noKeychain: "Su questo computer non c'è un portachiavi utilizzabile (Windows, o Linux senza secret-tool): il token GitHub non si può salvare e lo stato del progetto si legge da plan/.",
@@ -968,6 +969,7 @@ export const it = {
     removed:
       "Token di GitHub tolto dal portachiavi del sistema.\nSe può essere trapelato, revocalo anche su GitHub (https://github.com/settings/personal-access-tokens), creane uno nuovo e controlla il registro di sicurezza.",
     present: "presente (portachiavi del sistema)",
+    unreadable: "presente, ma non si riesce a leggere",
     absent: "assente",
     verifying: (state: string, code: string) => `Permessi su ${state} (stato) e ${code} (codice):`,
     verifyingWrite: (state: string) => `Permessi su ${state} (stato; la scrittura la verifica la prima scrittura che approvi):`,

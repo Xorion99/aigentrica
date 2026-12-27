@@ -342,7 +342,7 @@ test("F142-03 W11: on Linux token set github.write says the keychain does not as
   assert.equal(chain.asks, false);
   const r = await capture(["set", "github.write", "--expires", inDays(30)], { chain, input: async () => SECRET });
   assert.equal(r.code, 0);
-  assert.ok(r.out.includes(T.token.noSecondGesture));
+  assert.ok(r.out.startsWith(`${T.token.savedWriteNoAsk}\n${T.token.noSecondGesture}\n`) && !r.out.includes(T.token.savedWrite), "nothing on macOS's dialog (F166-09)");
 });
 
 test("F142-03 W1, W5: token set github.write checks Metadata and Issues on the state repository only", async () => {

@@ -283,11 +283,13 @@ async function showTokens(chain: Keychain | undefined, home: string, { out }: Io
     for (const tool of ["github", "github.write"] as const) {
       const slot = slotOf(tool, owner);
       if (owner !== undefined && (await chain.missing(slot))) continue;
-      const found = owner !== undefined || (tool === "github" ? (await token(chain)) !== undefined : await chain.has(slot));
+      // The write token is never read here (W5): only its presence is known.
+      const readable = tool === "github" ? (await token(chain, slot)) !== undefined : await chain.has(slot);
+      const found = owner !== undefined || readable;
       const date = found ? await expiryOf(chain, slot) : undefined;
       const days = date ? daysLeft(date) : undefined;
       const name = owner === undefined ? tool : `${tool} --owner ${owner}`;
-      out(`${name}: ${found ? T.token.present : T.token.absent}${date ? T.token.expires(date, days!) : ""}`);
+      out(`${name}: ${readable ? T.token.present : found ? T.token.unreadable : T.token.absent}${date ? T.token.expires(date, days!) : ""}`);
       if (days !== undefined && days <= EXPIRY_WARN_DAYS) out(T.token.renew(name));
     }
   return 0;
@@ -313,7 +315,7 @@ async function setToken(chain: Keychain | undefined, { tool, owner, expires }: {
   if (secret === undefined) return 1;
   const outcome = await saveToken(chain, slotOf(tool, owner), secret, expires);
   if (outcome !== "saved") return (err(outcome === "invalid" ? T.token.invalid : T.token.failed), 1);
-  out(write ? T.token.savedWrite : T.token.saved);
+  out(!write ? T.token.saved : chain.asks ? T.token.savedWrite : T.token.savedWriteNoAsk);
   if (write && !chain.asks) out(T.token.noSecondGesture); // W11
   return reportPermissions(write, await verifyRegistry(chain, tool, owner, secret, home, deps.get), registryOwners(home).size > 0, out);
 }

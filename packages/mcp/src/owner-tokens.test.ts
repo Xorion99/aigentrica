@@ -250,6 +250,8 @@ test("K7, K8: token --owner saves only for an owner in the registry, asked befor
   assert.ok(status.out.includes(`github: ${T.token.present}`) && status.out.includes(`github.write: ${T.token.absent}`));
   assert.ok(status.out.includes(`github --owner acme: ${T.token.present}`) && /token set github --owner acme --expires/.test(status.out));
   assert.doesNotMatch(status.out, /beta|gone|github\.write --owner/, "only the owners' tokens that are there, of the registry's owners");
+  const unreadable = await capture(["status"], { ...deps, chain: fakeChain({ "github:acme": "not a token", "github:beta": BETA }, ["github:beta"]).chain });
+  for (const owner of ["acme", "beta"]) assert.ok(unreadable.out.includes(`github --owner ${owner}: ${T.token.unreadable}`), owner);
 
   assert.equal((await capture(["remove", "github", "--owner", "Gone"], deps)).code, 0);
   assert.equal((await capture(["remove", "github", "--owner", "beta"], deps)).code, 1, "not there: the common one is not touched");
