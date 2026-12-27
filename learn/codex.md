@@ -9,7 +9,7 @@ Add this block once to `~/.codex/config.toml`, or to `.codex/config.toml` for on
 ```toml
 [mcp_servers.aigentrica]
 command = "npx"
-args = ["-y", "@aigentrica/mcp@2.23.0"]
+args = ["-y", "@aigentrica/mcp@2.24.0"]
 startup_timeout_sec = 60
 tool_timeout_sec = 1800
 default_tools_approval_mode = "writes"
@@ -42,7 +42,7 @@ Use an interactive approval policy such as `on-request` for project work. These 
 Install the AIgentrica CLI globally with npm and ensure the `aigentrica-mcp` command is on Codex’s PATH:
 
 ```sh
-npm install -g @aigentrica/mcp@2.23.0
+npm install -g @aigentrica/mcp@2.24.0
 ```
 
 When you change the version in `config.toml`, repeat this command with the same new version. Add this [Stop hook](https://learn.chatgpt.com/docs/hooks) to `.codex/hooks.json` in the trusted project. If the file exists, add the entry to its existing `Stop` list.
@@ -78,7 +78,7 @@ codex exec --ignore-user-config --ephemeral --skip-git-repo-check \
   --sandbox read-only --cd "$scratch" --json \
   -c 'approval_policy="never"' \
   -c 'mcp_servers.aigentrica.command="npx"' \
-  -c 'mcp_servers.aigentrica.args=["-y","@aigentrica/mcp@2.23.0","--no-update-check"]' \
+  -c 'mcp_servers.aigentrica.args=["-y","@aigentrica/mcp@2.24.0","--no-update-check"]' \
   -c 'mcp_servers.aigentrica.startup_timeout_sec=60' \
   -c 'mcp_servers.aigentrica.tool_timeout_sec=1800' \
   'List the exposed AIgentrica MCP tools. Then call list_agents for AISA, agent for AISA-02, and check, in that order. Report each outcome. Do not write files.'
@@ -86,4 +86,4 @@ codex exec --ignore-user-config --ephemeral --skip-git-repo-check \
 
 Expect nine tools: `agent`, `ask_user`, `check`, `design`, `eval`, `library`, `list_agents`, `open_panel` and `report`. The three calls should return the AISA roster, the AISA-02 role and a successful format check on the empty directory. Check the tool call results in the JSON stream. Record the date, Codex version and observed results. Interactive panel questions and hook execution require separate checks.
 
-Last run: on 2026-12-27, `codex exec` with Codex CLI 0.180.0 and AIgentrica 2.23.0 exposed all nine tools, and the three calls succeeded.
+Last run: on 2026-12-27, `codex exec` with Codex CLI 0.180.0 and AIgentrica 2.24.0 exposed all nine tools, and the three calls succeeded.
