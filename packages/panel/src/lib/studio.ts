@@ -2,7 +2,7 @@
 // one arrives, and the geometry of the canvas. No React and no browser, so `node --test` checks it; the view
 // (views/prototypes.tsx) only draws what this returns.
 import type { Design, DesignView, RevisionState, RouteGroup } from "../../../mcp/src/design.ts";
-import { pick } from "./route.ts";
+import type { PanelQuestion } from "./model.ts";
 
 export type DesignProject = Extract<DesignView, { design: Design }>;
 export type Screen = Design["screens"][string];
@@ -23,7 +23,9 @@ export interface Size {
 export const DEVICES: readonly Device[] = ["mobile", "tablet", "desktop"];
 /** The frame of each device at its real size (F131-05 structure): width, height, corner radius in px. */
 export const FRAME: Record<Device, Size & { r: number }> = { mobile: { w: 390, h: 844, r: 24 }, tablet: { w: 820, h: 1180, r: 16 }, desktop: { w: 1440, h: 900, r: 8 } };
-export const TABS = ["revisions", "compare", "brief"] as const;
+/** The size of a frame on the page: the device's; `full` (F169, R56), the desktop takes all the room, as a browser would. */
+export const frameSize = (device: Device, full: boolean): { w: number | string; h: number | string; r: number } => (full && device === "desktop" ? { w: "100%", h: "100%", r: 0 } : FRAME[device]);
+export const TABS = ["approve", "revisions", "compare", "brief"] as const;
 type Tab = (typeof TABS)[number];
 export const LABEL = 24; // the label above a frame, in screen px
 export const GAP = 48; // between the two frames of a comparison
@@ -90,6 +92,36 @@ export function pendingReviews(list: readonly DesignView[]): Review[] {
   );
 }
 
+/* ---------------------------------------------------------------- Requests (F169-03) */
+
+type Request = Pick<PanelQuestion, "id" | "design">;
+
+/** The request open in «To approve»: the one of the address (?ask=), else the oldest; «none» when the user closed it. */
+export const openRequest = <Q extends Request>(requests: readonly Q[], ask: string | undefined): Q | undefined => (ask === "none" ? undefined : (requests.find((q) => q.id === ask) ?? requests[0]));
+
+/** The screen and revision a request asks to approve; null for the others and for one no longer in design/. */
+export function reviewOf(list: readonly DesignView[], { design }: Request): (Review & { device: Device }) | null {
+  if (design?.action !== "review") return null;
+  const view = list.find((v) => v.id === design.project);
+  // Its own screens only: «constructor» is a valid id too (SEC-169-01).
+  const screen = view && "design" in view && Object.hasOwn(view.design.screens, design.screen) ? view.design.screens[design.screen] : undefined;
+  if (!screen?.revisions.some((r) => r.n === design.revision)) return null;
+  return { design: design.project, screen: design.screen, name: screen.name, n: design.revision, device: screen.device };
+}
+
+export const reviewKey = (r: Pick<Review, "design" | "screen" | "n">): string => `${r.design}/${r.screen}/${r.n}`;
+
+/**
+ * The revisions «in_review» that no agent is waiting for: the request expired or its session ended. `decided` are those
+ * answered in this page, until their session writes design.json.
+ * `ponytail:` with a request of a session older than 2.25.0, which does not say its screen, none is called expired.
+ */
+export function expiredReviews(list: readonly DesignView[], requests: readonly Request[], decided: readonly string[]): Review[] {
+  if (requests.some((q) => !q.design)) return [];
+  const waiting = new Set([...decided, ...requests.flatMap(({ design: d }) => (d?.action === "review" ? [reviewKey({ design: d.project, screen: d.screen, n: d.revision })] : []))]);
+  return pendingReviews(list).filter((r) => !waiting.has(reviewKey(r)));
+}
+
 /* ---------------------------------------------------------------- Selection */
 
 /** The revision in view of a screen, with the latest one known when it was chosen. */
@@ -137,7 +169,7 @@ export function select(list: DesignView[], params: Readonly<Record<string, strin
   const rev = named(numbers, params.rev) ?? kept ?? (screen && currentRevision(screen)?.n);
   const others = numbers.filter((n) => n !== rev);
   const compare = named(others, params.compare) ?? others.filter((n) => n < (rev ?? 0)).at(-1) ?? others[0];
-  const tab = pick(params.tab ?? (view && versions.length === 0 ? "brief" : ""), TABS);
+  const tab = TABS.find((k) => k === (params.tab ?? (view && versions.length === 0 ? "brief" : ""))) ?? "revisions";
   return { project, view, versions, version, screen, rev, others, compare, tab, comparing: tab === "compare" && rev !== undefined && compare !== undefined, gone: Boolean(view && params.screen && !chosen) };
 }
 

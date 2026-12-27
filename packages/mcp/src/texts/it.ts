@@ -84,7 +84,7 @@ export const it = {
       // F39-04: cosa esce dal computer, per chi lavora con la regola «non esce niente».
       " I dati restano sul computer: ad AIgentrica non parte niente. Fuori vanno solo, se attivo, l'aggiornamento automatico (controllo e scaricamento del pacchetto dal registro npm, chiavi pubbliche da Sigstore) e, solo per un progetto registrato con projects github e con il token salvato, letture dello stato dall'API di GitHub (check, doctor e pannello) e, con il token di scrittura salvato, le scritture sul suo repository dello stato che l'utente approva nella pagina del pannello; e «Aggiorna plan/», un git pull dal remoto del progetto che l'utente conferma nella pagina del pannello. " + TOKEN_RULE +
       (o.panel === "on"
-        ? " Il pannello locale è attivo: per le scelte che spettano all'utente usa ask_user, che mostra la domanda nella pagina; open_panel dà l'URL della pagina. Il pannello mostra in ordine gli agenti caricati con agent; i subagent di Claude Code solo in una sezione a parte."
+        ? " Il pannello locale è attivo: per le scelte che spettano all'utente usa ask_user, che mostra la domanda nella pagina, e per approvare il design ask_user_design; open_panel dà l'URL della pagina. Il pannello mostra in ordine gli agenti caricati con agent; i subagent di Claude Code solo in una sezione a parte."
         : o.panel === "off"
           ? " Il pannello è spento per scelta dell'utente: per le scelte che spettano all'utente fai tu la domanda in chat, con il menu delle scelte del client, se c'è (in Claude Code AskUserQuestion), altrimenti con le opzioni numerate, e aspetta la risposta."
           : "") +
@@ -735,7 +735,7 @@ export const it = {
     title: "Design Studio: brief, schermate e approvazioni",
     panelOff: (command: string) => `Il Design Studio ha bisogno del pannello, che è spento: non è stato fatto niente. Dillo all'utente: per usarlo esegue \`${command}\` nel terminale e apre una sessione nuova. Non accenderlo tu.`,
     description:
-      "Archivia il lavoro del Design Studio in design/<progetto>/ della cartella del progetto (accanto a plan/), versionato in git. Azioni: brief (scrive brief.md con Product Brief di AIBPD e Design Brief di AIWDA, o una sua sezione con section; crea il progetto), screens (legge le tabelle «## Schermate» di plan/, scrive le schermate del piano in design.json e un prompt per schermata in brief.md › Schermate; rilancialo quando il piano cambia), notice (mostra all'utente l'avviso su Stitch e registra la risposta: va fatta prima della prima chiamata a Stitch del progetto), store (archivia l'HTML di una schermata come nuova revisione, mai sovrascritta, da path (da preferire: scarica l'HTML di Stitch in un file senza leggerlo) o da html; source stitch solo dopo l'avviso accettato; con un elenco di schermate dal piano, un id fuori elenco solo con extra; prima il mobile: una versione tablet o desktop solo dopo quella mobile della sua rotta). Dopo un timeout di una chiamata a Stitch la generazione prosegue da Google: non richiamare né rigenerare la schermata; dillo all'utente, attendi, poi controlla con list_screens e get_screen, review (chiede all'utente di approvare, chiedere modifiche o rifiutare l'ultima revisione di una schermata), authorise (chiede all'utente, separatamente, di autorizzare l'implementazione con AISA: solo con una revisione approvata per ogni schermata), import (con list_screens di Stitch: chiede all'utente, nel pannello, dove va ogni schermata non ancora archiviata). Le domande le fa il server, nel pannello: l'esito è la risposta dell'utente. " +
+      "Archivia il lavoro del Design Studio in design/<progetto>/ della cartella del progetto (accanto a plan/), versionato in git. Azioni: brief (scrive brief.md con Product Brief di AIBPD e Design Brief di AIWDA, o una sua sezione con section; crea il progetto), screens (legge le tabelle «## Schermate» di plan/, scrive le schermate del piano in design.json e un prompt per schermata in brief.md › Schermate; rilancialo quando il piano cambia), store (archivia l'HTML di una schermata come nuova revisione, mai sovrascritta, da path (da preferire: scarica l'HTML di Stitch in un file senza leggerlo) o da html; source stitch solo dopo l'avviso accettato; con un elenco di schermate dal piano, un id fuori elenco solo con extra; prima il mobile: una versione tablet o desktop solo dopo quella mobile della sua rotta). Dopo un timeout di una chiamata a Stitch la generazione prosegue da Google: non richiamare né rigenerare la schermata; dillo all'utente, attendi, poi controlla con list_screens e get_screen. Quello che va chiesto all'utente (avviso su Stitch, importazione, revisione, autorizzazione) si chiede con ask_user_design; qui notice, import, review e authorise valgono ancora per le istruzioni scritte prima. " +
       "Stitch è un server MCP del tuo client: AIgentrica non lo chiama. Nei prompt e nelle schermate solo dati d'esempio, inventati e riconoscibili come tali (domini riservati agli esempi come example.com; valori di prova ufficiali o segnaposto chiaramente non validi), mai nomi, email, numeri, codice o testi veri; non usare il feedback di Stitch. Colori dal Design Brief, confrontati in revisione. Una generazione per volta: dopo un timeout controllare list_screens prima di chiedere di nuovo. Come scrivere i prompt e rivedere le schermate: scheda stitch-prompt-review della biblioteca di AIWDA.",
     action: "brief, screens, notice, store, review, authorise o import.",
     project: "Id del progetto di design: minuscole, cifre e trattini (es. checkout).",
@@ -754,6 +754,15 @@ export const it = {
     missing: (field: string) => `Manca ${field} per questa azione.`,
     noChannel: "Il pannello di AIgentrica non è aperto: le approvazioni dello Studio Design si chiedono lì. Aprilo con open_panel e riprova.",
     noAnswer: "L'utente non ha risposto: nulla è stato registrato.",
+    noteOnly: (note: string) => `L'utente ha scritto una nota senza scegliere un'opzione: «${note}». Nulla è stato registrato: tienine conto e chiedi di nuovo.`,
+    /** F169-02: lo strumento delle domande di design. */
+    ask: {
+      title: "Design Studio: domande e approvazioni all'utente",
+      description:
+        "Chiede all'utente una decisione sul design; la domanda la fa il server, in Studio Design del pannello, e l'esito è la risposta dell'utente. Azioni: notice (l'avviso su Stitch: va fatto prima della prima chiamata a Stitch del progetto), import (con list_screens di Stitch: dove va ogni schermata non ancora archiviata), review (approvare, chiedere modifiche o rifiutare l'ultima revisione di una schermata), authorise (separatamente, autorizzare l'implementazione con AISA: solo con una revisione approvata per ogni schermata). Brief, schermate del piano e archivio si fanno con design; le altre scelte con ask_user.",
+      action: "review, notice, import o authorise.",
+      screen: "review: id della schermata (minuscole, cifre e trattini).",
+    },
     notice: {
       header: "Stitch",
       question:
@@ -796,7 +805,7 @@ export const it = {
     noticeAccepted: "Avviso accettato e registrato: ora puoi usare Stitch per questo progetto, con soli dati d'esempio.",
     noticeDeclined: "Senza Stitch: scrivi tu l'HTML delle schermate e archivialo con source model.",
     stored: (project: string, screen: string, n: number, bytes: number, sha256: string) =>
-      `Revisione ${n} archiviata in design/${project}/screens/${screen}/${n}.html (${bytes} byte, sha256 ${sha256}). Per farla approvare: action review.`,
+      `Revisione ${n} archiviata in design/${project}/screens/${screen}/${n}.html (${bytes} byte, sha256 ${sha256}). Per farla approvare: ask_user_design, action review.`,
     offPlan: (reason: string) => `Archiviata fuori piano: «${reason}».`,
     noPlan: "Nessuna tabella «## Schermate» in plan/: store accetta qualsiasi id, senza controllo sul piano.",
     import: {
@@ -827,7 +836,7 @@ export const it = {
       "no-project": (d: string) => `Il progetto di design ${d} non esiste: comincia con action brief.`,
       "invalid-file": (d: string) => `${d} non è leggibile o non rispetta lo schema: correggilo a mano, nulla è stato scritto.`,
       "too-large": (d: string) => `${d} supera il limite di dimensione.`,
-      "no-notice": (d: string) => `Progetto ${d}: prima di usare Stitch serve l'avviso (action notice).`,
+      "no-notice": (d: string) => `Progetto ${d}: prima di usare Stitch serve l'avviso (ask_user_design, action notice).`,
       "without-stitch": (d: string) => `Progetto ${d}: l'utente ha scelto di continuare senza Stitch; archivia con source model, o richiedi l'avviso.`,
       "no-screen": (d: string) => `La schermata ${d} non esiste in questo progetto.`,
       "screen-mismatch": (d: string) => `La schermata ${d} ha già un altro dispositivo: usa un altro id per l'altra versione.`,

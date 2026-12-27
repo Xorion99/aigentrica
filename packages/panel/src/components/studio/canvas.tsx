@@ -12,7 +12,7 @@ import type { App } from "@/hooks/use-app";
 import type { Resource } from "@/hooks/use-panel";
 import { withProject } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { arrowPan, CANVAS_MIN, fitScale, FRAME, GAP, LABEL, levelAbove, levelBelow, scaleOf, wheelZoom, type CompareMode, type Device, type Point, type Selection, type Size } from "@/lib/studio";
+import { arrowPan, CANVAS_MIN, fitScale, frameSize, GAP, LABEL, levelAbove, levelBelow, scaleOf, wheelZoom, type CompareMode, type Device, type Point, type Selection, type Size } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /** A key the studio must leave alone: typing in a field, or a dialog open over the page (not the studio's own Sheet, F153-09). */
@@ -144,8 +144,8 @@ export function useCanvas({ device, comparison, zoom, setZoom, onHelp }: { devic
   return { setElement, scale, percent, pan, setPan, centre, space, zoomIn, zoomOut, fit, interact, setInteract };
 }
 
-/** One frame: the preview of a revision at the device's real size, or why it cannot be shown (F131-UX-02). */
-function Frame({ project, screen, name, n, device, scale, interact, label }: { project: string; screen: string; name: string; n: number; device: Device; scale: number; interact: boolean; label?: string | undefined }) {
+/** One frame, `full` in the full-view preview (F169): the preview of a revision at the device's real size, or why it cannot be shown (F131-UX-02). */
+export function Frame({ project, screen, name, n, device, scale, interact, label, full = false }: { project: string; screen: string; name: string; n: number; device: Device; scale: number; interact: boolean; label?: string | undefined; full?: boolean }) {
   // F140-06: the design project goes in «design=», the panel's project in «project=» (withProject).
   const src = withProject(`/design/preview?${new URLSearchParams({ design: project, screen, n: String(n) })}`);
   const [check, setCheck] = useState<"loading" | "ok" | "missing">("loading");
@@ -162,15 +162,15 @@ function Frame({ project, screen, name, n, device, scale, interact, label }: { p
       live = false;
     };
   }, [src, attempt]);
-  const frame = FRAME[device];
+  const frame = frameSize(device, full);
   const title = t.design.previewTitle(name, n, deviceName(device));
   return (
-    <figure className="relative" style={{ width: frame.w }}>
+    <figure className="relative shrink-0" style={{ width: frame.w, height: frame.h }}>
       {/* Above the frame, out of the stage's size, and the same size on screen at any zoom. */}
-      <figcaption className="absolute bottom-full left-0 w-full truncate text-muted-foreground" style={{ fontSize: 13 / scale, lineHeight: 1.4, paddingBottom: 6 / scale }}>
+      <figcaption hidden={full} className="absolute bottom-full left-0 w-full truncate text-muted-foreground" style={{ fontSize: 13 / scale, lineHeight: 1.4, paddingBottom: 6 / scale }}>
         {label ?? `${name} · ${t.design.revision(n)} · ${deviceName(device)}`}
       </figcaption>
-      <div className="relative overflow-hidden border border-border bg-white shadow-xl" style={{ width: frame.w, height: frame.h, borderRadius: frame.r }}>
+      <div className={cn("relative overflow-hidden border border-border bg-white shadow-xl", full && "box-content", frame.r === 0 && "border-0")} style={{ width: frame.w, height: frame.h, borderRadius: frame.r }}>
         {check === "missing" ? (
           <div className="flex h-full flex-col items-center justify-center gap-4 bg-card p-8 text-center" style={{ fontSize: 14 / scale }}>
             <p className="max-w-[40ch] text-foreground">{S.revisionUnreadable(n)}</p>
@@ -213,7 +213,7 @@ function Frame({ project, screen, name, n, device, scale, interact, label }: { p
 }
 
 /** Above the layer that drags the view, so its buttons take the click. */
-function CanvasMessage({ children }: { children: ReactNode }) {
+export function CanvasMessage({ children }: { children: ReactNode }) {
   return <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6 [&>*]:pointer-events-auto [&>*]:max-w-md [&>*]:bg-background">{children}</div>;
 }
 
@@ -236,11 +236,8 @@ export interface AppOnCanvas {
   device: Device;
 }
 
-/** What the canvas shows: a state (F131-UX-02) or the frames. */
-function CanvasContent({ designs, selection, mode, canvas, still, live }: { designs: Resource<DesignView[]>; selection: Selection; mode: CompareMode; canvas: Canvas; still: boolean; live: AppOnCanvas | undefined }) {
-  const { project, version, screen, rev, compare, comparing } = selection;
-  const app = live && <AppFrame app={live.app} device={live.device} scale={canvas.scale} interact={canvas.interact} />;
-  if (live && !live.beside) return live.app.shown ? <Stage canvas={canvas} stack={false} still={still}>{app}</Stage> : <CanvasMessage><AppMessage app={live.app} /></CanvasMessage>;
+/** Why there is no prototype to show (F131-UX-02); null when there is one. */
+export function noPrototype(designs: Resource<DesignView[]>, { project, version, screen, rev }: Selection): ReactNode {
   if (designs.loading && !designs.data) return <Skeleton aria-hidden className="absolute top-1/2 left-1/2 h-[70%] -translate-1/2 rounded-3xl" style={{ aspectRatio: "390 / 844" }} />;
   if (designs.failed && !designs.data) return <CanvasMessage><Failed text={t.design.failed} onRetry={designs.reload} /></CanvasMessage>;
   if (!project) return <CanvasMessage><Empty>{t.design.empty}</Empty></CanvasMessage>;
@@ -254,6 +251,16 @@ function CanvasContent({ designs, selection, mode, canvas, still, live }: { desi
     );
   if (!version) return <CanvasMessage><Empty>{t.design.onlyBrief}</Empty></CanvasMessage>;
   if (!screen || rev === undefined) return <CanvasMessage><Empty>{t.design.screenToDo}</Empty></CanvasMessage>;
+  return null;
+}
+
+/** What the canvas shows: a state or the frames. */
+function CanvasContent({ designs, selection, mode, canvas, still, live }: { designs: Resource<DesignView[]>; selection: Selection; mode: CompareMode; canvas: Canvas; still: boolean; live: AppOnCanvas | undefined }) {
+  const { project, version, screen, rev, compare, comparing } = selection;
+  const app = live && <AppFrame app={live.app} device={live.device} scale={canvas.scale} interact={canvas.interact} />;
+  if (live && !live.beside) return live.app.shown ? <Stage canvas={canvas} stack={false} still={still}>{app}</Stage> : <CanvasMessage><AppMessage app={live.app} /></CanvasMessage>;
+  const none = noPrototype(designs, selection);
+  if (none || !project || !version || !screen || rev === undefined) return none;
   const frame = { project: project.id, screen: version.id, name: screen.name, device: version.device, scale: canvas.scale, interact: canvas.interact };
   const state = screen.revisions.find((r) => r.n === rev)?.state;
   // Beside the app a revision not approved says its state (f154-design.md §2).

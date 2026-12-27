@@ -31,8 +31,6 @@ export interface Prefs {
   termMax: boolean;
   /** F154-04: where each project's app runs, by project id; only here, never read from the project's files (SEC-154-01). */
   apps: Record<string, AppAddress>;
-  /** F154-04: the sections of the Dev Room's left column the user closed. */
-  closedSections: string[];
 }
 
 const KEY = "aigentrica.panel.prefs";
@@ -56,10 +54,9 @@ function read(): Omit<Prefs, "lang"> {
       termHeight: width(raw.termHeight),
       termMax: raw.termMax === true,
       apps: savedApps(raw.apps, PANEL_PORT),
-      closedSections: Array.isArray(raw.closedSections) ? raw.closedSections.filter((s): s is string => typeof s === "string") : [],
     };
   } catch {
-    return { theme: "system", collapsed: false, devroomSidebar: false, reduceMotion: false, closedGroups: [], studioWidths: NO_WIDTHS, keptLinks: [], screenReader: false, termWarned: false, termHeight: null, termMax: false, apps: {}, closedSections: [] };
+    return { theme: "system", collapsed: false, devroomSidebar: false, reduceMotion: false, closedGroups: [], studioWidths: NO_WIDTHS, keptLinks: [], screenReader: false, termWarned: false, termHeight: null, termMax: false, apps: {} };
   }
 }
 

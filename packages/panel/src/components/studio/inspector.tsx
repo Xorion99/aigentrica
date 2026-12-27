@@ -1,9 +1,11 @@
-// The right column of the Prototypes studio: the revisions of the screen, the comparison and the brief.
+// The right column of the Prototypes studio: what waits for the user's answer (F169-03), the revisions of the screen, the comparison and the brief.
 import type { Design } from "../../../../mcp/src/design.ts";
 import { Empty } from "@/components/common";
 import { usePanelContext } from "@/components/panel-context";
 import { StitchStatus } from "@/components/stitch";
 import { deviceName, S, StateBadge } from "@/components/studio/common";
+import { RequestCount } from "@/components/studio/request-count";
+import { APPROVE_TAB, Requests, type StudioRequests } from "@/components/studio/requests";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
@@ -19,19 +21,28 @@ function noticeText(design: Design) {
   return design.notice ? t.design.notice.accepted(date(design.notice.acceptedAt)) : design.stitch === false ? t.design.notice.declined : t.design.notice.missing;
 }
 
-export function Inspector({ selection, mode, setMode, accepted, go }: { selection: Selection; mode: CompareMode; setMode: (m: CompareMode) => void; accepted: number; go: (changes: Record<string, string>) => void }) {
+export function Inspector({ selection, requests, mode, setMode, accepted, go }: { selection: Selection; requests: StudioRequests; mode: CompareMode; setMode: (m: CompareMode) => void; accepted: number; go: (changes: Record<string, string>) => void }) {
   const { view, version, screen, rev, compare, others, tab } = selection;
   const params = usePanelContext().route.params;
   return (
-    <Tabs value={tab} onValueChange={(value) => go({ tab: String(value) })} className="flex h-full min-h-0 flex-col gap-0">
+    <Tabs value={tab} onValueChange={(value) => go({ tab: String(value) })} className="@container flex h-full min-h-0 flex-col gap-0">
       <TabsList className="m-3 mb-0 w-[calc(100%-1.5rem)]">
         {TABS.map((k) => (
-          <TabsTrigger key={k} value={k}>
-            {k === "revisions" ? S.revisions : k === "compare" ? t.design.tabs.compare : t.design.brief}
+          <TabsTrigger key={k} value={k} id={k === "approve" ? APPROVE_TAB : undefined} className="gap-1 px-0.5 text-body-sm @max-[18.75rem]:gap-0.5 @max-[18.75rem]:px-0 @max-[18.75rem]:text-xs">
+            {k === "approve" ? (
+              <>
+                <span className="@max-[18.75rem]:hidden">{S.approve}</span>
+                <span className="@min-[18.75rem]:hidden">{S.approveShort}</span>
+                <RequestCount n={requests.list.length} />
+              </>
+            ) : k === "revisions" ? S.revisions : k === "compare" ? t.design.tabs.compare : t.design.brief}
           </TabsTrigger>
         ))}
       </TabsList>
       <ScrollArea className="min-h-0 flex-1">
+        <TabsContent value="approve">
+          <Requests requests={requests} selection={selection} />
+        </TabsContent>
         <TabsContent value="revisions" className="flex flex-col gap-3 p-3">
           {version && (
             <header className="flex flex-col gap-1">
