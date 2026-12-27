@@ -239,7 +239,7 @@ test("status: version, open phase with its tasks, check and the last session, wi
   const before = readdirSync(home, { recursive: true }).sort();
   const run = await output(() => runStatus([root], home));
   assert.equal(run.code, 0);
-  assert.match(run.text, new RegExp(`AIgentrica ${VERSION.replace(/\./g, "\\.")} · lingua it\\nPannello: acceso\\nCronologia: accesa, in ~/\\.aigentrica/history/`));
+  assert.match(run.text, new RegExp(`AIgentrica ${VERSION.replace(/\./g, "\\.")}\\nLingua: it, dalle impostazioni comuni\\.\\nSquadra: tutti gli agenti, dalle impostazioni comuni\\.\\nPannello: acceso, dalle impostazioni comuni\\.\\nCronologia: accesa, in ~/\\.aigentrica/history/`));
   assert.match(run.text, /Fase aperta: F0 .*: 0 di \d+ attività fatte\./);
   assert.match(run.text, /check: nessun problema\./);
   assert.match(run.text, /Sessioni salvate: 1; l'ultima del 2026-01-02 10:00 UTC, 1 chiamata, 0 domande\./);
@@ -250,16 +250,16 @@ test("status: version, open phase with its tasks, check and the last session, wi
 
 test("doctor (F87-03, F150-08): the language from the registry, else an old --lang, else the saved one, else a warning", () => {
   const { home, root } = place();
-  const langCheck = () => diagnose(deps(home, root)).find((c) => /[Ll]ingua/.test(c.text))!;
+  const langCheck = () => diagnose(deps(home, root)).find((c) => /^(La lingua|Lingua)/.test(c.text))!;
   chmodSync(join(home, ".aigentrica"), 0o700);
   addProject(root, "Prova", home);
   updateRegistry((projects) => projects.map((p) => ({ ...p, lang: "en" as const })), home);
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langProject("en") });
+  assert.deepEqual(langCheck(), { level: "ok", text: `Lingua: en${T.status.from.project("lang", projectKey(root))}` });
   updateRegistry((projects) => projects.map(({ lang: _, ...p }) => p), home);
   write(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { aigentrica: { command: "npx", args: ["-y", `@aigentrica/mcp@${VERSION}`, "--lang", "en"] } } }));
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langEntry("en") });
+  assert.deepEqual(langCheck(), { level: "ok", text: "Lingua: en, da --lang nel file .mcp.json del repository." });
   rmSync(join(root, ".mcp.json"));
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langSaved("it") });
+  assert.deepEqual(langCheck(), { level: "ok", text: "Lingua: it, dalle impostazioni comuni." });
   write(join(home, ".aigentrica", "config.json"), JSON.stringify({ version: 1, lang: "" }), 0o600);
   assert.equal(langCheck().level, "warn");
   assert.match(langCheck().fix!, /projects lang/);

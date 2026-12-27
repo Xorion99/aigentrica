@@ -15,7 +15,7 @@ const RESUME =
 
 /** F143-04: il token di GitHub non passa mai dalla chat; nelle istruzioni del server e nel testo dei direttori. */
 export const TOKEN_RULE =
-  "Mai chiedere né accettare un token di GitHub in chat: indica il pannello (Sistema › GitHub › «Salva token») o il comando nel suo terminale, aigentrica-mcp token set github --expires <AAAA-MM-GG>; se ne incolla uno in chat, digli di revocarlo su GitHub.";
+  "Mai chiedere né accettare un token di GitHub in chat: indica il pannello (Sistema › GitHub) o il comando nel suo terminale, aigentrica-mcp token set github --owner <proprietario> --expires <AAAA-MM-GG>; se ne incolla uno in chat, digli di revocarlo su GitHub.";
 
 /** Il formato di plan/ (F58-06): nel testo dei direttori e nella descrizione di check, non nelle istruzioni del server. */
 const PLAN_FORMAT =
@@ -49,8 +49,8 @@ export const it = {
     panelOff: {
       askUser:
         "Il pannello è spento per scelta dell'utente: fai tu la domanda, adesso, in chat. Usa il menu delle scelte del client, se c'è (in Claude Code AskUserQuestion); altrimenti scrivi la domanda con le opzioni numerate. Stesse opzioni, la consigliata per prima. Poi aspetta la risposta: non scegliere al posto dell'utente.",
-      openPanel:
-        "Il pannello è spento per scelta dell'utente e non è stato aperto. Se l'utente vuole vederlo, può aprirlo una volta con `aigentrica-mcp panel` nel terminale del progetto o riaccenderlo con `aigentrica-mcp panel --on`.",
+      openPanel: (command: string) =>
+        `Il pannello è spento per scelta dell'utente e non è stato aperto. Se l'utente vuole vederlo, può aprirlo una volta con \`aigentrica-mcp panel\` nel terminale del progetto o riaccenderlo con \`${command}\`.`,
     },
     historyNews:
       "Novità di AIgentrica da dire all'utente, una volta sola: ora chiamate agli agenti e resoconti si possono salvare anche con il pannello spento, solo su questo computer e per 90 giorni al massimo. Finora non è stato salvato niente e resta così, finché l'utente non esegue `aigentrica-mcp history --on`. Non eseguirlo tu.",
@@ -733,7 +733,7 @@ export const it = {
   },
   design: {
     title: "Design Studio: brief, schermate e approvazioni",
-    panelOff: "Il Design Studio ha bisogno del pannello, che è spento: non è stato fatto niente. Dillo all'utente: per usarlo esegue `aigentrica-mcp panel --on` nel terminale e apre una sessione nuova. Non accenderlo tu.",
+    panelOff: (command: string) => `Il Design Studio ha bisogno del pannello, che è spento: non è stato fatto niente. Dillo all'utente: per usarlo esegue \`${command}\` nel terminale e apre una sessione nuova. Non accenderlo tu.`,
     description:
       "Archivia il lavoro del Design Studio in design/<progetto>/ della cartella del progetto (accanto a plan/), versionato in git. Azioni: brief (scrive brief.md con Product Brief di AIBPD e Design Brief di AIWDA, o una sua sezione con section; crea il progetto), screens (legge le tabelle «## Schermate» di plan/, scrive le schermate del piano in design.json e un prompt per schermata in brief.md › Schermate; rilancialo quando il piano cambia), notice (mostra all'utente l'avviso su Stitch e registra la risposta: va fatta prima della prima chiamata a Stitch del progetto), store (archivia l'HTML di una schermata come nuova revisione, mai sovrascritta, da path (da preferire: scarica l'HTML di Stitch in un file senza leggerlo) o da html; source stitch solo dopo l'avviso accettato; con un elenco di schermate dal piano, un id fuori elenco solo con extra; prima il mobile: una versione tablet o desktop solo dopo quella mobile della sua rotta). Dopo un timeout di una chiamata a Stitch la generazione prosegue da Google: non richiamare né rigenerare la schermata; dillo all'utente, attendi, poi controlla con list_screens e get_screen, review (chiede all'utente di approvare, chiedere modifiche o rifiutare l'ultima revisione di una schermata), authorise (chiede all'utente, separatamente, di autorizzare l'implementazione con AISA: solo con una revisione approvata per ogni schermata), import (con list_screens di Stitch: chiede all'utente, nel pannello, dove va ogni schermata non ancora archiviata). Le domande le fa il server, nel pannello: l'esito è la risposta dell'utente. " +
       "Stitch è un server MCP del tuo client: AIgentrica non lo chiama. Nei prompt e nelle schermate solo dati d'esempio, inventati e riconoscibili come tali (domini riservati agli esempi come example.com; valori di prova ufficiali o segnaposto chiaramente non validi), mai nomi, email, numeri, codice o testi veri; non usare il feedback di Stitch. Colori dal Design Brief, confrontati in revisione. Una generazione per volta: dopo un timeout controllare list_screens prima di chiedere di nuovo. Come scrivere i prompt e rivedere le schermate: scheda stitch-prompt-review della biblioteca di AIWDA.",
@@ -853,6 +853,13 @@ export const it = {
     panelBack: "Per aprirlo una volta: aigentrica-mcp panel. Per riaccenderlo: aigentrica-mcp panel --on",
     panelOn: "Pannello acceso in tutti i tuoi progetti, dalla prossima sessione.",
     panelSame: (on: boolean) => `Il pannello era già ${on ? "acceso" : "spento"}: non è cambiato niente.`,
+    /** F166-08: i progetti con un pannello loro, dopo panel --off e --on; `id` se è uno solo. */
+    exceptions: (names: readonly string[], on: boolean, id?: string) =>
+      id
+        ? `Fa eccezione ${names[0]}, che ha una scelta sua: resta con il pannello ${on ? "acceso" : "spento"}. Per fargli seguire il valore comune: aigentrica-mcp projects panel ${id} common`
+        : `Fanno eccezione ${names.join(", ")}, che hanno una scelta loro: restano con il pannello ${on ? "acceso" : "spento"}. Per far seguire a uno il valore comune: aigentrica-mcp projects panel <nome o id> common`,
+    /** F166-08 (K11): la registrazione che vale nella cartella. */
+    where: { user: "nella registrazione di Claude Code", project: "nel file .mcp.json del repository", local: "nella registrazione di Claude Code per questo solo progetto" },
     overridden: (option: string) =>
       `Scelta salvata, ma per ora non ha effetto: AIgentrica è registrata in Claude Code con ${option}, che vale di più. Per toglierla: aigentrica-mcp install --drop ${option.slice(2)}`,
     notSaved: (reason: string) => `Scelta non salvata, non è cambiato niente: ${reason}`,
@@ -863,15 +870,15 @@ export const it = {
     questionsToo: "Con il pannello si salvano anche le domande e le tue risposte.",
     historySame: (on: boolean) => `La cronologia era già ${on ? "accesa" : "spenta"}: non è cambiato niente.`,
     panel: {
-      on: "Pannello: acceso",
       file: "Pannello: spento per tua scelta. Per accenderlo: aigentrica-mcp panel --on",
       flag: "Pannello: spento da --no-panel nella registrazione di Claude Code. Per toglierla: aigentrica-mcp install --drop no-panel",
-      project: (on: boolean, id: string) => `Pannello: ${on ? "acceso" : "spento"}, da questo progetto. Per tornare al valore comune: aigentrica-mcp projects panel ${id} common`,
+      flagHere: (where: string, id: string) => `Pannello: spento da --no-panel ${where}. Per accenderlo in questo progetto: aigentrica-mcp projects panel ${id} on`,
     },
     history: {
       on: (path: string, days: number, sessions: number) => `Cronologia: accesa, in ${path}, ${days} giorni e ${sessions} sessioni per progetto. Per spegnerla: aigentrica-mcp history --off`,
       off: "Cronologia: spenta. Per accenderla: aigentrica-mcp history --on",
       flag: "Cronologia: spenta da --no-history nella registrazione di Claude Code. Per toglierla: aigentrica-mcp install --drop no-history",
+      flagHere: (where: string) => `Cronologia: spenta da --no-history ${where}. Per accenderla togli l'opzione da lì.`,
       unchosen: "Cronologia: spenta, perché il pannello era già spento e non l'hai ancora scelta. Per accenderla: aigentrica-mcp history --on",
     },
   },
@@ -977,7 +984,7 @@ export const it = {
   github: {
     /** F141-06: the status of a phase computed from its milestone, in the words of plan/. */
     phaseStatus: { completed: "completata", inProgress: "in corso", todo: "da fare" },
-    noToken: (owner: string) => `Il progetto legge lo stato da GitHub, ma non c'è un token per ${owner}: stato letto da plan/. Salvalo nel pannello, Sistema › GitHub › «Salva token», che controlla anche la configurazione, o nel tuo terminale, non nella chat: aigentrica-mcp token set github --owner ${owner} --expires <AAAA-MM-GG>, poi aigentrica-mcp doctor.`,
+    noToken: (owner: string) => `Il progetto legge lo stato da GitHub, ma non c'è un token per ${owner}: stato letto da plan/. Salvalo nel pannello, Sistema › GitHub › «Salva il token di ${owner}», che controlla anche la configurazione, o nel tuo terminale, non nella chat: aigentrica-mcp token set github --owner ${owner} --expires <AAAA-MM-GG>, poi aigentrica-mcp doctor.`,
     ownUnusable: (owner: string) => `Il token GitHub di ${owner} è scaduto o non si riesce a leggere dal portachiavi: stato letto da plan/.`,
     twoOwners: (state: string, code: string) => `I repository del progetto (${state} e ${code}) hanno proprietari diversi su GitHub, e un token ne legge uno solo: ricollegali con aigentrica-mcp projects github. Lo stato si legge da plan/.`,
     problems: {
@@ -994,7 +1001,7 @@ export const it = {
       public: (repo: string) => `${repo} è pubblico: lo stato si legge solo da un repository privato. Stato letto da plan/.`,
       budget: (max: number) => `Leggere lo stato da GitHub richiede più di ${max} chiamate: stato letto da plan/.`,
       rate: "Raggiunto il limite di chiamate di GitHub: stato letto da plan/ finché non si azzera.",
-      invalid: "GitHub non ha accettato il token (non valido o revocato): salvane uno nuovo nel pannello, Sistema › GitHub › «Salva token». Stato letto da plan/.",
+      invalid: "GitHub non ha accettato il token (non valido o revocato): salvane uno nuovo nel pannello, Sistema › GitHub, alla riga del token di lettura. Stato letto da plan/.",
       denied: "GitHub ha rifiutato la lettura (al token manca un permesso o non vede il repository): controllalo nel pannello, Sistema › GitHub › «Controlla», o con aigentrica-mcp doctor. Stato letto da plan/.",
       network: "GitHub non è raggiungibile: stato letto da plan/.",
     },
@@ -1004,8 +1011,8 @@ export const it = {
   writes: {
     badOperation: "Operazione non riconosciuta: il pannello scrive solo le operazioni dell'elenco chiuso, con i loro soli argomenti. Non è stato scritto nulla.",
     notConfigured: "Il progetto non ha repository GitHub nel registro: collegali nel pannello, Sistema › GitHub › «Collega i repository», o con aigentrica-mcp projects github. Non è stato scritto nulla.",
-    noWriteToken: (owner: string) => `Manca il token di scrittura di GitHub per ${owner}: salvalo nel pannello, Sistema › GitHub › «Salva token», o nel tuo terminale, non nella chat, con aigentrica-mcp token set github.write --owner ${owner} --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
-    writeExpired: (date: string, owner?: string) => `Il token di scrittura di GitHub è scaduto (${date}): creane uno nuovo e salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
+    noWriteToken: (owner: string) => `Manca il token di scrittura di GitHub per ${owner}: salvalo nel pannello, Sistema › GitHub, alla riga del token di scrittura, o nel tuo terminale, non nella chat, con aigentrica-mcp token set github.write --owner ${owner} --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
+    writeExpired: (date: string, owner?: string) => `Il token di scrittura di GitHub è scaduto (${date}): creane uno nuovo e salvalo nel pannello, Sistema › GitHub, alla riga del token di scrittura, o con aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
     badApproval: "Questa approvazione non vale più (già usata, scaduta dopo 10 minuti o diversa da quella mostrata): prepara di nuovo l'operazione. Non è stato scritto nulla.",
     registryChanged: "Il repository dello stato nel registro è cambiato dopo l'approvazione: prepara di nuovo l'operazione e controlla owner e repository. Non è stato scritto nulla.",
     tokenChanged: "Il token di scrittura è cambiato dopo l'approvazione: prepara di nuovo l'operazione. Non è stato scritto nulla.",
@@ -1077,9 +1084,12 @@ export const it = {
     notRegistered: "AIgentrica non è registrato in Claude Code per questa cartella.",
     legacy: (scope: string) => `C'è ancora la registrazione con il vecchio nome «agentrica» (${scope}).`,
     configOk: (path: string) => `Configurazione ${path} valida.`,
-    langProject: (lang: string) => `Lingua del progetto: ${lang} (registro dei progetti).`,
-    langEntry: (lang: string) => `Lingua del progetto: ${lang}, dal --lang della sua registrazione; migrate la sposta nel registro dei progetti.`,
-    langSaved: (lang: string) => `Lingua: ${lang}, dalla configurazione salvata (il progetto non ha una lingua sua).`,
+    /** F166-08 (K11): il .mcp.json del repository. */
+    repositoryOptions: (options: string) => `Il file .mcp.json del repository registra AIgentrica con ${options}: qui valgono più delle tue impostazioni comuni.`,
+    fixOwnSettings: (keys: readonly string[], id: string | undefined) => `se non le vuoi, ${id ? "" : "registra il progetto con aigentrica-mcp projects add e "}dai al progetto impostazioni sue: ${keys.map((key) => `aigentrica-mcp projects ${key} ${id ?? "<nome o id>"} <${{ lang: "it|en", agents: "squadra|all", panel: "on|off" }[key]}>`).join("; ")}`,
+    fixRepositoryOptions: (options: string) => `${options}: si toglie solo da quel file`,
+    repositoryStitch: "Il file .mcp.json del repository registra Stitch: qui vale quella voce, non la tua chiave.",
+    fixRepositoryStitch: "se non la vuoi, aggiungi una chiave per questo progetto: pannello, Sistema › Impostazioni di questo progetto",
     langSystem: "La lingua segue il sistema: il modello può alternare italiano e inglese.",
     fixLang: 'aigentrica-mcp projects lang <nome del progetto> it (o en), e la riga sulla lingua in AGENTS.md',
     commonOk: (path: string) => `Valori e regole comuni ${path} validi.`,
@@ -1139,12 +1149,12 @@ export const it = {
       noToken: (state: string) => `GitHub: lo stato è su ${state}, ma non c'è il token: lo stato si legge da plan/.`,
       expired: (date: string) => `GitHub: il token è scaduto il ${date}: lo stato si legge da plan/.`,
       expiring: (date: string, days: number) => `GitHub: il token scade il ${date} (${days === 0 ? "oggi" : days === 1 ? "domani" : `fra ${days} giorni`}).`,
-      fixToken: (command: string, owner?: string) => `${command} stampa i passi con il link per creare il token; poi salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG> nel terminale, non nella chat`,
+      fixToken: (command: string, owner?: string) => `${command} stampa i passi con il link per creare il token; poi salvalo nel pannello, Sistema › GitHub, alla riga del token di lettura, o con aigentrica-mcp token set github${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG> nel terminale, non nella chat`,
       tokenOk: (date: string | undefined) => `GitHub: token presente${date ? `, scade il ${date}` : ""}.`,
       writeOk: (date: string | undefined) => `GitHub: token di scrittura presente${date ? `, scade il ${date}` : ""}.`,
       writeExpired: (date: string) => `GitHub: il token di scrittura è scaduto il ${date}: il pannello non può scrivere.`,
       writeExpiring: (date: string, days: number) => `GitHub: il token di scrittura scade il ${date} (${days === 0 ? "oggi" : days === 1 ? "domani" : `fra ${days} giorni`}).`,
-      fixWrite: (owner?: string) => `crea un nuovo token a grana fine (solo il repository dello stato, Issues in lettura e scrittura), poi salvalo nel pannello, Sistema › GitHub › «Salva token», o con aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG> nel terminale, non nella chat`,
+      fixWrite: (owner?: string) => `crea un nuovo token a grana fine (solo il repository dello stato, Issues in lettura e scrittura), poi salvalo nel pannello, Sistema › GitHub, alla riga del token di scrittura, o con aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG> nel terminale, non nella chat`,
       unreachable: "GitHub non è raggiungibile o ha raggiunto il limite di chiamate: controlli di GitHub saltati.",
       invalid: "GitHub: il token non è valido o è stato revocato: lo stato si legge da plan/.",
       permission: { metadata: "Metadata", issues: "Issues", pulls: "Pull requests", actions: "Actions" },
@@ -1197,7 +1207,20 @@ export const it = {
   },
   status: {
     usage: "Uso: aigentrica-mcp status [cartella del progetto]",
-    head: (v: string, lang: string) => `AIgentrica ${v} · lingua ${lang}`,
+    head: (v: string) => `AIgentrica ${v}`,
+    nameOrId: "<nome o id>",
+    /** F166-08 (R4): una riga per voce, con la provenienza. */
+    lang: (lang: string, from: string) => `Lingua: ${lang}${from}`,
+    langSystem: (lang: string) => `Lingua: ${lang}, quella del sistema.`,
+    agents: (squad: string, from: string) => `Squadra: ${squad || "tutti gli agenti"}${from}`,
+    panel: (on: boolean, from: string) => `Pannello: ${on ? "acceso" : "spento"}${from}`,
+    from: {
+      project: (key: string, id: string) => `, da questo progetto. Per tornare al valore comune: aigentrica-mcp projects ${key} ${id} common`,
+      above: (name: string) => `, dal progetto ${name}, che contiene questa cartella.`,
+      command: (option: string, where: string) => `, da ${option} ${where}.`,
+      common: ", dalle impostazioni comuni.",
+      default: ", valore di partenza.",
+    },
     project: (name: string, root: string) => `Progetto: ${name} (${root})`,
     code: (path: string) => `Codice: ${path}`,
     phase: (title: string, status: string, done: number, total: number) => `Fase aperta: ${title} (${status}): ${done} di ${total} attività fatte.`,

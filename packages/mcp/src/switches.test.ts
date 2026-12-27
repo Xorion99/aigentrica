@@ -9,7 +9,7 @@ import { configPath, DEFAULTS, readConfig, writeConfig, type Config } from "./co
 import { runPanel } from "./doctor.ts";
 import { readChoice } from "./history-choice.ts";
 import { historyDir, projectKey, runHistory } from "./history.ts";
-import { choices, historyLine, panelLine, switchHistory, switchPanel } from "./switches.ts";
+import { choices, historyLine, switchHistory, switchPanel } from "./switches.ts";
 import { en } from "./texts/en.ts";
 import { T } from "./texts/index.ts";
 
@@ -98,7 +98,6 @@ test("history --off and --on (PRIV-165-03): the saved sessions counted, the choi
 test("an option of the registration wins: the choice is saved and the two commands that take it out keep the others (R1)", () => {
   const home = newHome({ panel: false }, ["--lang", "it", "--no-panel", "--agents", "aisa,aiwda-08", "--no-history"]);
   assert.deepEqual(choices(home), { panel: "flag", history: "flag" });
-  assert.match(panelLine(choices(home)), /aigentrica-mcp install --drop no-panel$/);
   assert.match(historyLine(choices(home)), /aigentrica-mcp install --drop no-history$/);
   assert.deepEqual(panel(true, home), { code: 0, lines: [s.overridden("--no-panel")] });
   assert.match(s.overridden("--no-panel"), /aigentrica-mcp install --drop no-panel$/);
@@ -139,6 +138,5 @@ test("the commands: one switch at a time, and the state in the history command",
     process.stderr.write = error;
   }
   assert.equal(out, `${s.historyOff}\n${s.history.off}\n${T.history.saved(0, 0)}\n`);
-  assert.equal(panelLine(choices(home)), s.panel.file);
   assert.equal(historyLine(choices(home)), s.history.off);
 });

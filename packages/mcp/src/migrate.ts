@@ -160,7 +160,7 @@ const registered = (home: string, root: string): Project | undefined => {
 };
 
 /** The --lang of the entries: the local one wins, as in Claude Code. */
-export function itemsLang(items: readonly Item[]): Lang | undefined {
+function itemsLang(items: readonly Item[]): Lang | undefined {
   for (const kind of ["local", "project"] as const) {
     const found = items.find((i) => i.kind === kind);
     if (found && found.kind !== "hook" && found.lang) return found.lang;

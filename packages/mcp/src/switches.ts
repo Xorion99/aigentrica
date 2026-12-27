@@ -4,7 +4,7 @@
 import { configPath, DEFAULTS, updateConfig, type Config } from "./config.ts";
 import { clearPreview, historyActive, MAX_DAYS, MAX_SESSIONS, shownHistoryPath } from "./history.ts";
 import { effective } from "./project-settings.ts";
-import { fixedEntries } from "./setup.ts";
+import { fixedEntries, registrationIn, type Scope } from "./setup.ts";
 import { T } from "./texts/index.ts";
 
 export interface Choices {
@@ -14,6 +14,8 @@ export interface Choices {
   project?: string;
   /** «unchosen»: the panel is off and the user never chose the history without it (PRIV-165-01). */
   history: "on" | "off" | "flag" | "unchosen";
+  /** K11: where the registration in effect is, when it is not the user's: `install --drop` does not reach it. */
+  here?: Exclude<Scope, "user">;
 }
 type Print = (line: string, error?: boolean) => unknown;
 const terminal: Print = (line, error = false) => (error ? process.stderr : process.stdout).write(`${line}\n`);
@@ -22,21 +24,26 @@ const terminal: Print = (line, error = false) => (error ? process.stderr : proce
 const saved = (home: string) => effective(home, {});
 
 /**
- * What the next session will do in `root`; without it, in a project that follows the common values. ponytail: only the
- * registration for the user is seen, as in fixedEntries.
+ * What the next session will do in `root`, with the registration it starts from; without `root`, in a project that
+ * follows the common values, with the user's registration.
  */
-export function choices(home: string, fixed = fixedEntries(home), root?: string): Choices {
+export function choices(home: string, given?: Partial<Config>, root?: string): Choices {
+  const { scope, fixed } = given || root === undefined ? { scope: "user" as const, fixed: given ?? fixedEntries(home) } : registrationIn(home, root);
   const now = effective(home, fixed, root);
   const [panel, history] = [now.panel.value, now.history.value];
   return {
     panel: panel ? "on" : now.panel.from === "command" ? "flag" : "file",
     history: historyActive({ panel, history }, home) ? "on" : fixed.history === false ? "flag" : history ? "unchosen" : "off",
     ...(now.panel.from === "project" ? { project: now.panel.project } : {}),
+    ...(scope === "user" ? {} : { here: scope }),
   };
 }
 
-export const panelLine = ({ panel, project }: Choices): string => (project ? T.switches.panel.project(panel === "on", project) : T.switches.panel[panel]);
-export const historyLine = ({ history }: Choices): string => (history === "on" ? T.switches.history.on(shownHistoryPath, MAX_DAYS, MAX_SESSIONS) : T.switches.history[history]);
+export function historyLine({ history, here }: Choices): string {
+  const h = T.switches.history;
+  if (history === "on") return h.on(shownHistoryPath, MAX_DAYS, MAX_SESSIONS);
+  return history === "flag" && here ? h.flagHere(T.switches.where[here]) : h[history];
+}
 
 /** Saves one entry over the file as it is; false if it could not (already said why). */
 export function save(home: string, change: Partial<Config>, print: Print, recordWithoutPanel = false): boolean {

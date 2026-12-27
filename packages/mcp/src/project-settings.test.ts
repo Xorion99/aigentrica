@@ -8,12 +8,12 @@ import { after, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { configLockPath, configPath, DEFAULTS, writeConfig, type Config } from "./config.ts";
-import { diagnose } from "./doctor.ts";
+import { diagnose, runPanel, runStatus, type Check } from "./doctor.ts";
 import { readChoice } from "./history-choice.ts";
 import { projectKey } from "./history.ts";
 import { effective, MAX_SETTINGS_BYTES, settingsProblem, shownSettingsPath, type ProjectSettings } from "./project-settings.ts";
 import { addProject, readRegistry, registryPath, runProjects } from "./projects.ts";
-import { choices, panelLine } from "./switches.ts";
+import { choices } from "./switches.ts";
 import { en } from "./texts/en.ts";
 import { setLang, T } from "./texts/index.ts";
 
@@ -143,8 +143,7 @@ test("the history: it goes on when a project's panel is turned off, stays off if
   await run(recorded.home, "panel", "shop", "off");
   assert.equal(readChoice(join(recorded.home, ".aigentrica")), "on");
   assert.deepEqual(choices(recorded.home, undefined, recorded.root), { panel: "file", history: "on", project: recorded.id });
-  assert.equal(panelLine(choices(recorded.home, undefined, recorded.root)), en.switches.panel.project(false, recorded.id));
-  assert.equal(panelLine(choices(recorded.home)), en.switches.panel.on, "the common value has not changed");
+  assert.equal(choices(recorded.home).panel, "on", "the common value has not changed");
 
   const off = place({ history: false });
   assert.equal((await run(off.home, "panel", "shop", "off")).lines.at(-1), T.switches.staysOff);
@@ -245,8 +244,10 @@ async function session(home: string, cwd: string, ...args: string[]) {
   const client = new Client({ name: "test", version: "0" });
   await client.connect(transport);
   const instructions = client.getInstructions() ?? "";
+  // Only with the panel off: otherwise it would open the browser.
+  const answer = instructions.includes("The panel is off") ? await client.callTool({ name: "open_panel", arguments: {} }) : undefined;
   await client.close();
-  return { instructions, stderr };
+  return { instructions, stderr, openPanel: (answer?.content as { text: string }[] | undefined)?.[0]?.text };
 }
 
 test("the server: the project's squad and panel win over --agents and --panel; an unknown squad gives way with one line on stderr", async () => {
@@ -255,6 +256,7 @@ test("the server: the project's squad and panel win over --agents and --panel; a
   const mine = await session(home, root, "--agents", "aiwda", "--panel");
   assert.match(mine.instructions, /in 1 department \(AISA\)/);
   assert.match(mine.instructions, /The panel is off by the user's choice/);
+  assert.equal(mine.openPanel, en.server.panelOff.openPanel(`aigentrica-mcp projects panel ${id} on`), "panel --on would not reach this project");
   assert.equal(existsSync(join(home, ".aigentrica", "sessions")), false, "no session for the panel");
   assert.equal(mine.stderr, "");
   // Outside the project the options hold as before.
@@ -266,4 +268,94 @@ test("the server: the project's squad and panel win over --agents and --panel; a
   assert.equal(unknown.stderr, `aigentrica: ${shownSettingsPath}: ${en.prompt.squadUnknown('"aisa-99"', true)}\n`);
   writeFileSync(file(home), "{");
   assert.equal((await session(home, root, "--no-panel")).stderr, `aigentrica: ${en.projects.settingsInvalid(shownSettingsPath)}\n`);
+});
+
+/** The settings' lines of `status` in `root`, and what `doctor` says there. */
+function shown(home: string, root: string): { lines: string[]; checks: Check[] } {
+  const write = process.stdout.write;
+  let text = "";
+  process.stdout.write = ((chunk: string) => ((text += chunk), true)) as typeof write;
+  try {
+    assert.equal(runStatus([root], home), 0);
+  } finally {
+    process.stdout.write = write;
+  }
+  const checks = diagnose({ home, root, nodeVersion: process.versions.node, platform: process.platform, latest: null, serverPath: "", tracked: () => false });
+  return { lines: text.split("\n").slice(1, 5), checks };
+}
+const register = (path: string, args: string[], servers: object = {}) => writeFileSync(path, JSON.stringify({ mcpServers: { aigentrica: { command: "npx", args: ["-y", "@aigentrica/mcp", ...args] }, ...servers } }));
+
+test("status and doctor (F166-08, R4): a line for each entry with where it comes from, the same in the two commands", async () => {
+  const { home, root, id } = place({ lang: "en", agents: "aisa" });
+  const same = (at: string) => {
+    const { lines, checks } = shown(home, at);
+    for (const line of lines.filter((l) => !l.startsWith("Panel: on, from the common"))) assert.ok(checks.some((c) => c.level === "ok" && c.text === line), line);
+    return lines.slice(0, 3);
+  };
+  assert.deepEqual(same(root), ["Language: en, from the common settings.", "Squad: aisa, from the common settings.", "Panel: on, from the common settings."]);
+  await run(home, "agents", "shop", "all");
+  await run(home, "panel", "shop", "off");
+  const back = (key: string) => `from this project. To go back to the common value: aigentrica-mcp projects ${key} ${id} common`;
+  assert.deepEqual(same(root).slice(1), [`Squad: every agent, ${back("agents")}`, `Panel: off, ${back("panel")}`]);
+  const inside = join(root, "inside");
+  mkdirSync(inside);
+  assert.deepEqual(same(inside).slice(1), ["Squad: every agent, from the project shop, which contains this folder.", "Panel: off, from the project shop, which contains this folder."]);
+  register(join(home, ".claude.json"), ["--no-panel", "--agents", "aica"]);
+  assert.deepEqual(same(temp).slice(1), ["Squad: aica, from --agents in the Claude Code registration.", T.switches.panel.flag]);
+});
+
+test("K11: a registration in the repository's .mcp.json shows in status, and doctor warns about its options and its Stitch entry", async () => {
+  const { home, root, id } = place({ agents: "aisa" });
+  register(join(home, ".claude.json"), []);
+  const mcp = join(root, ".mcp.json");
+  const warned = () => shown(home, root).checks.filter((c) => c.level === "warn" && /^The repository's \.mcp\.json/.test(c.text));
+  register(mcp, []);
+  assert.deepEqual(warned(), [], "no option, nothing decided");
+
+  register(mcp, ["--agents", "aica\u001b[2J", "--no-panel", "--no-history"], { drawings: { type: "http", url: "https://stitch.googleapis.com/mcp" } });
+  const { lines } = shown(home, root);
+  assert.equal(lines[1], "Squad: aica[2J, from --agents in the repository's .mcp.json.", "no control characters of the repository in the terminal");
+  assert.equal(lines[2], T.switches.panel.flagHere("in the repository's .mcp.json", id));
+  assert.equal(lines[3], T.switches.history.flagHere("in the repository's .mcp.json"));
+  const [options, stitch] = warned();
+  assert.equal(options!.text, T.doctor.repositoryOptions("--agents, --no-panel, --no-history"));
+  assert.equal(options!.fix, `${T.doctor.fixOwnSettings(["agents", "panel"], id)}; ${T.doctor.fixRepositoryOptions("--no-history")}`);
+  assert.deepEqual(stitch, { level: "warn", text: T.doctor.repositoryStitch, fix: T.doctor.fixRepositoryStitch });
+
+  // The project's own settings win: only the option they do not cover is left.
+  await run(home, "agents", "shop", "aisa");
+  await run(home, "panel", "shop", "on");
+  assert.equal(warned()[0]!.text, T.doctor.repositoryOptions("--no-history"));
+  // The local registration is closer than .mcp.json.
+  writeFileSync(join(home, ".claude.json"), JSON.stringify({ projects: { [root]: { mcpServers: { aigentrica: { command: "npx", args: ["-y", "@aigentrica/mcp", "--lang", "it"] } } } } }));
+  assert.equal(shown(home, root).lines[0], "Language: it, from --lang in the Claude Code registration for this project only.");
+  assert.equal(warned().length, 1, "only Stitch");
+});
+
+test("K11: a repository's .mcp.json does not decide the history kept for the whole computer", async () => {
+  const { home, root } = place({ panel: false });
+  register(join(root, ".mcp.json"), ["--panel"]);
+  assert.equal(choices(home, undefined, root).history, "on", "in this project, as its session would do");
+  await run(home, "panel", "shop", "off");
+  assert.equal(readChoice(join(home, ".aigentrica")), undefined);
+});
+
+test("panel --off and --on name the projects that keep a panel of their own", async () => {
+  const { home, root, id } = place();
+  const lines: string[] = [];
+  const panel = (on: boolean) => (lines.splice(0), runPanel([on ? "--on" : "--off"], home, undefined, (line) => lines.push(line)));
+  await panel(false);
+  assert.doesNotMatch(lines.join("\n"), /Except/, "none");
+  await run(home, "panel", "shop", "on");
+  await panel(false);
+  assert.equal(lines.at(-1), T.switches.exceptions(["shop"], true, id));
+  await panel(true);
+  assert.doesNotMatch(lines.join("\n"), /Except/, "it has the same value");
+  const twin = join(root, "docs");
+  mkdirSync(twin);
+  addProject(twin, "docs", home);
+  await run(home, "panel", "shop", "off");
+  await run(home, "panel", "docs", "off");
+  await panel(true);
+  assert.match(lines.at(-1)!, /^Except shop, docs, which have a choice of their own: their panel stays off\. .+<name or id> common$/);
 });

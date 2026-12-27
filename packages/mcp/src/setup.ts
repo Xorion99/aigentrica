@@ -291,11 +291,16 @@ export function entryArgs(entry: unknown): string[] {
  */
 export const fixedEntries = (home: string): Partial<Config> => fixedBy(clientServers(home, home).user[NAME]);
 
-/** F166-07 (K11): the same for the command a session in `root` starts, the closest to the project: local, .mcp.json, user. */
-export function fixedIn(home: string, root: string): Partial<Config> {
-  const { local, project, user } = clientServers(home, root);
-  return fixedBy(local[NAME] ?? project[NAME] ?? user[NAME]);
+/**
+ * F166-07 (K11): the command a session in `root` starts, the closest to the project (local, .mcp.json, user), with the
+ * entries it fixes. The panel, `status`, `doctor`, `history` and `projects` all read it here.
+ */
+export function registrationIn(home: string, root: string): { scope: Scope; fixed: Partial<Config> } {
+  const servers = clientServers(home, root);
+  const scope = (["local", "project"] as const).find((each) => Object.hasOwn(servers[each], NAME)) ?? "user";
+  return { scope, fixed: fixedBy(servers[scope][NAME]) };
 }
+export const fixedIn = (home: string, root: string): Partial<Config> => registrationIn(home, root).fixed;
 
 /** The same for one registered command. */
 export function fixedBy(entry: unknown): Partial<Config> {

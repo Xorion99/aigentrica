@@ -16,7 +16,7 @@ import { safeDir, takeLock, writePrivate } from "./local-files.ts";
 import { MAX_PROJECTS } from "./project-lang.ts";
 import { effective, readProjectSettings, SettingsError, writeProjectSettings, type ProjectSettings } from "./project-settings.ts";
 import { squadProblem, VERSION } from "./prompt.ts";
-import { fixedEntries } from "./setup.ts";
+import { fixedEntries, fixedIn } from "./setup.ts";
 import { choices, historyLine } from "./switches.ts";
 import { chooseLang, isLang, lang as language, T, type Lang } from "./texts/index.ts";
 
@@ -286,7 +286,8 @@ export function setProjectSettings(home: string, target: string, change: { [K in
     const agents = change.agents === undefined ? before.agents : (change.agents ?? undefined);
     const panel = change.panel === undefined ? before.panel : (change.panel ?? undefined);
     if (agents === before.agents && panel === before.panel) return { project, changed: false };
-    if (change.panel === false && choices(home, undefined, project.root).history === "on") {
+    // The user's registration, not the nearest one: a repository's .mcp.json must not decide a choice kept for the whole computer.
+    if (change.panel === false && choices(home, fixedEntries(home), project.root).history === "on") {
       const release = takeLock(configLockPath(configPath(home)));
       if (!release) throw new SettingsError(T.settings.busy);
       try {
@@ -396,7 +397,7 @@ async function github(call: Call): Promise<number> {
 }
 
 /** What a session in the project's folder will use, with the registration there is. */
-const nextSession = (home: string, project: Project) => effective(home, fixedEntries(home), project.root);
+const nextSession = (home: string, project: Project) => effective(home, fixedIn(home, project.root), project.root);
 
 /** `projects lang <name|id> <it|en|common>` (F150-08); «none», its name before F166, still works. */
 function projectLang({ target, value, home }: Call): number {

@@ -104,6 +104,8 @@ function ownSquad(agents: string): boolean {
 const inEffect = effective(homedir(), flags, process.cwd(), ownSquad, saved ?? null);
 const spec = inEffect.agents.from === "command" ? inEffect.agents.value : inEffect.agents.value || undefined;
 const withPanel = inEffect.panel.value;
+// F166-08: `panel --on` does not reach a project whose own settings turn the panel off.
+const panelOn = inEffect.panel.from === "project" ? `aigentrica-mcp projects panel ${inEffect.panel.project} on` : "aigentrica-mcp panel --on";
 const withUpdateCheck = inEffect.updateCheck.value;
 const withHistory = inEffect.history.value;
 
@@ -604,7 +606,7 @@ function registerPanelTools(panel: Panel | undefined) {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => {
-      if (!panel) return remind({ content: [{ type: "text", text: off.openPanel }] });
+      if (!panel) return remind({ content: [{ type: "text", text: off.openPanel(panelOn) }] });
       panelShown = true;
       // F151-11: the address, with a one-time code, only if the browser did not start (the user's choice, 2026-12-23).
       const opened = await panel.open();
@@ -697,7 +699,7 @@ function registerPanelTools(panel: Panel | undefined) {
     },
   );
 
-  registerDesign(server, { panel, wait: WAIT_WITHOUT_PROGRESS_MS, panelMismatch, toldMismatch, showPanel, remind });
+  registerDesign(server, { panel, panelOn, wait: WAIT_WITHOUT_PROGRESS_MS, panelMismatch, toldMismatch, showPanel, remind });
 }
 
 await server.connect(new StdioServerTransport());
