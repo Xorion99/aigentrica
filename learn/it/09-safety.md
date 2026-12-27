@@ -25,6 +25,8 @@ Per la privacy, i dati restano sul tuo computer. Dalla fase F20 si potevano invi
 
 Un segreto tenuto in un file resta un segreto. Dalla fase F122 l'indirizzo del pannello, con il suo token, è scritto in un file perché un comando da terminale riapra la pagina senza il modello; dalla F140 è `~/.aigentrica/panel.json` del pannello unico. Il file è leggibile solo da te, vive quanto il pannello, e il token cambia a ogni avvio del pannello invece di durare giorni. Chi lo legge lo controlla prima di aprirlo e, se qualcosa non torna, tratta il pannello come spento: fallire chiusi. Vedi [packages/mcp/src/panel-process.ts](../../packages/mcp/src/panel-process.ts).
 
+Il privilegio minimo vale anche per le tue chiavi. Dalla fase F166 AIgentrica tiene un token GitHub per ogni proprietario, cioè un account o un'organizzazione, e ogni progetto usa solo quello del suo. Se quel token è scaduto, il progetto legge lo stato da `plan/` e te lo dice: non ne prova un altro, perché una chiave mandata nel posto sbagliato è una chiave persa. Quale token vale lo decide un solo punto del codice, [packages/mcp/src/credentials.ts](../../packages/mcp/src/credentials.ts).
+
 Per le fonti, dalla fase F25 ogni reparto ha una biblioteca di schede con fonte, versione, data di verifica e data entro cui ricontrollare, per esempio [agents/ai_cybersecurity_agency/it/library/01-owasp-top-10-2025.md](../../agents/ai_cybersecurity_agency/it/library/01-owasp-top-10-2025.md). Gli indirizzi delle fonti stanno a parte, in [agents/ai_cybersecurity_agency/sources.json](../../agents/ai_cybersecurity_agency/sources.json), che non va mai al modello: servono solo a un controllo automatico delle novità.
 
 ## Prova

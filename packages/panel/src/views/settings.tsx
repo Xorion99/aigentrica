@@ -4,6 +4,7 @@
 import { LockIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Failed, Inline } from "@/components/common";
+import { lastProject, usePanelContext } from "@/components/panel-context";
 import { Choices, FieldError, HINT, ids, OFF, Reveal } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
 import { RestartButton } from "@/components/upgrade";
@@ -654,9 +655,16 @@ function Loading() {
 
 export function Settings() {
   const { sections, outcome, restart, failed } = useSettings();
+  // F166-07: back to the settings of the project last open in this browser.
+  const last = usePanelContext().panel?.projects.find((p) => p.id === lastProject());
   useEffect(() => void loadSettings(), []);
   return (
     <div className="flex max-w-3xl flex-col gap-5">
+      {last && (
+        <a href={href("system", "", { project: last.id })} className="w-fit text-body-sm wrap-anywhere underline underline-offset-4">
+          {t.projectSettings.titleOf(last.name)}
+        </a>
+      )}
       {failed && <Failed text={t.stateError} onRetry={() => void loadSettings()} />}
       {sections ? (["config", "projects", "rules"] as const).map((id) => <SectionCard key={id} id={id} section={sections[id]} outcome={outcome[id]} restart={restart} />) : !failed && <Loading />}
     </div>

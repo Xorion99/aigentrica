@@ -43,7 +43,7 @@ const COMMANDS = new Map<string | undefined, (args: string[]) => number | Promis
   // F82-05: shows the local session history of the current folder or, with --clear, deletes it.
   ["history", async (args) => (await import("./history.ts")).runHistory(args)],
   // F140-03: lists, adds and removes the folders of the registry the single panel reads.
-  ["projects", async (args) => (await import("./projects.ts")).runProjects(args)],
+  ["projects", async (args) => (await import("./projects.ts")).runProjects(args, undefined, undefined, (await import("./credentials.ts")).keychain())],
   // F141-03: saves, shows and removes the GitHub read token in the system keychain.
   ["token", async (args) => (await import("./credentials.ts")).runToken(args)],
   // F83: installation check, project summary and copy of the local data.

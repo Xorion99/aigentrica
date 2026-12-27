@@ -13,6 +13,8 @@ export type ToolResult = { content: { type: "text"; text: string }[]; isError?: 
 interface DesignSession {
   /** Undefined with the panel off by the user's choice: every action answers that the Studio needs it (F165). */
   panel: Panel | undefined;
+  /** The command that turns it back on (F166-08). */
+  panelOn: string;
   /** How long a question waits for the user, in ms. */
   wait: number;
   panelMismatch(): string | null;
@@ -230,7 +232,7 @@ const ACTIONS: Record<Args["action"], (args: Args, call: Call) => ToolResult | P
  * authorisation there itself, so what is recorded is the user's answer, never the model's word (ADR-04).
  * `ponytail:` without the panel it only says so; the client's forms can be added if a client needs them.
  */
-export function registerDesign(server: McpServer, { panel, wait, panelMismatch, toldMismatch, showPanel, remind }: DesignSession) {
+export function registerDesign(server: McpServer, { panel, panelOn, wait, panelMismatch, toldMismatch, showPanel, remind }: DesignSession) {
   const d = T.design;
   const say: Call["say"] = (...lines) => remind(text(lines.filter(Boolean).join("\n")));
   /** No answer; with a panel of another version (F140-07) the notice says why, every time, as ask_user does. */
@@ -256,7 +258,7 @@ export function registerDesign(server: McpServer, { panel, wait, panelMismatch, 
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (args, { signal }) => {
-      if (!panel) return remind(text(d.panelOff));
+      if (!panel) return remind(text(d.panelOff(panelOn)));
       try {
         return await ACTIONS[args.action](args, { root: realpathSync(process.cwd()), choose: chooser(panel, signal), say, noAnswer });
       } catch (error) {

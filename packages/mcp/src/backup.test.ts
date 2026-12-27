@@ -161,6 +161,27 @@ test("backup and restore carry the history's choice; an invalid one is skipped, 
   assert.equal(existsSync(join(other, ".aigentrica", "history-choice.json")), false);
 });
 
+test("backup and restore carry the projects' own settings; an invalid copy is skipped and an old backup leaves them alone (F166)", () => {
+  const h = home();
+  const file = (base: string) => join(base, ".aigentrica", "project-settings.json");
+  const settings = `${JSON.stringify({ version: 1, projects: { ["a".repeat(32)]: { panel: false } } })}\n`;
+  const dest = join(temp, `dest${n}`);
+  quiet(() => runBackup([dest], h, NOW));
+  const folder = join(dest, backupName(NOW));
+  write(file(h), settings);
+  assert.equal(quiet(() => runBackup(["--restore", folder, "--force"], h)).result, 0);
+  assert.equal(readFileSync(file(h), "utf8"), settings, "a backup of before F166 does not have the file");
+  const later = new Date(NOW.getTime() + 60_000);
+  quiet(() => runBackup([dest], h, later));
+  const fresh = home(false);
+  assert.equal(quiet(() => runBackup(["--restore", join(dest, backupName(later))], fresh)).result, 0);
+  assert.equal(readFileSync(file(fresh), "utf8"), settings);
+  write(join(dest, backupName(later), "project-settings.json"), '{"version":1,"projects":{"../x":{}}}');
+  const other = home(false);
+  assert.equal(quiet(() => runBackup(["--restore", join(dest, backupName(later))], other)).result, 0);
+  assert.equal(existsSync(file(other)), false);
+});
+
 test("backup and restore carry the common values and rules; ones the page would refuse are skipped (F161-21, SEC-161-18)", () => {
   const h = home();
   const common = `${JSON.stringify({ version: 1, lang: "it", rules: "Astro" })}\n`;

@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { clientWriter, runAsync, STITCH_TIMEOUT_MS, STITCH_URL, stitchScope, type Run } from "./client-config.ts";
+import { clientWriter, commonStitch, runAsync, STITCH_TIMEOUT_MS, STITCH_URL, stitchScope, type Run } from "./client-config.ts";
 import { shimTarget } from "./setup.ts";
 import type { RunResult, Scope } from "./setup.ts";
 
@@ -64,6 +64,75 @@ test("stitch: invalid keys, Stitch already there, claude missing, one write at a
   assert.deepEqual(await writer.stitch(empty(), SENTINEL), { ok: false, reason: "busy" });
   release();
   assert.deepEqual(await first, { ok: true, scope: "user" });
+});
+
+// ---- F166-06: one key per project (K9) -------------------------------------------------------------------------------------
+
+const stitch = (key = "old-key-0123") => ({ type: "http", url: STITCH_URL, headers: { "X-Goog-Api-Key": key } });
+const REMOVE = (name: string) => ["claude", "mcp", "remove", name, "--scope", "local"];
+
+test("K9: the project's key takes the common entry's name at local scope, and changes with remove and add only if asked", async () => {
+  const servers = { ...empty(), user: { "my-stitch": stitch() } };
+  const first = fake();
+  const added = await clientWriter(first.run).ownStitch(servers, SENTINEL, false);
+  assert.deepEqual(added, { ok: true, scope: "local" });
+  assert.deepEqual([first.calls.length, first.calls[0]![3], first.calls[0]!.slice(5)], [1, "my-stitch", ["--scope", "local"]]);
+  assert.deepEqual(JSON.parse(first.calls[0]![4]!), { type: "http", url: STITCH_URL, headers: { "X-Goog-Api-Key": SENTINEL }, timeout: STITCH_TIMEOUT_MS });
+  const alone = fake();
+  await clientWriter(alone.run).ownStitch(empty(), SENTINEL, false);
+  assert.equal(alone.calls[0]![3], "stitch");
+
+  const own = { ...servers, local: { "old-name": stitch() } };
+  const refused = fake();
+  assert.deepEqual(await clientWriter(refused.run).ownStitch(own, SENTINEL, false), { ok: false, reason: "exists" });
+  assert.deepEqual(await clientWriter(refused.run).ownStitch(own, "short", true), { ok: false, reason: "bad-key" });
+  assert.deepEqual(refused.calls, [], "a key that cannot be written removes nothing");
+  const changed = fake();
+  assert.deepEqual(await clientWriter(changed.run).ownStitch(own, SENTINEL, true), { ok: true, scope: "local" });
+  assert.deepEqual(changed.calls[0], REMOVE("old-name"));
+  assert.equal(changed.calls[1]![3], "my-stitch");
+});
+
+test("K9: a change stopped halfway says which key is in effect; one that removes nothing is a plain failure", async () => {
+  const own = { ...empty(), local: { stitch: stitch() } };
+  for (const [servers, scope] of [[{ ...own, user: { stitch: stitch() } }, "user"], [{ ...own, project: { stitch: stitch() } }, "project"], [own, null]] as const) {
+    const half = await clientWriter(fake({}, { status: 1, stderr: SENTINEL }).run).ownStitch(servers, SENTINEL, true);
+    assert.deepEqual(half, { ok: false, reason: "half", scope });
+  }
+  const kept = fake({ status: 1 });
+  assert.deepEqual(await clientWriter(kept.run).ownStitch(own, SENTINEL, true), { ok: false, reason: "failed" });
+  assert.equal(kept.calls.length, 1, "the old key stays: no second command");
+  assert.deepEqual(await clientWriter(fake({ status: null, missing: true }).run).ownStitch(own, SENTINEL, true), { ok: false, reason: "no-claude" });
+  assert.deepEqual(await clientWriter(fake({ status: 1 }).run).ownStitch(empty(), SENTINEL, false), { ok: false, reason: "failed" });
+});
+
+test("K9: only an entry that points to Stitch is removed; another server's name, two entries or an odd name stop before claude", async () => {
+  const other = { command: "something-else" };
+  const { run, calls } = fake();
+  const writer = clientWriter(run);
+  assert.deepEqual(await writer.dropStitch({ ...empty(), user: { stitch: stitch() }, local: { stitch: other } }), { ok: false, reason: "not-there" });
+  assert.deepEqual(await writer.dropStitch({ ...empty(), local: { a: stitch(), b: stitch() } }), { ok: false, reason: "ambiguous" });
+  for (const scope of ["local", "project", "user"] as const) assert.deepEqual(await writer.ownStitch({ ...empty(), [scope]: { stitch: other } }, SENTINEL, true), { ok: false, reason: "exists" }, scope);
+  assert.deepEqual(await writer.ownStitch({ ...empty(), project: { a: stitch() }, user: { b: stitch() } }, SENTINEL, false), { ok: false, reason: "ambiguous" });
+  for (const name of ["--scope", "a b", ""]) {
+    assert.deepEqual(await writer.ownStitch({ ...empty(), user: { [name]: stitch() } }, SENTINEL, false), { ok: false, reason: "ambiguous" }, name);
+    assert.deepEqual(await writer.dropStitch({ ...empty(), local: { [name]: stitch() } }), { ok: false, reason: "ambiguous" }, name);
+  }
+  assert.deepEqual(calls, []);
+  const both = { ...empty(), user: { stitch: stitch() }, local: { stitch: stitch(), db: other } };
+  assert.deepEqual(await writer.dropStitch(both), { ok: true, scope: "user" });
+  assert.deepEqual(await writer.dropStitch({ ...both, user: {} }), { ok: true, scope: null });
+  assert.deepEqual(calls, [REMOVE("stitch"), REMOVE("stitch")]);
+});
+
+test("F166-06: the common key can be added under a project's own, which stays in effect there", async () => {
+  const own = { ...empty(), local: { stitch: stitch() } };
+  assert.equal(commonStitch(own), null);
+  const { run, calls } = fake();
+  assert.deepEqual(await clientWriter(run).stitch(own, SENTINEL), { ok: true, scope: "local" });
+  assert.deepEqual(calls[0]!.slice(5), ["--scope", "user"]);
+  assert.deepEqual(await clientWriter(run).stitch({ ...empty(), local: { mine: stitch() } }, SENTINEL), { ok: false, reason: "exists" });
+  assert.deepEqual(await clientWriter(run).stitch({ ...empty(), project: { x: stitch() } }, SENTINEL), { ok: false, reason: "exists" });
 });
 
 // F129-04: npm's shim on Windows (cmd-shim), as written for a .js and for a native program; the older one with %~dp0.

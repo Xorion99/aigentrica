@@ -360,7 +360,7 @@ export async function runHistory(args: string[], home = homedir(), cwd = process
   }
   const mine = clearPreview(home, key);
   if (!values.clear) {
-    process.stdout.write(`${historyLine(choices(home))}\n${h.saved(mine.sessions, clearPreview(home).sessions)}\n`);
+    process.stdout.write(`${historyLine(choices(home, undefined, cwd))}\n${h.saved(mine.sessions, clearPreview(home).sessions)}\n`);
     return 0;
   }
   const target = values.all ? clearPreview(home) : mine;

@@ -239,7 +239,7 @@ test("status: version, open phase with its tasks, check and the last session, wi
   const before = readdirSync(home, { recursive: true }).sort();
   const run = await output(() => runStatus([root], home));
   assert.equal(run.code, 0);
-  assert.match(run.text, new RegExp(`AIgentrica ${VERSION.replace(/\./g, "\\.")} · lingua it\\nPannello: acceso\\nCronologia: accesa, in ~/\\.aigentrica/history/`));
+  assert.match(run.text, new RegExp(`AIgentrica ${VERSION.replace(/\./g, "\\.")}\\nLingua: it, dalle impostazioni comuni\\.\\nSquadra: tutti gli agenti, dalle impostazioni comuni\\.\\nPannello: acceso, dalle impostazioni comuni\\.\\nCronologia: accesa, in ~/\\.aigentrica/history/`));
   assert.match(run.text, /Fase aperta: F0 .*: 0 di \d+ attività fatte\./);
   assert.match(run.text, /check: nessun problema\./);
   assert.match(run.text, /Sessioni salvate: 1; l'ultima del 2026-01-02 10:00 UTC, 1 chiamata, 0 domande\./);
@@ -250,16 +250,16 @@ test("status: version, open phase with its tasks, check and the last session, wi
 
 test("doctor (F87-03, F150-08): the language from the registry, else an old --lang, else the saved one, else a warning", () => {
   const { home, root } = place();
-  const langCheck = () => diagnose(deps(home, root)).find((c) => /[Ll]ingua/.test(c.text))!;
+  const langCheck = () => diagnose(deps(home, root)).find((c) => /^(La lingua|Lingua)/.test(c.text))!;
   chmodSync(join(home, ".aigentrica"), 0o700);
   addProject(root, "Prova", home);
   updateRegistry((projects) => projects.map((p) => ({ ...p, lang: "en" as const })), home);
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langProject("en") });
+  assert.deepEqual(langCheck(), { level: "ok", text: `Lingua: en${T.status.from.project("lang", projectKey(root))}` });
   updateRegistry((projects) => projects.map(({ lang: _, ...p }) => p), home);
   write(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { aigentrica: { command: "npx", args: ["-y", `@aigentrica/mcp@${VERSION}`, "--lang", "en"] } } }));
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langEntry("en") });
+  assert.deepEqual(langCheck(), { level: "ok", text: "Lingua: en, da --lang nel file .mcp.json del repository." });
   rmSync(join(root, ".mcp.json"));
-  assert.deepEqual(langCheck(), { level: "ok", text: T.doctor.langSaved("it") });
+  assert.deepEqual(langCheck(), { level: "ok", text: "Lingua: it, dalle impostazioni comuni." });
   write(join(home, ".aigentrica", "config.json"), JSON.stringify({ version: 1, lang: "" }), 0o600);
   assert.equal(langCheck().level, "warn");
   assert.match(langCheck().fix!, /projects lang/);
@@ -341,7 +341,7 @@ test("F140-07: a running panel of a version this package cannot use is a warning
 // F143-03: doctor's GitHub checks, with a made-up keychain and a fake GitHub; no network.
 const SECRET = "github_pat_test" + "x".repeat(40);
 function chainOf(values: Partial<Record<Account, string>>): Keychain {
-  return { save: async () => true, read: async (account) => values[account], remove: async () => true, has: async (account) => values[account] !== undefined, asks: true };
+  return { save: async () => true, read: async (account) => values[account], remove: async () => true, has: async (account) => values[account] !== undefined, missing: async (account) => values[account] === undefined, asks: true };
 }
 /** A fake api.github.com: `routes` maps a path (without query) to a JSON body or an HTTP status. */
 function fakeGitHub(routes: Record<string, unknown>, seen: string[] = []): typeof fetch {
@@ -410,7 +410,7 @@ test("F142-03 W5, W6: the write token by presence and expiry, its secret never r
   const ok = await githubChecks(root, home, { chain: chain(later), get: fakeGitHub(healthy(open)) });
   assert.ok(ok.some((c) => c.level === "ok" && c.text === T.doctor.github.writeOk(later)), JSON.stringify(ok));
   const near = await githubChecks(root, home, { chain: chain(soon), get: fakeGitHub(healthy(open)) });
-  assert.ok(near.some((c) => c.level === "warn" && c.text === T.doctor.github.writeExpiring(soon, 3) && c.fix === T.doctor.github.fixWrite));
+  assert.ok(near.some((c) => c.level === "warn" && c.text === T.doctor.github.writeExpiring(soon, 3) && c.fix === T.doctor.github.fixWrite()));
   assert.ok(!reads.includes("github.write"), "never its secret: that read opens macOS's dialog");
 });
 

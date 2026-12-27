@@ -73,6 +73,7 @@ function fakeChain(options: { write?: string | undefined; expires?: string; refu
     save: async () => true,
     remove: async () => true,
     has: async (account) => items.has(account),
+    missing: async (account) => !items.has(account),
     read: async (account, timeout) => {
       reads.push({ account, timeout });
       return account === "github.write" && options.refuse ? undefined : items.get(account);
@@ -329,14 +330,14 @@ test("F145-08: O9 and O10 written, the refusals left, and the fingerprint of pro
     const prepared = await prepare(ctx, p.id, operation);
     assert.equal(prepared.status, 200, `${String(operation.op)}: ${prepared.text ?? ""}`);
     assert.deepEqual(prepared.result!.lines, lines);
-    assert.equal(prepared.result!.fingerprint, createHash("sha256").update(JSON.stringify([p.id, "owner/state", operation, calls, lines])).digest("hex"), String(operation.op));
+    assert.equal(prepared.result!.fingerprint, createHash("sha256").update(JSON.stringify([p.id, "owner/state", operation, calls, lines, "github.write", inDays(30)])).digest("hex"), String(operation.op));
   }
 });
 
 test("F142-04 W8, T1, T3: no github.write, an expired one, a refused or unanswered dialog: nothing written", async () => {
   const p = project("w8");
   const github = fakeGitHub();
-  assert.deepEqual(await prepare(context(p, fakeChain().chain, github.get), p.id, { op: "O6" }), { status: 422, text: T.writes.noWriteToken });
+  assert.deepEqual(await prepare(context(p, fakeChain().chain, github.get), p.id, { op: "O6" }), { status: 422, text: T.writes.noWriteToken("owner") });
   const expired = await prepare(context(p, fakeChain({ write: WRITE, expires: inDays(-1) }).chain, github.get), p.id, { op: "O6" });
   assert.deepEqual(expired, { status: 422, text: T.writes.writeExpired(inDays(-1)) });
   assert.deepEqual(await prepare(context(p, undefined, github.get), p.id, { op: "O6" }), { status: 422, text: T.token.noKeychain });
@@ -520,6 +521,7 @@ function storingChain(options: { items?: [Account, string][]; asks?: boolean; fa
     save: async (account, value) => (options.failSave && !account.endsWith(".expires") ? false : (items.set(account, value), true)),
     remove: async (account) => items.delete(account),
     has: async (account) => items.has(account),
+    missing: async (account) => !items.has(account),
     read: async (account) => (reads.push(account), items.get(account)),
   };
   return { chain, items, reads };
@@ -536,7 +538,7 @@ test("F142-08 G-S, «Save token»: the page's headers only; the token saved as t
   const { served, port, page } = await panel(p, keys.chain, github.get);
   const SECRET = "github_pat_sentinel" + "s".repeat(40);
   const save = (body: object, headers: Record<string, string> = page) => call(port, "POST", "/api/github/token", headers, JSON.stringify(body));
-  const body = { project: p.id, tool: "github", token: SECRET, expires: inDays(90) };
+  const body = { project: p.id, owner: "owner", tool: "github", token: SECRET, expires: inDays(90) };
   const answers: string[] = [];
   try {
     // R2: cookie, Origin and JSON, as the approved writes; nothing saved by a refused request.
@@ -571,24 +573,25 @@ test("F142-08 G-S, «Save token»: the page's headers only; the token saved as t
     assert.deepEqual([result.ok, result.tool, result.expires], [true, "github", inDays(90)]);
     assert.deepEqual(result.permissions, [{ ...REPOS, permissions: { metadata: true, issues: true, pulls: true, actions: true } }]);
     assert.ok(result.checks.length > 0 && result.checks.every((c: { text: string }) => typeof c.text === "string"));
-    assert.equal(keys.items.get("github"), SECRET);
+    assert.equal(keys.items.get("github:owner"), SECRET);
+    assert.equal(keys.items.has("github"), false, "K8: the page saves for the project's owner");
 
     // R3: a token already there is replaced only with the page's confirmation.
     const again = await save({ ...body, token: READ });
     answers.push(again.body);
     assert.equal(again.status, 409);
     assert.deepEqual(JSON.parse(again.body), { ok: false, reason: "replace", expires: inDays(90) });
-    assert.equal(keys.items.get("github"), SECRET);
+    assert.equal(keys.items.get("github:owner"), SECRET);
 
     // The status: presence and expiry, no secret read (W5).
     const reads = keys.reads.length;
     const status = await call(port, "GET", `/api/github/token?project=${p.id}`, { cookie: page.cookie });
     answers.push(status.body);
     const shown = JSON.parse(status.body);
-    assert.deepEqual(shown.tools, { github: { present: true, expires: inDays(90) }, "github.write": { present: false, expires: null } });
+    assert.deepEqual(shown.tools, { github: { present: true, expires: inDays(90), expired: false, own: true }, "github.write": { present: false, expires: null, expired: false, own: false } });
     assert.match(shown.links["github.write"], /issues=write/);
     assert.doesNotMatch(shown.links["github.write"], /pull_requests|actions/);
-    assert.deepEqual(keys.reads.slice(reads).filter((a) => a === "github" || a === "github.write"), []);
+    assert.deepEqual(keys.reads.slice(reads).filter((a) => !a.endsWith(".expires")), []);
 
     for (const text of [...answers, ...filesUnder(p.home)]) assert.ok(!text.includes(SECRET) && !text.includes("sentinel"), "the token is in no answer and no file");
   } finally {
@@ -600,10 +603,11 @@ test("F142-08 R1, R5: github.write is never read back; a failed save leaves no i
   const p = project("gs-token-write");
   const ctx = (chain: Keychain | undefined): WriteContext => ({ home: p.home, chain, get: fakeGitHub().get, resolve: (id) => resolveProject(p.home, id) });
   const keys = storingChain({ asks: false });
-  const saved = await tokenSave(ctx(keys.chain), { project: p.id, tool: "github.write", token: WRITE, expires: inDays(30) });
+  const saved = await tokenSave(ctx(keys.chain), { project: p.id, owner: "owner", tool: "github.write", token: WRITE, expires: inDays(30) });
   assert.equal(saved.status, 200);
   assert.equal(saved.result.asks, false, "the page warns: no second gesture here");
-  assert.deepEqual(keys.reads.filter((a) => a === "github.write"), [], "never read back");
+  assert.ok(keys.items.has("github.write:owner"));
+  assert.deepEqual(keys.reads.filter((a) => a === "github.write" || a === "github.write:owner"), [], "never read back");
   assert.deepEqual((saved.result.permissions as { permissions: object }[])[0]!.permissions, { metadata: true, issues: true });
 
   const failing = storingChain({ failSave: true });

@@ -7,17 +7,20 @@
 //   Its network requests: the version check (update.ts), off with --no-update-check or in the configuration, and since
 //   F143-03, only for a project registered with `projects github` and with a token saved, read-only calls to GitHub's
 //   API on its two repositories (githubChecks): visibility, the token's permissions, labels and open milestones.
-// - status summarises the project: version, language, panel and history as they really are (F165, switches.ts), open phase, `check`, last saved sessions.
+// - status summarises the project: version, language, squad, panel and history in use, each with where it comes from
+//   (F165, F166: inUse, whose lines doctor shows too), open phase, `check`, last saved sessions.
 //   It writes nothing (the history is read without pruning) and makes no request.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { loadCatalog } from "./catalog.ts";
 import { checkProject, type Issue } from "./check.ts";
-import { daysLeft, EXPIRY_WARN_DAYS, expiryOf, keychain, token, verifyPermissions, type Permission } from "./credentials.ts";
+import { stitchScope } from "./client-config.ts";
+import { daysLeft, EXPIRY_WARN_DAYS, expiryOf, keychain, slotFor, tokenFor, verifyPermissions, type Keychain, type Permission } from "./credentials.ts";
 import { PRIORITIES, readSetup, Unavailable, type Sources } from "./github.ts";
 import { commonPath, readCommon, shownCommonPath } from "./common-settings.ts";
-import { configPath, DEFAULTS, readConfig, shownPath, type Config } from "./config.ts";
+import { configPath, DEFAULTS, MAX_AGENTS, readConfig, shownPath, type Config, type ConfigKey } from "./config.ts";
 import { lastTaskId, projectKey, realRoot, savedSessions } from "./history.ts";
 import { openBrowser, openOn } from "./panel.ts";
 import { alertWindow, iconCheck, makeIcon, removeIcon, windowOpener } from "./panel-icon.ts";
@@ -25,22 +28,22 @@ import { renewPanel } from "./panel-open.ts";
 import { ensurePanel, HandoverSchema, otherPanel, readLivePanel, servePanel, type Handover, type PanelInfo } from "./panel-process.ts";
 import { CONFIRM_RULES, isReminder, isStopCheck, STOP_COMMAND } from "./init.ts";
 import { isInProgress, LINK_FILE, readCodeLink, readPlan } from "./project.ts";
-import { readRegistry } from "./projects.ts";
-import { VERSION } from "./prompt.ts";
+import { ownerOf, readRegistry } from "./projects.ts";
+import { squadProblem, VERSION } from "./prompt.ts";
 import { installCommand } from "./auto-update.ts";
 import { OLD_NPM } from "./launcher/contract.ts";
 import { launcherPaths, readState } from "./launcher/files.ts";
 import { oldNpm } from "./launcher/npm.ts";
 import { pickVersion } from "./launcher/updater.ts";
 import { probeNode } from "./launcher-install.ts";
-import { findItems, itemsLang, pinnedVersion, type Item } from "./migrate.ts";
-import { registeredLang } from "./project-lang.ts";
+import { findItems, pinnedVersion, type Item } from "./migrate.ts";
+import { effective, readProjectSettings, SettingsError, settingsProblem, type Effective } from "./project-settings.ts";
 import { nodeWarning } from "./safe-node.ts";
-import { clientServers, registeredScopes } from "./setup.ts";
-import { choices, historyLine, panelLine, switchPanel } from "./switches.ts";
+import { clientServers, registeredScopes, registrationIn, type Scope } from "./setup.ts";
+import { choices, historyLine, switchPanel } from "./switches.ts";
 import { connectCommand, localState, type TokensaveState } from "./tokensave.ts";
 import { startScript } from "./via-launcher.ts";
-import { lang, T } from "./texts/index.ts";
+import { chooseLang, lang, T } from "./texts/index.ts";
 import { fetchLatest, installKind, isNewer, launcherLatest, updateHow } from "./update.ts";
 
 /** A command of this package at this exact version, as the messages show it. */
@@ -51,6 +54,8 @@ export interface Check {
   text: string;
   /** What to run or do, for warn and fail. */
   fix?: string;
+  /** F166-07: GitHub does not accept the read token (401), for the page's row of that token. */
+  refused?: true;
 }
 
 export interface DoctorDeps {
@@ -108,19 +113,11 @@ function installChecks(items: readonly Item[], at: string, command: Command, out
 }
 
 /** The project checks: only in a folder with plan/README.md or aigentrica.json. */
-function projectChecks(root: string, folder: string, out: Check[], savedLang: string, home: string, command: Command, items: readonly Item[]): void {
+function projectChecks(root: string, folder: string, out: Check[], command: Command): void {
   const d = T.doctor;
   const at = folder ? ` "${folder}"` : "";
   const link = readCodeLink(root);
   if (link && "error" in link) out.push({ level: "fail", text: link.error, fix: d.fixLink(LINK_FILE) });
-
-  // F87-03, F150-08: the project's language is in the registry of projects; before F150 it was --lang in its entry.
-  const registered = registeredLang(home, root);
-  const entryLanguage = itemsLang(items);
-  if (registered) out.push({ level: "ok", text: d.langProject(registered) });
-  else if (entryLanguage) out.push({ level: "ok", text: d.langEntry(entryLanguage) });
-  else if (savedLang) out.push({ level: "ok", text: d.langSaved(savedLang) });
-  else out.push({ level: "warn", text: d.langSystem, fix: d.fixLang });
 
   const file = join(root, ".claude", "settings.json");
   let settings: Record<string, unknown> | undefined;
@@ -270,16 +267,95 @@ function commonChecks(home: string, platform: NodeJS.Platform): Check[] {
   return [readableByOthers(commonPath(home), platform) ? { level: "warn", text: d.configOpen(shownCommonPath), fix: `chmod 600 ${shownCommonPath}` } : { level: "ok", text: d.commonOk(shownCommonPath) }];
 }
 
-/** The panel and the history as they really are. F165 (R9): off by choice is information, never a problem. */
-function panelChecks({ home, panel, otherPanel: other }: DoctorDeps): Check[] {
-  const chosen = choices(home);
+/** The option of a registered command that fixes an entry. */
+const optionOf = (key: ConfigKey, value: unknown): string => {
+  if (key === "panel") return value ? "--panel" : "--no-panel";
+  return key === "lang" || key === "agents" ? `--${key}` : `--no-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+};
+
+/** The entries a project can have of its own (R2). */
+const OWN = ["lang", "agents", "panel"] as const;
+
+interface InUse {
+  now: Effective;
+  scope: Scope;
+  /** The project's id, if it is registered: only then `projects` can give it settings of its own. */
+  id: string | undefined;
+  lines: Record<(typeof OWN)[number] | "history", string>;
+}
+
+/**
+ * R4, K11: what the next session in `root` uses, a line for each entry with where it comes from, from the registration
+ * the panel reads too (registrationIn). The same lines for `status` and `doctor`.
+ */
+function inUse(home: string, root: string): InUse {
+  const s = T.status;
+  const w = T.switches;
+  const { scope, fixed } = registrationIn(home, root);
+  const catalog = loadCatalog(lang);
+  const now = effective(home, fixed, root, (agents) => agents === "" || squadProblem(catalog, agents) === undefined);
+  const registry = readRegistry(home);
+  const projects = "projects" in registry ? registry.projects : [];
+  const id = projects.find((p) => p.id === projectKey(root))?.id;
+  const from = (key: (typeof OWN)[number]): string => {
+    const at = now[key];
+    if (at.from === "command") return s.from.command(optionOf(key, at.value), w.where[scope]);
+    if (at.from !== "project") return s.from[at.from];
+    return at.project === id ? s.from.project(key, id) : s.from.above(projects.find((p) => p.id === at.project)?.name ?? at.project);
+  };
+  const chosen = choices(home, undefined, root);
+  const panel = () => {
+    if (chosen.panel === "file" && !chosen.project) return w.panel.file;
+    if (chosen.panel === "flag") return scope === "user" ? w.panel.flag : w.panel.flagHere(w.where[scope], id ?? T.status.nameOrId);
+    return s.panel(chosen.panel === "on", from("panel"));
+  };
+  // The squad of a .mcp.json is text of the repository: no control characters to the terminal.
+  const squad = now.agents.value.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, MAX_AGENTS);
+  const language = chooseLang(undefined, now.lang.value);
+  return {
+    now,
+    scope,
+    id,
+    lines: {
+      lang: now.lang.from === "default" ? s.langSystem(language) : s.lang(language, from("lang")),
+      agents: s.agents(squad, from("agents")),
+      panel: panel(),
+      history: historyLine(chosen),
+    },
+  };
+}
+
+/** K11: what the repository's .mcp.json decides here in place of the user's settings; Claude Code asks before using it. */
+function repositoryChecks(home: string, root: string, { now, scope, id }: InUse): Check[] {
+  const d = T.doctor;
   const out: Check[] = [];
+  if (scope === "project") {
+    const keys = (Object.keys(now) as ConfigKey[]).filter((key) => now[key].from === "command" && !(key === "autoUpdate" && now.updateCheck.from === "command"));
+    const names = (of: ConfigKey[]) => of.map((key) => optionOf(key, now[key].value)).join(", ");
+    const own = OWN.filter((key) => keys.includes(key));
+    const rest = keys.filter((key) => !(OWN as readonly ConfigKey[]).includes(key));
+    const fix = [...(own.length > 0 ? [d.fixOwnSettings(own, id)] : []), ...(rest.length > 0 ? [d.fixRepositoryOptions(names(rest))] : [])].join("; ");
+    if (keys.length > 0) out.push({ level: "warn", text: d.repositoryOptions(names(keys)), fix });
+  }
+  if (stitchScope(clientServers(home, root)) === "project") out.push({ level: "warn", text: d.repositoryStitch, fix: d.fixRepositoryStitch });
+  return out;
+}
+
+/** The settings in use, the panel and the history as they really are. F165 (R9): off by choice is information, never a problem. */
+function settingsChecks({ home, root, panel, otherPanel: other }: DoctorDeps, isProject: boolean): Check[] {
+  const used = inUse(home, root);
+  const { now, lines } = used;
+  const out: Check[] = [];
+  // F87-03: in a project, a language nobody chose lets the model switch.
+  if (isProject && now.lang.from === "default") out.push({ level: "warn", text: T.doctor.langSystem, fix: T.doctor.fixLang });
+  else out.push({ level: "ok", text: lines.lang });
+  out.push({ level: "ok", text: lines.agents });
   if (other) out.push({ level: "warn", text: T.cli.panelOther(other, VERSION) });
-  if (chosen.panel !== "on") out.push({ level: "ok", text: panelLine(chosen) });
+  if (!now.panel.value || now.panel.from === "project" || now.panel.from === "command") out.push({ level: "ok", text: lines.panel });
   // Off by choice, it can still have been opened by hand.
   if (!other && typeof panel === "number") out.push({ level: "ok", text: T.doctor.panelOn(panel) });
-  else if (!other && panel === null && chosen.panel === "on") out.push({ level: "ok", text: T.doctor.panelOff });
-  return [...out, { level: "ok", text: historyLine(chosen) }];
+  else if (!other && panel === null && now.panel.value) out.push({ level: "ok", text: T.doctor.panelOff });
+  return [...out, { level: "ok", text: lines.history }, ...repositoryChecks(home, root, used)];
 }
 
 /** Every check, in order; nothing is written. */
@@ -322,14 +398,46 @@ export function diagnose(deps: DoctorDeps): Check[] {
   else if ("missing" in read) out.push({ level: "ok", text: d.configMissing(shownPath) });
   else out.push(readableByOthers(path, deps.platform) ? { level: "warn", text: d.configOpen(shownPath), fix: `chmod 600 ${shownPath}` } : { level: "ok", text: d.configOk(shownPath) });
   out.push(...commonChecks(deps.home, deps.platform));
+  // F166-04: the text says what to do.
+  const ownSettings = settingsProblem(deps.home);
+  if (ownSettings) out.push({ level: "warn", text: ownSettings });
 
   const isProject = existsSync(join(deps.root, "plan", "README.md")) || existsSync(join(deps.root, LINK_FILE));
-  out.push(...panelChecks(deps));
-  if (isProject) projectChecks(deps.root, deps.folder ?? "", out, "config" in read ? read.config.lang : "", deps.home, command, items);
+  out.push(...settingsChecks(deps, isProject));
+  if (isProject) projectChecks(deps.root, deps.folder ?? "", out, command);
   else out.push({ level: "warn", text: d.noProject, fix: command(`init${deps.folder ? ` "${deps.folder}"` : ""} --existing`) });
   return out;
 }
 
+/**
+ * F166-05 (K2): the read token of the project's owner with the expiry of the same slot, and no secret when plan/ is read.
+ * The fix renews the token in use, and saves a missing one for the owner.
+ */
+async function readTokenCheck(chain: Keychain, owner: string, state: string, again: string): Promise<{ check: Check; secret?: string; fix: string }> {
+  const g = T.doctor.github;
+  const { slot, own } = await slotFor(chain, "github", owner);
+  const found = await tokenFor(chain, owner);
+  const fix = g.fixToken(again, own || found === "none" ? owner : undefined);
+  const warn = (text: string) => ({ check: { level: "warn" as const, text, fix }, fix });
+  if (found === "none") return warn(g.noToken(state));
+  const date = await expiryOf(chain, slot);
+  const days = date ? daysLeft(date) : undefined;
+  if (days !== undefined && days < 0) return warn(g.expired(date!));
+  if (found === "unusable") return warn(T.github.ownUnusable(owner));
+  if (days !== undefined && days <= EXPIRY_WARN_DAYS) return { ...warn(g.expiring(date!, days)), secret: found.secret };
+  return { check: { level: "ok", text: g.tokenOk(date) }, secret: found.secret, fix };
+}
+
+/** F142-03 W5, W6: the write token by presence and expiry only, never its secret, whose read opens macOS's dialog. */
+async function writeTokenCheck(chain: Keychain, owner: string): Promise<Check[]> {
+  const g = T.doctor.github;
+  const { slot, own } = await slotFor(chain, "github.write", owner);
+  if (!(await chain.has(slot))) return [];
+  const until = await expiryOf(chain, slot);
+  const left = until ? daysLeft(until) : undefined;
+  if (left === undefined || left > EXPIRY_WARN_DAYS) return [{ level: "ok", text: g.writeOk(until) }];
+  return [{ level: "warn", text: left < 0 ? g.writeExpired(until!) : g.writeExpiring(until!, left), fix: g.fixWrite(own ? owner : undefined) }];
+}
 
 /**
  * F143-03: the GitHub setup of the project in `root`, if `projects github` registered it; none otherwise, and then no
@@ -346,23 +454,12 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
   const again = `aigentrica-mcp projects github ${/^[\w.-]+$/.test(project.name) ? project.name : project.id} --state ${state} --code ${code}`;
   const chain = "chain" in sources ? sources.chain : keychain();
   if (!chain) return [{ level: "warn", text: T.token.noKeychain }];
-  const secret = await token(chain);
-  if (!secret) return [{ level: "warn", text: g.noToken(state), fix: g.fixToken(again) }];
-  const out: Check[] = [];
-  const date = await expiryOf(chain);
-  const days = date ? daysLeft(date) : undefined;
-  if (days !== undefined && days < 0) return [{ level: "warn", text: g.expired(date!), fix: g.fixToken(again) }];
-  out.push(days !== undefined && days <= EXPIRY_WARN_DAYS ? { level: "warn", text: g.expiring(date!, days), fix: g.fixToken(again) } : { level: "ok", text: g.tokenOk(date) });
-  // F142-03 W5, W6: the write token by presence and expiry only, never its secret, whose read opens macOS's dialog.
-  if (await chain.has("github.write")) {
-    const until = await expiryOf(chain, "github.write");
-    const left = until ? daysLeft(until) : undefined;
-    out.push(
-      left !== undefined && left <= EXPIRY_WARN_DAYS
-        ? { level: "warn", text: left < 0 ? g.writeExpired(until!) : g.writeExpiring(until!, left), fix: g.fixWrite }
-        : { level: "ok", text: g.writeOk(until) },
-    );
-  }
+  const owner = ownerOf(project.github);
+  if (!owner) return [{ level: "warn", text: T.github.twoOwners(state, code), fix: `aigentrica-mcp projects github ${project.id} --state <owner/repo> --code <owner/repo>` }];
+  const reader = await readTokenCheck(chain, owner, state, again);
+  if (!reader.secret) return [reader.check];
+  const { secret, fix } = reader;
+  const out: Check[] = [reader.check, ...(await writeTokenCheck(chain, owner))];
 
   const get = sources.get; // undefined: the readers' own default
   // A refusal is a permission to fix; no network or the rate limit leave the rest unchecked.
@@ -371,7 +468,7 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
     setup = await readSetup(state, secret, get);
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    if (error.reason !== "denied") return skipped(error.reason === "invalid", out, g.fixToken(again));
+    if (error.reason !== "denied") return skipped(error.reason === "invalid", out, fix);
   }
   const permissions = await verifyPermissions(secret, { state, code }, get);
   const missing = (Object.keys(permissions) as Permission[]).filter((k) => !permissions[k]);
@@ -396,7 +493,7 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
  */
 function skipped(invalid: boolean, out: Check[], fix: string): Check[] {
   const g = T.doctor.github;
-  return invalid ? [{ level: "warn", text: g.invalid, fix }, ...out.slice(1)] : [...out, { level: "warn", text: g.unreachable }];
+  return invalid ? [{ level: "warn", text: g.invalid, fix, refused: true }, ...out.slice(1)] : [...out, { level: "warn", text: g.unreachable }];
 }
 
 const MARK = { ok: "✓", warn: "!", fail: "✗" } as const;
@@ -459,11 +556,12 @@ export function runStatus(args: string[], home = homedir()): number {
     return 2;
   }
   const s = T.status;
-  const chosen = choices(home);
+  const chosen = choices(home, undefined, root);
   // F87-01: as the panel, the phase of the last backlog task, here from the saved sessions.
   const plan = readPlan(root, chosen.history === "on" ? lastTaskId(root, home) : undefined);
   const link = readCodeLink(root);
-  const lines = [s.head(VERSION, lang), panelLine(chosen), historyLine(chosen), s.project(plan.name, root)];
+  const used = inUse(home, root).lines;
+  const lines = [s.head(VERSION), used.lang, used.agents, used.panel, used.history, s.project(plan.name, root)];
   if (link) lines.push("path" in link ? s.code(link.path) : link.error);
   const open = plan.openPhase;
   if (open) lines.push(s.phase(open.title, open.status, open.tasks.filter((t) => t.done).length, open.tasks.length));
@@ -524,6 +622,23 @@ function nearestProject(root: string, home: string): string {
   }
 }
 
+/** `panel --off` and `--on`; F166-08: then the projects whose own panel stays as it is (an unusable settings file has none). */
+function turnPanel(on: boolean, home: string, print: (line: string, error?: boolean) => unknown): number {
+  const code = switchPanel(on, home, print);
+  if (code !== 0) return code;
+  const registry = readRegistry(home);
+  let own: ReturnType<typeof readProjectSettings>;
+  try {
+    own = readProjectSettings(home);
+  } catch (error) {
+    if (error instanceof SettingsError) return code;
+    throw error;
+  }
+  const others = "projects" in registry ? registry.projects.filter((p) => own[p.id]?.panel === !on) : [];
+  if (others.length > 0) print(T.switches.exceptions(others.map((p) => p.name), !on, others.length === 1 ? others[0]!.id : undefined));
+  return code;
+}
+
 /**
  * F122-04: `panel` reopens the panel in the browser on this folder's project, without the model (`!npx @aigentrica/mcp
  * panel` in Claude Code too); since F140-06 it starts the single panel if it is not running. The URL is printed only if
@@ -579,7 +694,7 @@ export async function runPanel(
     print(T.cli.panelUsage, true);
     return 2;
   }
-  if (turn !== undefined) return switchPanel(turn, home, print);
+  if (turn !== undefined) return turnPanel(turn, home, print);
   if (serving) return serve(home, print, handover);
   if (icon !== undefined) return runIcon(icon, home, print);
   // F151-08: the icon's click (`--window`) has no terminal: a window of its own, and its errors shown (F151-ARC-02).

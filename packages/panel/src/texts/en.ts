@@ -242,13 +242,55 @@ export const en = {
     never: "never",
     now: "To update now without waiting for the next check or the hours after publication (the checks stay), run in a terminal:",
   },
-  /** F150-09: System › Status, the language of the open project in the registry (as aigentrica-mcp projects lang). */
-  projectLang: {
-    label: "Language of this project",
-    hint: "The agents' and AIgentrica's language in this project, from the next session of Claude Code in its folder.",
-    server: (lang: string) => `As the server (${lang})`,
-    saved: (name: string, lang: string) => `${name}: ${lang}, from the next session.`,
-    failed: (reason: string) => `Language not saved: ${reason}`,
+  /** F166-07: System › «This project's settings» (docs/f166-design.md §2, §5), with the project's Stitch key. */
+  projectSettings: {
+    title: "This project's settings",
+    titleOf: (project: string) => `${project}'s settings`,
+    text: (project: string) => `They apply only to ${project}, from the next Claude Code session in its folder. They stay on this computer: nothing is written to the project's files.`,
+    common: "Common settings",
+    unregistered: "This project is not registered: to give it settings of its own, register it from “All projects” or with `aigentrica-mcp projects add`.",
+    follow: (value: string) => `Common value (${value})`,
+    all: "all",
+    lang: "Language",
+    langHelp: "The language of the agents and of AIgentrica.",
+    agents: "Squad",
+    agentsHelp: "The agents that can be used in this project.",
+    saveAgents: "Save squad",
+    panel: "Panel",
+    panelHelp: "Whether this page opens by itself and receives the questions.",
+    now: "In effect:",
+    from: {
+      project: ", from this project.",
+      common: ", from the common settings.",
+      default: ", the default.",
+    },
+    fromCommand: (option: string) => `, from \`${option}\` in the command registered in Claude Code.`,
+    fromAbove: (project: string) => `, from the project ${project}, which contains this folder.`,
+    offRecorded: "This project's questions arrive in the chat. The history goes on: agent calls and reports are still saved on this computer. To stop saving them, turn off “Session history” in the common settings.",
+    offNotRecorded: "This project's questions arrive in the chat. The history stays off.",
+    onRecorded: "This project's panel also turns on the history: agent calls, reports and questions are saved on this computer. To stop saving them, turn off “Session history” in the common settings.",
+    saved: { lang: "language saved", agents: "squad saved", panel: "panel saved", stitch: "Stitch key saved", noStitch: "Stitch key removed" },
+    savedToast: (project: string, what: string) => `${project}: ${what}, from the next session.`,
+    notSaved: (reason: string) => `Not saved, nothing has changed: ${reason}`,
+    unreadable: "The project's settings cannot be read.",
+    stitch: "Stitch key",
+    stitchHelp: "The Google Stitch account that draws the screens.",
+    stitchNow: {
+      local: "In effect: this project's key.",
+      user: "In effect: the common key.",
+      project: "In effect: the entry in the repository's .mcp.json, not your key.",
+      none: "Stitch is not configured: the model writes the screens.",
+    },
+    stitchAdd: "Add a key for this project",
+    stitchChange: "Change key",
+    stitchBack: "Go back to the common key",
+    stitchRemove: "Remove the key",
+    stitchPrivacy: "The key goes only into Claude Code's private configuration for this project (~/.claude.json), never into its files. AIgentrica does not keep it, send it or show it to you again.",
+    stitchRepository: (folder: string) => `It applies to the whole git repository ${folder}, its subfolders and worktrees included.`,
+    stitchBackTitle: "Go back to the common key?",
+    stitchBackText: (project: string) => `${project}'s key is removed from Claude Code's configuration. From the next session the project uses the common one. AIgentrica does not keep it: to put it back you will have to paste it again.`,
+    stitchRemoveTitle: "Remove the Stitch key?",
+    stitchRemoveText: (project: string) => `${project}'s key is removed from Claude Code's configuration. There is no common key: from the next session the model writes the screens. AIgentrica does not keep it: to put it back you will have to paste it again.`,
   },
   /** The Design Studio and Stitch (F118-07, plan/118 §4–6, PRIV-STITCH-01). */
   studio: {
@@ -286,6 +328,12 @@ export const en = {
             : reason === "bad-key"
               ? "Claude Code's configuration has not changed: check the key and enter it again."
               : "Claude Code's configuration has not changed. Run this command in a terminal, with your key in place of <key>.",
+    ambiguous: "Claude Code has more than one Stitch entry for this project, or one with a name AIgentrica cannot use. The configuration has not changed: keep only one with claude mcp, then try again.",
+    notThere: "This project's key was already gone: the configuration has not changed.",
+    half: "The old key was removed, but the new one was not written: the project now uses the common one. Try again.",
+    halfNone: "The old key was removed, but the new one was not written: the project now has no Stitch. Try again.",
+    ownFailed: "Claude Code's configuration has not changed. Run this command in a terminal, in the project's folder, with your key in place of <key>.",
+    changeFailed: "Claude Code's configuration has not changed. Try again, or check with claude mcp list.",
     manual: 'claude mcp add --transport http stitch https://stitch.googleapis.com/mcp --header "X-Goog-Api-Key: <key>" --scope user',
   },
   views: { workspace: "Workspace", overview: "Operations", activity: "Activity", agents: "Agents", conversation: "Conversation", decisions: "Decisions", plan: "Plan", roadmap: "Roadmap", backlog: "Backlog", kanban: "Kanban", findings: "Findings", prototypes: "Design Studio", devroom: "Dev Room", quality: "Measurements", usage: "Usage", system: "System" },
@@ -296,7 +344,7 @@ export const en = {
     activity: "Calls, reports and questions: of the project's live sessions and, in Earlier sessions, of the ones already closed.",
     conversation: "The session as a conversation: tasks, reports, questions and answers, by channel.",
     decisions: "The project's decisions with their status, the proposals to decide and your answers.",
-    system: "Preferences of this browser and panel status.",
+    system: "This project's settings, this browser's preferences and the state of the panel.",
     agents: "Who worked, on what, with which outcome.",
     plan: "Where the project stands.",
     roadmap: "Every phase of the plan, with its progress.",
@@ -1007,33 +1055,50 @@ export const en = {
   // F142-08: «Save token» in System (plan «Salva token dal pannello»).
   ghToken: {
     head: "GitHub",
-    hint: "The GitHub tokens AIgentrica uses to read the project's state and for the writes you approve. They go only into the system keychain.",
+    hint: "The tokens AIgentrica uses to read the project's state and for the writes you approve. One for each owner, that is, account or organisation. They go only into the system keychain.",
     loading: "Reading the tokens…",
     unreadable: "The state of the tokens cannot be read.",
     noKeychain: "There is no usable keychain on this computer (Windows, or Linux without secret-tool): the GitHub token cannot be saved and the project's state is read from plan/.",
-    names: { github: "Read token", "github.write": "Write token" } as Record<"github" | "github.write", string>,
+    /** A token as a label («acme's read token») and inside a sentence («the common read token»); without an owner, the common one. */
+    name: (tool: "github" | "github.write", owner: string | null) => (owner ? `${owner}'s ${tool === "github" ? "read" : "write"} token` : tool === "github" ? "Common read token" : "Common write token"),
+    inText: (name: string) => (name.includes("'s ") ? name : `the ${name.toLowerCase()}`),
     present: (expires: string | null) => (expires ? `Saved, expires on ${expires}` : "Saved, no expiry recorded"),
     absent: "Not saved",
-    saveButton: "Save token",
+    common: (expires: string | null) => (expires ? `The common token is used; it expires on ${expires}` : "The common token is used"),
+    expired: (tool: "github" | "github.write", expires: string) =>
+      tool === "github"
+        ? `Expired on ${expires}: the state is read from plan/ until you replace it. The common token is not used here.`
+        : `Expired on ${expires}: you cannot approve writes until you replace it. The common token is not used here.`,
+    commonExpired: (tool: "github" | "github.write", expires: string) =>
+      `The common token expired on ${expires}: ${tool === "github" ? "the state is read from plan/" : "you cannot approve writes"} until you save one.`,
+    refused: "GitHub does not accept this token: the state is read from plan/ until you replace it. The common token is not used here.",
+    saveButton: (owner: string | null) => (owner ? `Save ${owner}'s token` : "Save token"),
     replaceButton: "Replace",
     noSecondGesture: "On this system the keychain asks nothing before each read: any program you run can read the write token. Keep its expiry short and remove it when it is not needed.",
-    replaceTitle: (name: string) => `Replace the ${name.toLowerCase()}?`,
+    replaceTitle: (name: string) => `Replace ${name}?`,
     replaceText: (expires: string | null) =>
       `The keychain already holds a token${expires ? `, which expires on ${expires}` : ""}. If you replace it, the old one stays valid on GitHub until you revoke it there.`,
     replace: "Replace",
     cancel: "Cancel",
-    saveTitle: (name: string) => `Save the ${name.toLowerCase()}`,
+    saveTitle: (name: string) => `Save ${name}`,
     privacy: "The token goes only into the system keychain: the model, the chat, the history and the panel's answers never see it. Paste it here, not in the chat.",
-    create: (name: string) => `Create the ${name.toLowerCase()} on GitHub`,
+    create: (tool: "github" | "github.write") => `Create the ${tool === "github" ? "read" : "write"} token on GitHub`,
+    privacyOwner: (owner: string, projects: string) => `It applies to all of ${owner}'s projects: ${projects}. It goes only into the system keychain: the model, the chat and the history never see it. Paste it here, not in the chat.`,
     noLink: "Create a fine-grained token on GitHub (Settings › Developer settings › Fine-grained tokens).",
     scope: {
       github: "Only this project's repositories, read only: Metadata and Issues on the state one, Pull requests and Actions on the code one.",
       "github.write": "Only the state repository, Issues read and write; nothing else.",
     } as Record<"github" | "github.write", string>,
+    /** For an owner with more than one project: the token serves them all. */
+    scopeOwner: {
+      github: "Only these repositories, read only: Metadata and Issues on the state ones, Pull requests and Actions on the code ones.",
+      "github.write": "Only the state repositories, Issues read and write; nothing else.",
+    } as Record<"github" | "github.write", string>,
     pick: (repos: string[]) => {
       // F147-03 (#41): state and code may be the same repository, named once.
-      const [one, two] = [...new Set(repos)];
-      return `The link does not choose the repositories: on GitHub, under «Repository access», choose «Only select repositories» and select ${two ? `both: ${one} and ${two}` : `only ${one}`}.`;
+      const all = [...new Set(repos)];
+      const which = all.length > 2 ? `all of these: ${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.length === 2 ? `both: ${all[0]} and ${all[1]}` : `only ${all[0]}`;
+      return `The link does not choose the repositories: on GitHub, under «Repository access», choose «Only select repositories» and select ${which}.`;
     },
     tokenLabel: "Token",
     tokenHelp: "It starts with github_pat_. Classic tokens and gh's are refused because they open every repository.",
@@ -1051,6 +1116,7 @@ export const en = {
         badExpiry: "The expiry goes from tomorrow to one year. Nothing was saved.",
         noKeychain: "There is no usable system keychain here. Nothing was saved.",
         replace: "Another token was saved in the meantime: close and open again to replace it. Nothing was saved.",
+        ownerChanged: "Meanwhile this project's repositories have changed, and this token would have been saved under another owner: it was not saved. Close, check whose token it is and try again.",
         offline: "The panel does not answer. Nothing was saved.",
       })[reason] ?? "Saving in the system keychain failed. Nothing was saved.",
     saved: (name: string) => `${name} saved`,
@@ -1095,9 +1161,32 @@ export const en = {
     linked: (state: string, code: string) => `Linked: ${state} and ${code}`,
     unlinkTitle: (project: string) => `Unlink ${project || "the project"} from GitHub?`,
     unlinkText: "The registry will no longer have the repositories: the state will be read from plan/ and the GitHub actions will go away. The tokens stay in the keychain and nothing is deleted on GitHub.",
+    unlinkLastText: "The state will be read from plan/ and the GitHub actions will go away. Nothing is deleted on GitHub.",
+    /** The box of «Unlink» and «Change» when no other project has that owner; ticked and failed, the command. */
+    dropTokens: (owner: string) => `Also delete ${owner}'s tokens from the keychain`,
+    dropTokensHelp: "No other project uses them. If you leave them, you will no longer see them here. On GitHub they stay valid until you revoke them.",
+    tokensLeft: (owner: string, commands: string) => `No other project uses ${owner}'s tokens, which stay in the keychain. To delete them: ${commands}`,
     unlinked: (project: string) => `${project || "Project"} unlinked from GitHub`,
-    removeTitle: (name: string) => `Remove the ${name.toLowerCase()}?`,
+    removeTitle: (name: string) => `Remove ${name}?`,
     removeText: "It goes out of the system keychain with its expiry. It stays valid on GitHub: if it may have leaked, revoke it there too (Settings › Developer settings › Fine-grained tokens).",
+    afterOwn: (tool: "github" | "github.write", owner: string, common: boolean) =>
+      common ? `Afterwards, ${owner}'s projects will use the common token.` : tool === "github" ? `Afterwards, ${owner}'s projects will read their state from plan/.` : `Afterwards, you will not be able to approve writes on ${owner}'s repositories.`,
+    afterCommon: (tool: "github" | "github.write", projects: string) =>
+      `Used by: ${projects}. Afterwards ${tool === "github" ? "they will read their state from plan/" : "you will not be able to approve writes on their repositories"} until you save their owner's token.`,
+    allHead: "All saved tokens",
+    allCols: { owner: "Owner", projects: "Projects", github: "Read", "github.write": "Write" },
+    allCommon: "Common",
+    allCommonProjects: "owners without their own",
+    usesCommon: "common",
+    expiredOn: (expires: string) => `expired on ${expires}`,
+    noExpiry: "saved",
+    useless: "Every owner has their own read and write tokens: the common one is no longer needed.",
+    removeCommon: "Remove the common token",
+    removeCommonTitle: "Remove the common token?",
+    removeCommonText: (version: string) =>
+      `You remove the common read and write tokens from the keychain. Every owner already has their own, so the projects keep working. If you go back to a version of AIgentrica before ${version}, it does not find the owners' tokens and reads the state from plan/. On GitHub they stay valid until you revoke them.`,
+    commonHalf: "One of the two common tokens was removed, the other was not. Try again.",
+    commonRemoved: "Common token removed from the keychain",
     removed: (name: string) => `${name} removed from the keychain: revoke it on GitHub if it may have leaked`,
     changeFailed: (reason: string): string =>
       ({
@@ -1216,6 +1305,10 @@ export const en = {
     prepare: "Prepare",
     preparing: "Preparing and checking on GitHub…",
     repository: "Repository",
+    owner: "Owner",
+    token: "Token",
+    ownToken: "their own",
+    commonToken: "the common one",
     lines: "What will be written",
     skipped: "Already on GitHub, skipped",
     validity: "The approval lasts 10 minutes and works once.",
