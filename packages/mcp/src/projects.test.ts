@@ -1,12 +1,13 @@
 // Registry of projects (F140-03): format, permissions, refusals, versions, lock and the `projects` command, on a
 // temporary home with made-up folders. No test touches the real ~/.aigentrica.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { historyDir, projectKey } from "./history.ts";
-import { addProject, dataDir, issueRepo, linkGitHub, questionsDir, readRegistry, registryPath, rootProblem, runProjects, tokenExpiry, tokenLink, updateRegistry } from "./projects.ts";
+import { addProject, dataDir, issueRepo, linkGitHub, questionsDir, readRegistry, registryPath, rootProblem, runProjects, shellArg, tokenExpiry, tokenLink, updateRegistry } from "./projects.ts";
 import { T } from "./texts/index.ts";
 
 // F140-09: the native call, as realRoot: on Windows the temporary folder can have an 8.3 name.
@@ -363,4 +364,12 @@ test("F141-04: a repository that is not owner/repo makes the registry invalid", 
   const project = { id: projectKey(root), name: "a", root, addedAt: "2026-12-20T10:00:00Z", github: { state: "owner/..", code: "owner/code" } };
   writeFileSync(registryPath(home), JSON.stringify({ version: 2, packageVersion: "2.9.0", projects: [project] }), { mode: 0o600 });
   assert.deepEqual(readRegistry(home), { error: "invalid" });
+});
+
+test("a name in a command to copy is one argument and never runs (SEC-172-01)", { skip: !posix }, () => {
+  for (const value of ["plain", "two words", "a$(id)b", "a`id`b", 'q"; id; "', "it's", "it's $(id)", "end\\", "a!b"])
+    for (const shell of ["/bin/sh", "/bin/bash"]) assert.equal(execFileSync(shell, ["-c", `printf %s ${shellArg(value, "linux")}`], { encoding: "utf8" }), value, value);
+  assert.equal(shellArg("/tmp/two words", "linux"), '"/tmp/two words"', "as before when nothing in it is read by a shell");
+  assert.equal(shellArg("C:\\two words", "win32"), '"C:\\two words"');
+  assert.equal(shellArg("a$(id)", "win32"), '"a`$(id)"');
 });

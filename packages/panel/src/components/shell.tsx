@@ -373,7 +373,8 @@ function NoProjectContext() {
 export function AppSidebar() {
   const { state, panel, route, creating } = usePanelContext();
   return (
-    <Sidebar collapsible="icon">
+    // F172-09: a landmark, so its header and footer are reachable as the rest of the page (axe `region`).
+    <Sidebar collapsible="icon" role="complementary" aria-label="AIgentrica">
       <SidebarHeader className="gap-1 p-3 group-data-[collapsible=icon]:p-2">
         <a href={href("overview")} className="flex items-center gap-2 text-headline-md font-semibold no-underline" data-slot="brand">
           <BrandMark className="size-7 shrink-0" />
@@ -474,7 +475,6 @@ export function ProjectBar() {
             key={view}
             href={href(view)}
             aria-current={active ? "page" : undefined}
-            aria-label={name !== label ? name : undefined}
             className={`relative flex h-14 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 text-label-sm no-underline transition-colors duration-[var(--duration-state)] ${
               active ? "text-brand before:absolute before:top-0 before:h-0.5 before:w-8 before:rounded-full before:bg-brand" : "text-muted-foreground hover:text-foreground"
             }`}
@@ -487,7 +487,9 @@ export function ProjectBar() {
                 </span>
               )}
             </span>
-            <span>{label}</span>
+            {/* F172-09: the name is the content, not an aria-label that differs from the text seen (WCAG 2.5.3). */}
+            <span aria-hidden={name !== label || undefined}>{label}</span>
+            {name !== label && <span className="sr-only">{name}</span>}
           </a>
         );
       })}

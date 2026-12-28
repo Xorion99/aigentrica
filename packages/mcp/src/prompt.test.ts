@@ -150,13 +150,14 @@ test("CHANGELOG.md and CHANGELOG.it.md: the first entry is VERSION, every entry 
 // 2026-11-19): the library index adds about 0.8 KB and about 60 bytes per card. Since 2026-12-09 it is 11 KB (#147, the
 // user's decision): AIWDA-01 had reached 10 231 bytes, mostly the common rules and the directors' text, not its role file.
 // Since F144 it is 11.5 KB (the user's decision of 2026-12-24): the directors have the recommended model line too.
+// Since F172 it is 12 KB (the user's decision of 2026-12-28): the states of a finding and the format of the phase ones.
 // Whoever exceeds it changes it with a decision.
-test("agentText: no agent exceeds 11.5 KB, with the report request, the library and the repository for the issues", () => {
+test("agentText: no agent exceeds 12 KB, with the report request, the library and the repository for the issues", () => {
   const big = selectSquad(catalog).flatMap((department) =>
     department.agents.map((agent) => ({ id: agent.id, bytes: Buffer.byteLength(agentText({ department, agent }, undefined, { report: true, issues: "my-organisation/my-project" })) })),
   );
   assert.equal(big.length, 56);
-  assert.deepEqual(big.filter((a) => a.bytes > 11_776), []);
+  assert.deepEqual(big.filter((a) => a.bytes > 12_288), []);
 });
 
 test("F170 (R42): the agent text names the repository for the issues with -R and the check that it is private, or says there is none", () => {

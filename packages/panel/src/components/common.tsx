@@ -1,5 +1,5 @@
 // Small pieces shared by the views (F66-13): states of a block, department and status badges, copy, Markdown text.
-import { BanIcon, CheckIcon, ChevronDownIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleIcon, CopyIcon, EyeIcon, HourglassIcon, MessageCircleQuestionIcon, MinusCircleIcon, TriangleAlertIcon, UsersIcon, XIcon } from "lucide-react";
+import { BanIcon, CheckIcon, ChevronDownIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleIcon, CircleSlashIcon, CopyIcon, EyeIcon, HourglassIcon, MessageCircleQuestionIcon, MinusCircleIcon, TriangleAlertIcon, UsersIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { t } from "@/lib/i18n";
-import { inlineParts, readiness, type DirectoryStatus, type Task, type TaskState } from "@/lib/model";
+import { inlineParts, readiness, type DirectoryStatus, type FindingState, type Task, type TaskState } from "@/lib/model";
 import { cn } from "@/lib/utils";
 
 /** The name with the I in cyan (F55-UI-01, F66-UI-01): whole for screen readers, copy and search. */
@@ -254,6 +254,7 @@ export function Filter({
   hints,
   counts,
   all = true,
+  menu = false,
 }: {
   label: string;
   value: string;
@@ -264,6 +265,8 @@ export function Filter({
   hints?: Record<string, string>;
   counts?: Record<string, number>;
   all?: boolean;
+  /** Always a menu, for options whose number changes with the other filters (F172). */
+  menu?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const list = all ? ["", ...options] : options;
@@ -276,16 +279,18 @@ export function Filter({
       <span className="w-20 text-sm text-muted-foreground" aria-hidden>
         {label}
       </span>
-      {options.length > MENU_AFTER ? (
+      {menu || options.length > MENU_AFTER ? (
         <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger render={<Button variant="outline" size="sm" aria-label={`${label}: ${text(value)}`} className="max-w-full" />}>
+          <PopoverTrigger render={<Button variant="outline" size="sm" className="max-w-full" />}>
+            {/* The name is the content, so it says what is seen (WCAG 2.5.3). */}
+            <span className="sr-only">{label}: </span>
             <span className={cn("min-w-0 max-w-60 truncate", !labels && "font-mono")} title={text(value)}>
               {text(value)}
             </span>
             {count(value)}
             <ChevronDownIcon aria-hidden />
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+          <PopoverContent align="start" aria-label={label} className="w-80 max-w-[calc(100vw-2rem)]">
             <RadioGroup
               aria-label={label}
               value={value}
@@ -338,6 +343,19 @@ export function StateBadge({ state }: { state: TaskState }) {
     <Badge variant="outline" className={tone}>
       <Icon aria-hidden />
       {t.states[state]}
+    </Badge>
+  );
+}
+
+const FINDING_ICON: Record<FindingState, typeof CheckIcon> = { open: CircleDotIcon, completed: CircleCheckIcon, not_planned: CircleSlashIcon, duplicate: CopyIcon };
+
+/** The state of a finding (F172, A1): text and icon, not only colour. */
+export function FindingBadge({ state }: { state: FindingState }) {
+  const Icon = FINDING_ICON[state];
+  return (
+    <Badge variant="outline" className={state === "completed" ? "text-ok" : state === "open" ? "" : "text-muted-foreground"}>
+      <Icon aria-hidden />
+      {t.findingStates[state]}
     </Badge>
   );
 }

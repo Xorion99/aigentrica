@@ -20,6 +20,8 @@ export const CONFIG_FORM = {
     historyHelp: "Chiamate agli agenti e resoconti restano su questo computer in ~/.aigentrica/history/ per 90 giorni e 50 sessioni per progetto, anche con il pannello spento; con il pannello, anche domande e risposte. Li legge solo il pannello. Nulla viene inviato.",
     terminal: "Terminale nel pannello",
     terminalHelp: "La Dev Room del pannello apre la shell del tuo computer nella cartella di un progetto. Spento: nessun terminale, e i suoi file non si eseguono. Vale dal riavvio del pannello.",
+    subagents: "Agenti come subagent",
+    subagentsHelp: "Gli specialisti lavorano come subagent di Claude Code, ognuno con il suo modello consigliato. Il direttore resta nella conversazione.",
   },
   en: {
     lang: "Language",
@@ -39,6 +41,8 @@ export const CONFIG_FORM = {
     historyHelp: "Agent calls and reports stay on this computer in ~/.aigentrica/history/ for 90 days and 50 sessions per project, with the panel off too; with the panel, questions and answers as well. Only the panel reads them. Nothing is sent.",
     terminal: "Terminal in the panel",
     terminalHelp: "The panel's Dev Room opens your computer's shell in a project's folder. Off: no terminal, and its files never run. Applies from the panel's restart.",
+    subagents: "Agents as subagents",
+    subagentsHelp: "Specialists work as Claude Code subagents, each with its recommended model. The director stays in the conversation.",
   },
 };
 

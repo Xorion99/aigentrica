@@ -5,10 +5,8 @@ import { useId, useState, type ReactElement } from "react";
 import { Button } from "@/components/ui/button";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from "@/components/ui/combobox";
 import { t } from "@/lib/i18n";
-import { searchPhases, type Phase } from "@/lib/model";
+import { plain, searchPhases, type Phase } from "@/lib/model";
 
-/** The content of a phase as plain text, on one line: plan/README.md writes it with links and code. */
-const plain = (summary: string) => summary.replace(/[`*]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 
 /** The mark of the phase in progress: a dot, with its word for who does not see it. */
 export function CurrentDot({ word = "hidden" }: { word?: "hidden" | "shown" }) {

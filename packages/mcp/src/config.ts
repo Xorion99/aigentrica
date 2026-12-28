@@ -27,15 +27,17 @@ export interface Config {
   history: boolean;
   /** F153: the terminal in the panel's Dev Room, on by default; off, its routes answer 404 and node-pty is never loaded. */
   terminal: boolean;
+  /** F172-13: the specialists work as Claude Code subagents, each with its recommended model; off by default. */
+  subagents: boolean;
 }
 export type ConfigKey = keyof Config;
 
 // Since F29 everything on at the first installation (the user's choice, 2026-11-21): panel, notice, history.
 // F150-05: the automatic update on by default too, announced by install and migrate (PRIV-150-05).
-export const DEFAULTS: Config = { lang: "", agents: "", panel: true, updateCheck: true, autoUpdate: true, updateWaitHours: 24, history: true, terminal: true };
+export const DEFAULTS: Config = { lang: "", agents: "", panel: true, updateCheck: true, autoUpdate: true, updateWaitHours: 24, history: true, terminal: true, subagents: false };
 export const MAX_CONFIG_BYTES = 4096;
 export const MAX_AGENTS = 500;
-export const KEYS = ["lang", "agents", "panel", "updateCheck", "autoUpdate", "updateWaitHours", "history", "terminal"] as const satisfies readonly ConfigKey[];
+export const KEYS = ["lang", "agents", "panel", "updateCheck", "autoUpdate", "updateWaitHours", "history", "terminal", "subagents"] as const satisfies readonly ConfigKey[];
 export const MIN_WAIT_HOURS = 24;
 export const MAX_WAIT_HOURS = 720;
 
@@ -139,10 +141,11 @@ export function readConfigFile(path: string): { read: ReadResult; fingerprint: s
 /**
  * The file's content. F153: «terminal» only when off, so the versions before 2.15.0, which refuse a key they do not know,
  * still read the file of a user who never switched it off (after a rollback, or in a session not yet updated).
+ * F172-13: for the same reason «subagents» only when on.
  */
 export function savedForm(config: Config): Record<string, unknown> {
-  const { terminal, ...rest } = config;
-  return { version: 1, ...rest, ...(terminal ? {} : { terminal }) };
+  const { terminal, subagents, ...rest } = config;
+  return { version: 1, ...rest, ...(terminal ? {} : { terminal }), ...(subagents ? { subagents } : {}) };
 }
 
 /** Atomic write (SEC-CFG-03): folder 0700, temporary file 0600 in the same folder, then rename. */
@@ -241,6 +244,7 @@ export function configForm(base: Config, fixed: ReadonlySet<ConfigKey>) {
     updateWaitHours: { type: "integer" as const, title: f.updateWaitHours, description: f.updateWaitHoursHelp, minimum: MIN_WAIT_HOURS, maximum: MAX_WAIT_HOURS, default: base.updateWaitHours },
     history: { type: "boolean" as const, title: f.history, description: f.historyHelp, default: base.history },
     terminal: { type: "boolean" as const, title: f.terminal, description: f.terminalHelp, default: base.terminal },
+    subagents: { type: "boolean" as const, title: f.subagents, description: f.subagentsHelp, default: base.subagents },
   };
   return { type: "object" as const, properties: Object.fromEntries(KEYS.filter((key) => !fixed.has(key)).map((key) => [key, fields[key]])) };
 }

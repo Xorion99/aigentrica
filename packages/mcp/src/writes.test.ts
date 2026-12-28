@@ -187,13 +187,24 @@ test("F142-04 T9: closed schema, ids only; an unknown operation or an extra fiel
     { op: "O1", task: "F1-02", title: "free text" },
     { op: "O1", task: "F1-02", repository: "attacker/repo" },
     { op: "O2", task: "F1-01", state: "done" },
-    { op: "O3", task: "F1-01", evidence: "https://evil.example/commit/abcdef1" },
+    { op: "O3", task: "F1-01", evidence: 3 },
+    { op: "O3", task: "F1-01", evidence: "https://evil.example/commit/abcdef1", title: "free text" },
     { op: "O11" },
+    { op: "O13", source: "" },
+    { op: "O14" },
     { op: "O1", task: "../F1-02" },
     "O1",
   ]) {
     const prepared = await prepare(ctx, p.id, operation);
     assert.deepEqual([prepared.status, prepared.text], [400, T.writes.badOperation], JSON.stringify(operation));
+  }
+  // F172 (A8): a link that is not GitHub's is refused as early, with the reason the field can show.
+  for (const operation of [
+    { op: "O3", task: "F1-01", evidence: "https://evil.example/commit/abcdef1" },
+    { op: "O11", source: "F1", finding: "F1-R1", reason: "completed", evidence: "https://evil.example/commit/abcdef1" },
+  ]) {
+    const prepared = await prepare(ctx, p.id, operation);
+    assert.deepEqual([prepared.status, prepared.text], [400, T.writes.refused.evidence], operation.op);
   }
   assert.deepEqual([github.reads, github.writes], [[], []]);
   assert.equal((await prepare(ctx, "unknown", { op: "O6" })).status, 404);
@@ -683,13 +694,20 @@ test("F142-09 G-S, «Link», «Unlink», «Remove», «Check»: the page's heade
 });
 
 test("F142-10: what the page sends for every operation it offers is a shape of the closed list (O6 without the phase)", () => {
-  // As the inspector calls them (inspector.tsx): the phase's four, the task's five with the fields O2 and O3 ask, the finding's.
+  // As the inspector calls them (inspector.tsx): the phase's four, the task's five with the fields O2 and O3 ask, the finding's
+  // three with the fields O11 asks (F172), and the Findings view with the source alone.
   const sent = [
     ...(["O7", "O8", "O9", "O6"] as const).map((op) => operation(op, { phase: "F1" })),
     ...(["O1", "O4", "O5"] as const).map((op) => operation(op, { task: "F1-01" })),
     operation("O2", { task: "F1-01" }, { state: "inProgress" }),
     operation("O3", { task: "F1-01" }, { evidence: "https://github.com/owner/code/commit/32d94f0" }),
-    operation("O10", { source: "audit/2026-11-20/x.json", finding: "F1-UX-01" }),
+    ...(["O10", "O12"] as const).map((op) => operation(op, { source: "audit/2026-11-20/x.json", finding: "F1-UX-01" })),
+    ...[
+      { reason: "completed", evidence: "https://github.com/owner/code/commit/32d94f0" },
+      { reason: "not_planned" },
+      { reason: "duplicate", original: "F1-UX-02" },
+    ].map((extra) => operation("O11", { source: "F1", finding: "F1-R1" }, extra)),
+    ...["F1", "2026-11-20"].map((source) => operation("O13", { source })),
   ];
   for (const body of sent) assert.ok(Operation.safeParse(body).success, JSON.stringify(body));
   assert.deepEqual(operation("O6", { phase: "F1" }), { op: "O6" });
@@ -937,4 +955,150 @@ test("F171 (AVIOR-171-02): more than 100 tasks are brought 100 at a time, and th
   writeFileSync(join(p.root, "plan", "02-due.md"), `# F2 — Due\n\n**Obiettivo**: g.\n\n## Backlog\n\n| # | Task | Priorità | Stato |\n|---|---|---|---|\n${rows.join("\n")}\n`);
   const ok = (await prepare(context(p, fakeChain({ write: WRITE }).chain, fakeGitHub(NO_ISSUES).get), p.id, { op: "O8", phase: "F2" })).result!;
   assert.deepEqual([ok.texts!.counts!.tasks, ok.texts!.counts!.left, ok.texts!.warnings], [100, 30, [T.writes.link.none, T.writes.line.left(100, 30)]]);
+});
+
+// ---- F172-07: the findings ------------------------------------------------------------------------------------------------
+
+/** F1 with findings in its file and an audit of two files, in a folder whose `origin` is the code repository. */
+function withFindings(name: string) {
+  const p = project(name);
+  const file = join(p.root, "plan", "01-uno.md");
+  writeFileSync(
+    file,
+    `${readFileSync(file, "utf8")}\n## Rilievi aperti\n\n${[
+      "- **F1-R1** (P2, AISA): the door is open, es. at night. The rest stays in the file.",
+      `- **F1-R2** (P0): ${"word ".repeat(80)}end.`,
+      "- **F1-R3** (P1): cited, owner/state#30.",
+      "- **F1-R4** (P1): two, owner/state#30 and owner/state#31.",
+      "- **F1-R5** (P1, not_planned): accepted.",
+      "- **F1-R6**: no priority.",
+      "- P3: no id.",
+      "- **S-1** (P1): of the audit.",
+    ].join("\n")}\n`,
+  );
+  mkdirSync(join(p.root, "audit", "a"), { recursive: true });
+  const finding = (id: string, extra = {}) => ({ id, title: `Finding ${id}`, priority: "P1", status: "open", evidence: "a.ts:1", ...extra });
+  writeFileSync(join(p.root, "audit", "a", "sec.json"), JSON.stringify({ agent: "AICA-02", findings: [finding("S-1"), finding("S-2"), finding("S-3", { issue: "owner/state#30" }), finding("S-4", { challenges: [{ by: "AISA-09", evidence: "b", status: "open" }] }), finding("S-5")] }));
+  writeFileSync(join(p.root, "audit", "a", "two.json"), JSON.stringify({ agent: "AICA-03", findings: [finding("S-5"), finding("S-6", { priority: "P0" })] }));
+  for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/owner/code.git"]]) assert.equal(spawnSync("git", args, { cwd: p.root }).status, 0);
+  return p;
+}
+const FINDING_ISSUES = "owner/state/issues?state=all&per_page=100&page=1";
+const found = (number: number, name: string, extra: Record<string, unknown> = {}) => issue(number, name, { milestone: null, html_url: `https://github.com/owner/state/issues/${number}`, ...extra });
+const ISSUES = [
+  found(40, "S-2 — Finding S-2"),
+  found(41, "S-4 — Finding S-4"),
+  found(42, "S-6 — Finding S-6", { state: "closed", state_reason: "completed" }),
+  found(30, "Cited by two"),
+  found(31, "Another"),
+];
+
+test("F172 O10, O13: the open findings without an issue go to GitHub, P0 first, with the ones left out and why", async () => {
+  const p = withFindings("findings-open");
+  const github = fakeGitHub({ [FINDING_ISSUES]: ISSUES });
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, github.get);
+  const { line, refused: r, link: l } = T.writes;
+  const refused = async (operation: unknown, text: string) => {
+    const prepared = await prepare(ctx, p.id, operation);
+    assert.deepEqual([prepared.status, prepared.text], [422, text], JSON.stringify(operation));
+  };
+  await refused({ op: "O10", source: "F1", finding: "F1-R3" }, r.onGitHub("F1-R3"));
+  await refused({ op: "O10", source: "F1", finding: "F1-R4" }, r.unmatched.cites("F1-R4"));
+  await refused({ op: "O10", source: "F1", finding: "F1-R5" }, r.closedFinding("F1-R5"));
+  await refused({ op: "O10", source: "F1", finding: "F1-R6" }, r.priority("F1-R6", ""));
+  await refused({ op: "O10", source: "a/two.json", finding: "S-5" }, r.unmatched.repeated("S-5"));
+  await refused({ op: "O10", source: "F2", finding: "F1-R1" }, r.noFinding("F1-R1"));
+  await refused({ op: "O13", source: "F2" }, r.noFindings("F2"));
+  await refused({ op: "O13", source: "../a" }, r.noFindings("../a"));
+
+  const plan = "https://github.com/owner/code/blob/HEAD/plan/01-uno.md";
+  const one = (await prepare(ctx, p.id, { op: "O10", source: "F1", finding: "F1-R1" })).result!;
+  assert.deepEqual(one.lines, [line.labels("prio:P2, rep:AISA"), line.finding("F1-R1 — the door is open, es. at night", "prio:P2, rep:AISA", plan)], "the first sentence");
+
+  const phase = (await prepare(ctx, p.id, { op: "O13", source: "F1" })).result!;
+  const titles = phase.lines.slice(1).map((text) => /«(.+)»/.exec(text)![1]!);
+  assert.deepEqual(titles.map((t) => t.slice(0, 5)), ["F1-R2", "S-1 —", "F1-R1"], "P0 first; the audit's finding the phase lists too");
+  assert.ok(titles[0]!.length <= 256 && titles[0]!.endsWith("word…"), "cut at a whole word");
+  assert.deepEqual(phase.skipped, [
+    line.leftOut("F1-R3", r.why.present),
+    line.leftOut("F1-R4", r.why.cites),
+    line.leftOut("F1-R6", r.why.noPriority),
+    line.leftOut("P3: no id", r.why.noId),
+  ].sort((a, b) => phase.skipped.indexOf(a) - phase.skipped.indexOf(b)));
+  assert.deepEqual(phase.texts, { findings: { findings: 3, labels: 3, left: 0 }, warnings: [l.unpublished("audit/a/sec.json"), l.unpublished("plan/01-uno.md")].sort((a, b) => phase.texts!.warnings.indexOf(a) - phase.texts!.warnings.indexOf(b)) });
+  const done = await approve(ctx, p.id, phase.approval, phase.fingerprint);
+  assert.equal(done.result!.failed, undefined);
+  assert.deepEqual(github.writes.filter((w) => w.path.endsWith("/issues")).map((w) => w.body), [
+    { title: titles[0], labels: ["prio:P0"], body: plan },
+    { title: "S-1 — Finding S-1", labels: ["prio:P1", "rep:AICA"], body: "https://github.com/owner/code/blob/HEAD/audit/a/sec.json" },
+    { title: titles[2], labels: ["prio:P2", "rep:AISA"], body: plan },
+  ], "no milestone, no state label");
+
+  const audit = (await prepare(ctx, p.id, { op: "O13", source: "a" })).result!;
+  assert.deepEqual(audit.lines.at(-1), line.finding("S-1 — Finding S-1", "prio:P1, rep:AICA", "https://github.com/owner/code/blob/HEAD/audit/a/sec.json"));
+  assert.deepEqual(audit.skipped, [line.leftOut("S-2", r.why.present), line.leftOut("S-3", r.why.present), line.leftOut("S-4", r.why.present), line.leftOut("S-5", r.why.repeated), line.leftOut("S-5", r.why.repeated)]);
+});
+
+test("F172 O13: at most 100 findings an approval, the rest with the next one", async () => {
+  const p = withFindings("findings-many");
+  writeFileSync(join(p.root, "audit", "a", "many.json"), JSON.stringify({ agent: "AISA-04", findings: Array.from({ length: 120 }, (_, i) => ({ id: `M-${i}`, title: "x", priority: i === 119 ? "P0" : "P2", status: "open", evidence: "x" })) }));
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, fakeGitHub({ [FINDING_ISSUES]: ISSUES }).get);
+  const result = (await prepare(ctx, p.id, { op: "O13", source: "a" })).result!;
+  assert.deepEqual([result.texts!.findings!.findings, result.texts!.findings!.left], [100, 21]);
+  assert.match(result.lines[1]!, /M-119/);
+  assert.ok(result.texts!.warnings.includes(T.writes.line.left(100, 21)));
+});
+
+test("F172 O11, O12: closed with its reason and reopened; the other findings of the same issue are named", async () => {
+  const p = withFindings("findings-close");
+  const github = fakeGitHub({ [FINDING_ISSUES]: ISSUES, "owner/state/issues/40": found(40, "S-2 — Finding S-2") });
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, github.get);
+  const { line, refused: r } = T.writes;
+  const at = (finding: string, extra = {}) => ({ source: "a/sec.json", finding, ...extra });
+  const refused = async (operation: unknown, text: string, status = 422) => {
+    const prepared = await prepare(ctx, p.id, operation);
+    assert.deepEqual([prepared.status, prepared.text], [status, text], JSON.stringify(operation));
+  };
+  const evidence = "https://github.com/owner/code/commit/32d94f0";
+  // The reason and its own field go together.
+  await refused({ op: "O11", ...at("S-2", { reason: "completed" }) }, T.writes.badOperation, 400);
+  await refused({ op: "O11", ...at("S-2", { reason: "not_planned", evidence }) }, T.writes.badOperation, 400);
+  await refused({ op: "O11", ...at("S-2", { reason: "duplicate" }) }, T.writes.badOperation, 400);
+  await refused({ op: "O11", ...at("S-2", { reason: "completed", evidence: "https://github.com/owner/code/pull/3" }) }, r.evidence);
+  await refused({ op: "O11", ...at("S-1", { reason: "not_planned" }) }, r.notOnGitHub("S-1"));
+  await refused({ op: "O11", source: "a/two.json", finding: "S-6", reason: "not_planned" }, r.closed("S-6"));
+  await refused({ op: "O11", ...at("S-4", { reason: "not_planned" }) }, r.challenged("S-4"));
+  await refused({ op: "O11", ...at("S-2", { reason: "duplicate", original: "S-1" }) }, r.original("S-1"));
+  await refused({ op: "O11", ...at("S-2", { reason: "duplicate", original: "S-2" }) }, r.original("S-2"));
+  await refused({ op: "O11", ...at("S-3", { reason: "duplicate", original: "F1-R3" }) }, r.original("F1-R3"));
+  await refused({ op: "O12", ...at("S-2") }, r.alreadyOpen("S-2"));
+
+  const run = async (operation: Record<string, unknown>, lines: string[]) => {
+    const prepared = await prepare(ctx, p.id, operation);
+    assert.deepEqual([prepared.text, prepared.result?.lines], [undefined, lines]);
+    assert.equal((await approve(ctx, p.id, prepared.result!.approval, prepared.result!.fingerprint)).result!.failed, undefined);
+    const { method, path, body } = github.writes.at(-1)!;
+    return [method, path.replace("owner/state/", ""), body];
+  };
+  assert.deepEqual(await run({ op: "O11", ...at("S-2", { reason: "completed", evidence }) }, [line.done("S-2 — Finding S-2", evidence, "")]), ["PATCH", "issues/40", { state: "closed", state_reason: "completed", body: `kept body\n\n${evidence}` }]);
+  assert.deepEqual(await run({ op: "O11", ...at("S-3", { reason: "not_planned" }) }, [line.notPlanned("Cited by two"), line.shared(1, "F1-R3")]), ["PATCH", "issues/30", { state: "closed", state_reason: "not_planned" }]);
+  assert.deepEqual(await run({ op: "O11", ...at("S-2", { reason: "duplicate", original: "S-6" }) }, [line.duplicate("S-2 — Finding S-2", "S-6 — Finding S-6")]), ["PATCH", "issues/40", { state: "closed", state_reason: "duplicate", duplicate_issue_id: 1042 }]);
+  assert.deepEqual(await run({ op: "O12", source: "a/two.json", finding: "S-6" }, [line.reopen("S-6 — Finding S-6")]), ["PATCH", "issues/42", { state: "open" }]);
+});
+
+test("F172 (contract §6): an issue just closed is closed also while GitHub's lists still show it open", async () => {
+  const p = withFindings("findings-late");
+  const listed = ISSUES.map((i) => ({ ...i, updated_at: "2026-12-28T10:00:00Z" }));
+  const github = fakeGitHub({ [FINDING_ISSUES]: listed });
+  const get = (async (url: string, init?: RequestInit) => {
+    const response = await github.get(url, init);
+    return init?.method === "PATCH" ? new Response(JSON.stringify({ ...listed[0], state: "closed", state_reason: "not_planned", updated_at: "2026-12-28T10:05:00Z" }), { status: 200 }) : response;
+  }) as unknown as typeof fetch;
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, get);
+  const operation = { op: "O11", source: "a/sec.json", finding: "S-2", reason: "not_planned" };
+  const { result } = await prepare(ctx, p.id, operation);
+  await approve(ctx, p.id, result!.approval, result!.fingerprint);
+  assert.equal((await prepare(ctx, p.id, operation)).text, T.writes.refused.closed("S-2"));
+  const state = await readGitHubState(p.root, { state: "owner/state", code: "owner/code" }, READ, get);
+  assert.deepEqual(state.findings && "issues" in state.findings && state.findings.issues.map((i) => [i.number, i.state]), [[40, "not_planned"]]);
 });

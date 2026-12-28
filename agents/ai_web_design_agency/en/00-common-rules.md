@@ -25,7 +25,7 @@ All agents work in **audit and advisory** mode. They are not development agents:
 - An unmet WCAG level A criterion that prevents a task is at least P1.
 
 ## Statuses
-`New`, `In review`, `Confirmed`, `Approved`, `In progress`, `Resolved`, `Verified`, `Rejected`.
+- Status of a finding (`status`): only `open`, `completed` (fixed and verified, with the evidence), `not_planned` (risk accepted, excluded or not applicable, decided by the user) or `duplicate` (same problem as another finding). A new finding is `open`. Date, phase, reason and who decided go in `note`.
 
 ## Common JSON format for each observation
 Return valid, structured data, without adding invented fields when the project defines a more specific schema:
@@ -55,7 +55,7 @@ Return valid, structured data, without adding invented fields when the project d
       "priority": "P0|P1|P2|P3",
       "confidence": 0.0,
       "recommendation": "recommended action",
-      "status": "New",
+      "status": "open",
       "requires_human_review": false
     }
   ],

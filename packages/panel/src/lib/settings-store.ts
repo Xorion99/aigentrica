@@ -58,7 +58,7 @@ export async function loadSettings(): Promise<void> {
   if (n !== reading) return;
   if (!view) return update({ failed: true });
   const config = configFile(view.config, serverLang);
-  const common = commonFile(view.newProjects);
+  const common = commonFile(view.newProjects, config.values?.subagents === true);
   const { sections } = store;
   update({
     failed: false,
@@ -108,7 +108,7 @@ function refusedHere(id: SectionId, section: Section): boolean {
   return true;
 }
 
-const viewOf = (id: SectionId, value: unknown): FileState => (id === "config" ? configFile(value as SettingsView["config"], serverLang) : commonFile(value as SettingsView["newProjects"]));
+const viewOf = (id: SectionId, value: unknown): FileState => (id === "config" ? configFile(value as SettingsView["config"], serverLang) : commonFile(value as SettingsView["newProjects"], store.sections?.config.file.values?.subagents === true));
 
 /** Saves one section. `anyway`: over the file of the last 409, with only the entries changed here. */
 export async function saveSection(id: SectionId, anyway = false): Promise<void> {

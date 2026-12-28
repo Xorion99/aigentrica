@@ -1,34 +1,40 @@
-// Findings (F66-09, F78-03): search and filters for department, priority, status and source in the address, each option
-// with its count (D1); one table per priority, P0 first (D2). The title opens the finding in the inspector, the source
+// Findings (F66-09, F78-03): filters for status, source, department and priority and a search in the address, each option
+// with its count (D1); the view opens on the open findings (F172, R7); one table per priority, P0 first (D2). The title opens the finding in the inspector, the source
 // opens its phase or copies the audit file (F66-IA-06, F66-UX-09).
-import { useState } from "react";
-import { XIcon } from "lucide-react";
-import { CopyButton, DeptTag, Empty, Filter, Inline, LoadingRows, PriorityBadge } from "@/components/common";
+import { useRef, useState } from "react";
+import { CopyButton, DeptTag, Empty, Filter, FindingBadge, Inline, LoadingRows, OnlyInFile, PriorityBadge } from "@/components/common";
 import { usePanelContext } from "@/components/panel-context";
 import { ViewHeader } from "@/components/shell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FindingsToGitHub } from "@/components/writes";
 import { t } from "@/lib/i18n";
-import { DEPARTMENTS, filterFindings, findingKey, findingStatuses, groupFindings, isPhaseSource, NO_STATUS, optionCounts, PRIORITIES, type FindingFilter } from "@/lib/model";
-import { href, navigate, pickOrAll } from "@/lib/route";
+import { isFindingInFile } from "@/lib/operation";
+import { DEPARTMENTS, filterFindings, FINDING_FILTERS, findingKey, groupFindings, isPhaseSource, optionCounts, PRIORITIES, sourceCounts, sourceOf, type FindingFilter } from "@/lib/model";
+import { href, navigate, pick, pickOrAll } from "@/lib/route";
 import { cn } from "@/lib/utils";
+
+/** Department and source leave the table under 640 px (F172, A4): the filters and the inspector have them. */
+const WIDE = "max-sm:hidden";
 
 export function Findings() {
   const { state, route, inspectHref } = usePanelContext();
   const param = (name: string) => route.params.get(name) ?? "";
   const all = state?.project.findings ?? [];
-  const statuses = findingStatuses(all);
   const filter: FindingFilter = {
     q: param("q"),
     dept: pickOrAll(param("dept"), DEPARTMENTS),
     prio: pickOrAll(param("prio"), PRIORITIES),
-    // Written by hand in the files, so apart from case, as filterFindings compares it.
-    status: statuses.find((s) => s.toLowerCase() === param("status").toLowerCase()) ?? "",
-    source: param("source"),
+    status: pick(param("status"), FINDING_FILTERS),
+    source: sourceOf(param("source")),
   };
-  const address = (patch: Partial<FindingFilter>) => href("findings", "", { ...filter, ...patch });
+  const address = (patch: Partial<FindingFilter>) => {
+    const next = { ...filter, ...patch };
+    // The open ones are the view without a parameter.
+    return href("findings", "", { ...next, status: next.status === "open" ? "" : next.status });
+  };
   const go = (patch: Partial<FindingFilter>) => navigate(address(patch));
   // The search box keeps its own text and replaces the address (no history entry per letter), as in the agent directory.
   const [query, setQuery] = useState(filter.q);
@@ -38,12 +44,16 @@ export function Findings() {
     setQuery(filter.q);
   }
   const shown = filterFindings(all, filter);
-  const filtered = Boolean(filter.q || filter.dept || filter.prio || filter.status || filter.source);
+  const filtered = Boolean(filter.q || filter.dept || filter.prio || filter.status !== "open" || filter.source);
+  const sources = sourceCounts(all, filter);
+  const count = useRef<HTMLParagraphElement>(null);
 
   return (
     <>
       <ViewHeader view="findings" />
       <div className="mb-4 flex flex-col gap-3">
+        <Filter label={t.statusLabel} value={filter.status} all={false} options={FINDING_FILTERS} labels={t.findingFilters} counts={optionCounts(all, filter, "status", FINDING_FILTERS)} onChange={(v) => go({ status: pick(v, FINDING_FILTERS) })} />
+        <Filter label={t.source} value={filter.source} menu options={Object.keys(sources).filter(Boolean)} labels={{ "": t.allSources }} counts={sources} onChange={(v) => go({ source: v })} />
         <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor="finding-search" className="w-20 text-sm font-normal text-muted-foreground">
             {t.searchFindings}
@@ -62,30 +72,17 @@ export function Findings() {
         </div>
         <Filter label={t.byDepartment} value={filter.dept} options={DEPARTMENTS} counts={optionCounts(all, filter, "dept", DEPARTMENTS)} onChange={(v) => go({ dept: v })} />
         <Filter label={t.byPriority} value={filter.prio} options={PRIORITIES} counts={optionCounts(all, filter, "prio", PRIORITIES)} onChange={(v) => go({ prio: v })} />
-        {statuses.length > 0 && (
-          <Filter
-            label={t.statusLabel}
-            value={filter.status}
-            options={statuses}
-            labels={{ "": t.all, [NO_STATUS]: t.noStatus, ...Object.fromEntries(statuses.filter((s) => s !== NO_STATUS).map((s) => [s, s])) }}
-            counts={optionCounts(all, filter, "status", statuses)}
-            onChange={(v) => go({ status: v })}
-          />
-        )}
-        {filter.source && (
-          <Button variant="outline" size="sm" className="self-start" onClick={() => go({ source: "" })}>
-            <XIcon aria-hidden />
-            {t.clearSource(filter.source)}
-          </Button>
-        )}
+      </div>
+      <div className="mb-4 empty:hidden">
+        <FindingsToGitHub source={filter.source} fallback={count} />
       </div>
       {state && (
         <div className="mb-6 flex flex-wrap items-center gap-3">
-          <p role="status" className="font-mono text-sm text-muted-foreground">
+          <p ref={count} tabIndex={-1} role="status" className="font-mono text-sm text-muted-foreground outline-none">
             {t.findingsShownOf(shown.length, all.length)}
           </p>
           {filtered && (
-            <Button variant="outline" size="sm" onClick={() => go({ q: "", dept: "", prio: "", status: "", source: "" })}>
+            <Button variant="outline" size="sm" onClick={() => go({ q: "", dept: "", prio: "", status: "open", source: "" })}>
               {t.resetFilters}
             </Button>
           )}
@@ -107,7 +104,7 @@ export function Findings() {
                 <TableHeader>
                   <TableRow>
                     {t.findingHead.map((h, i) => (
-                      <TableHead key={h} className={i === 1 ? "w-full" : ""}>
+                      <TableHead key={h} className={i === 1 ? "w-full" : i > 2 ? WIDE : ""}>
                         {h}
                       </TableHead>
                     ))}
@@ -119,15 +116,20 @@ export function Findings() {
                     return (
                       <TableRow key={key}>
                         <TableCell className="font-mono text-xs">{f.id || "—"}</TableCell>
-                        <TableHead scope="row" className="min-w-48 font-normal whitespace-normal">
-                          <a href={inspectHref({ kind: "finding", id: key })}>
+                        <TableHead scope="row" className="font-normal whitespace-normal [overflow-wrap:anywhere] sm:min-w-48">
+                          {/* A phase finding is its whole text: three lines here, all of it in the inspector. */}
+                          <a href={inspectHref({ kind: "finding", id: key })} className="line-clamp-3">
                             <Inline text={f.title} />
                           </a>
                         </TableHead>
-                        <TableCell>{f.department ? <DeptTag code={f.department} /> : "—"}</TableCell>
-                        {/* UX-155-10: a hand-written status wraps between 28ch and 40ch, so «Source» stays in view; the whole text, as F153-13 keeps it. */}
-                        <TableCell className="max-w-[40ch] min-w-[28ch] whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">{f.status ?? "—"}</TableCell>
                         <TableCell>
+                          <span className="flex flex-wrap items-center gap-1">
+                            <FindingBadge state={f.state} />
+                            {isFindingInFile(state.source, f) && <OnlyInFile />}
+                          </span>
+                        </TableCell>
+                        <TableCell className={WIDE}>{f.department ? <DeptTag code={f.department} /> : "—"}</TableCell>
+                        <TableCell className={WIDE}>
                           {isPhaseSource(f.source) ? (
                             // A plain <a> with the link style: Button with render would give it role="button" (#109).
                             <a href={inspectHref({ kind: "phase", id: f.source })} className={cn(buttonVariants({ variant: "link", size: "xs" }), "px-0 font-mono")}>

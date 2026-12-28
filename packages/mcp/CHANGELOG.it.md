@@ -2,6 +2,27 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.28.0 — 2026-12-28
+
+### Nuovo
+- **Quattro stati per i rilievi, gli stessi di una issue di GitHub**: aperto, completato, non pianificato, duplicato. I rilievi accettati, esclusi o copiati non sembrano più da correggere. I tuoi file non cambiano: «risolto» e «chiuso» valgono ancora come completato. F172.
+- **Lo stato di un rilievo viene dalla sua issue**, se il progetto è collegato a GitHub: la chiudi o la riapri lì e il pannello la segue. Un rilievo si riconosce dal suo id all'inizio del titolo della issue, o dalla issue che cita. F172.
+- **I rilievi su GitHub con una sola approvazione.** In Rilievi scegli una fase o un audit e porta tutti i suoi rilievi aperti, oppure uno alla volta dall'ispettore. Lì puoi anche chiudere una issue, dicendo perché, o riaprirla. F172.
+- **Agenti come subagent**, una scelta nuova nelle Impostazioni comuni, per tutti i progetti, o in quelle di uno solo: gli specialisti lavorano come subagent di Claude Code, ognuno con il suo modello consigliato, e il direttore resta nella conversazione. È spenta finché non la accendi. F172.
+- Se a un progetto mancano i file dei subagent, il pannello li elenca e li aggiunge dopo la tua conferma. Non cambia mai un file che c'è già. F172.
+- `aigentrica-mcp projects subagents <nome o id> <on|off|common>`; `status` e `doctor` dicono che cosa vale e quanti file mancano. F172.
+
+### Cambiato
+- La vista Rilievi si apre su quelli aperti, con un filtro per lo stato e uno per la fase o l'audit da cui vengono. Un rilievo scritto sia in una fase sia in un audit è una riga sola. F172.
+- Anche i rilievi di una fase hanno un id, per esempio `F4-R1`, con lo stato fra le parentesi. `check` propone il primo id libero e avvisa degli stati fuori elenco e dei rilievi diversi fra i file e GitHub. F172.
+- Per un progetto collegato a GitHub il pannello legge anche le issue senza milestone, fino a 2.000: titolo, stato, indirizzo e ruolo dell'autore. Oltre, gli stati sono quelli dei file, con un avviso. F172.
+
+### Corretto
+- Una issue chiusa come duplicata contava come attività fatta: ora è annullata. F172.
+- Dopo una scrittura approvata «Aggiorna» rilegge sempre GitHub: prima potevano servire fino a 5 minuti per vederla. F172.
+- Il comando da copiare con il nome o il percorso di un progetto non esegue più ciò che è nascosto nel nome di una cartella, per esempio `$(…)`. F172.
+- Sul telefono le righe lunghe non escono più dalla finestra di approvazione. F172.
+
 ## 2.27.0 — 2026-12-28
 
 ### Nuovo

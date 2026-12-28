@@ -2,6 +2,8 @@
 // whatever the source. plan/ in Markdown (project.ts, `readState`) and, since F141-04, GitHub (github.ts, `resolveState`).
 // `check`, the Stop hook and the panel read this model, never the source. Pure: no files and no network here.
 
+import type { FindingState } from "./project.ts";
+
 export interface Phase {
   id: string;
   file: string | null;
@@ -128,6 +130,22 @@ export interface Issue {
   kind: "error" | "contradiction" | "warning";
 }
 
+/** An issue without a milestone on the state repository (F172, R24): what the state of a finding needs, nothing more. */
+export interface FindingIssue {
+  number: number;
+  /** Only compared with the ids of the files, never shown. */
+  title: string;
+  url: string;
+  state: FindingState;
+}
+
+export interface FindingIssues {
+  repository: string;
+  /** The files are in this repository, so their «#12» is one of its issues. */
+  own: boolean;
+  issues: FindingIssue[];
+}
+
 /** The state of a project as read from one source (F141-02). `notice` is information, not an error (F35). */
 export interface State {
   source: "plan" | "github";
@@ -139,6 +157,8 @@ export interface State {
   problems?: Issue[];
   /** F141-05: the registry gives the project GitHub repositories, read or not: its phase files then need no backlog. */
   github?: boolean;
+  /** F172 (R24): the findings' issues, GitHub only; a `notice` when they could not be read whole: the files count then. */
+  findings?: FindingIssues | { notice: string };
   /** F155-05 (#69): false when GitHub is configured but this computer has no keychain (Windows, Linux without secret-tool). */
   keychain?: false;
 }
