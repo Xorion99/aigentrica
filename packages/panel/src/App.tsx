@@ -16,6 +16,7 @@ import { Toaster } from "@/components/toaster";
 import { UnsavedHost } from "@/components/unsaved";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { focusViewTitle } from "@/lib/focus";
 import { t } from "@/lib/i18n";
 import { setPrefs, usePrefs } from "@/lib/prefs";
 import { type View } from "@/lib/route";
@@ -69,7 +70,7 @@ function Main({ view }: { view: Exclude<View, "prototypes"> }) {
       first.current = false;
       return;
     }
-    document.getElementById("view-title")?.focus();
+    focusViewTitle();
   }, [route.view]);
 
   // The open questions of the project (F168) in the window title, also when the tab is in the background; the project's

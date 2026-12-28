@@ -139,3 +139,4 @@ Every completed phase of the AIgentrica plan with the lessons that use it as an 
 | F170 | no new concept |
 | F171 | no new concept |
 | F172 | no new concept |
+| F173 | no new concept |

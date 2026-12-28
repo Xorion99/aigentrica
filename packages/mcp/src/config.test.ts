@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ElicitRequestSchema, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
-import { configForm, configPath, DEFAULTS, migrateLegacyConfig, parseConfig, parseConfigForm, readConfig, writeConfig } from "./config.ts";
+import { configForm, configPath, DEFAULTS, parseConfig, parseConfigForm, readConfig, writeConfig } from "./config.ts";
 import { readChoice } from "./history-choice.ts";
 import { stopPanel } from "./panel-process.ts";
 
@@ -241,27 +241,6 @@ test("F161-ARC-03: without forms the model is sent to the panel's page, and writ
   assert.doesNotMatch(page, /scrivi il JSON/);
   const off = await start(newHome(), ["--no-panel"]);
   assert.match(promptText(await off.client.getPrompt({ name: "configure" })), /scrivi il JSON in ~/);
-});
-
-test("rename (F54): ~/.agentrica/config.json copied to ~/.aigentrica, only once, and read by the server", async () => {
-  const home = newHome();
-  const legacy = join(home, ".agentrica", "config.json");
-  mkdirSync(join(home, ".agentrica"));
-  writeFileSync(legacy, JSON.stringify({ version: 1, panel: false, ratings: false }));
-  migrateLegacyConfig(home);
-  assert.deepEqual(readConfig(configPath(home)), { config: { ...DEFAULTS, panel: false } });
-  if (process.platform !== "win32") assert.equal(statSync(configPath(home)).mode & 0o777, 0o600);
-  assert.ok(readFileSync(legacy, "utf8").includes('"panel":false'), "the old file stays");
-
-  writeFileSync(legacy, JSON.stringify({ version: 1, agents: "aisa" }));
-  migrateLegacyConfig(home);
-  assert.deepEqual(readConfig(configPath(home)), { config: { ...DEFAULTS, panel: false } }, "the new one is not overwritten");
-
-  const fresh = newHome();
-  mkdirSync(join(fresh, ".agentrica"));
-  writeFileSync(join(fresh, ".agentrica", "config.json"), JSON.stringify({ version: 1, agents: "aisa" }));
-  const { client } = await start(fresh);
-  assert.equal(await agentPrompts(client), 12, "the old file's team already applies at the first start");
 });
 
 test("F150-05: autoUpdate on by default; the wait after publication only from 24 to 720 whole hours", () => {

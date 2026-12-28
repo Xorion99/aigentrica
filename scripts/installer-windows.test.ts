@@ -2,7 +2,7 @@
 // and the locks are the real ones; the windows, Node's archive and the page are fakes. The windows are tried by hand (F161-16).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -152,7 +152,9 @@ test("UX-161-18, SEC-161-32: AIgentrica's own Node in use stays as it is, and is
   const [major] = NODE.split(".");
   const { node } = release();
   const next = `${major}.99.0`;
-  const c = computer((s) => s.replace('"v$NodeVersion"', `"v${NODE}"`).replace(`$name = "node-v$NodeVersion`, `$name = "node-v${NODE}`).replace("$NodeUrl/v$NodeVersion/", `$NodeUrl/v${NODE}/`), { node: { ...node, version: next } });
+  // «tried» says that the installer found node.exe in use once and is about to try again.
+  const inUse = "if ($attempt -eq 10) { return $true }";
+  const c = computer((s) => s.replace(inUse, `${inUse}; [IO.File]::WriteAllText("$UserHome\\tried", '')`).replace('"v$NodeVersion"', `"v${NODE}"`).replace(`$name = "node-v$NodeVersion`, `$name = "node-v${NODE}`).replace("$NodeUrl/v$NodeVersion/", `$NodeUrl/v${NODE}/`), { node: { ...node, version: next } });
   const own = c.at(".aigentrica", "node");
   nodeFolder(own);
   writeFileSync(join(own, "old"), "");
@@ -169,8 +171,18 @@ test("UX-161-18, SEC-161-32: AIgentrica's own Node in use stays as it is, and is
     user.kill();
     await gone;
   }
+  // #102: Windows may hold the file of a program that has just ended; the installer waits for it.
+  rmSync(c.at("tried"));
+  const held = openSync(join(own, "node.exe"), "r");
   c.answer("OK");
-  assert.equal(await c.run(), 0);
+  const second = c.run();
+  try {
+    await until("the installer finds node.exe in use", () => existsSync(c.at("tried")), 60_000);
+  } finally {
+    closeSync(held);
+  }
+  assert.equal(await second, 0);
+  assert.deepEqual(c.windows().slice(3), []);
   assert.ok(!existsSync(join(own, "old")) && existsSync(join(own, "node.exe")));
   assert.match(c.page().args.join(" "), / --node-updated$/);
   await c.stop();

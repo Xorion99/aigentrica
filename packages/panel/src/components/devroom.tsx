@@ -8,7 +8,9 @@ import { answerOf, usePanelContext } from "@/components/panel-context";
 import { SheetHandle, useOpener } from "@/components/sheet-edge";
 import { dropLinkToasts } from "@/components/toaster";
 import { DesignRequestRow, useDesignRequests } from "@/components/design-request";
+import { announcement, type Announced } from "@/lib/announce";
 import { requestTitle } from "@/lib/design-requests";
+import { focusViewTitle } from "@/lib/focus";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,7 +44,7 @@ export function StudioSheet() {
   }, [open]);
   useEffect(
     () => () => {
-      if (shown.current) setTimeout(() => document.getElementById("view-title")?.focus());
+      if (shown.current) setTimeout(focusViewTitle);
     },
     [],
   );
@@ -229,18 +231,24 @@ export function QuestionRow({ question, index, count, stacked = false }: { quest
 }
 
 /**
- * F153-A11Y-07: a polite live region says only what arrived (the first question, else the first design request); the
+ * F153-A11Y-07: a polite live region says the first question, else the first design request, when no notice says it (#115); the
  * focus does not move by itself. One for the whole Dev Room, whether the questions are in the strip or in the side column.
  */
 export function DevRoomAnnouncer() {
   const { panel } = usePanelContext();
-  const designs = useDesigns().data ?? [];
-  const first = panel?.questions.find((q) => q.kind !== "design");
-  const request = useDesignRequests()[0];
-  const announce = first ? t.devroom.announceQuestion(first.question) : request ? t.devroom.announceRequest(requestTitle(designs, request)) : "";
+  const designs = useDesigns();
+  const requests = useDesignRequests();
+  const [said, setSaid] = useState<Announced>({ ids: [], text: "" });
+  const items = [
+    ...(panel?.questions ?? []).filter((q) => q.kind !== "design").map((q) => ({ id: q.id, text: t.devroom.announceQuestion(q.question) })),
+    // Their titles are in the designs: before them a request would be said twice.
+    ...(designs.data || designs.failed ? requests : []).map((q) => ({ id: q.id, text: t.devroom.announceRequest(requestTitle(designs.data ?? [], q)) })),
+  ];
+  const now = announcement(said, items);
+  if (now.text !== said.text || now.ids.join() !== said.ids.join()) setSaid(now);
   return (
     <p role="status" className="sr-only">
-      {announce}
+      {now.text}
     </p>
   );
 }

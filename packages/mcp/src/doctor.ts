@@ -387,7 +387,6 @@ export function diagnose(deps: DoctorDeps): Check[] {
 
   const command = commandFor(deps.serverPath);
   const scopes = registeredScopes(deps.home, deps.root);
-  const legacy = registeredScopes(deps.home, deps.root, undefined, "agentrica");
   if (scopes.length === 0) out.push({ level: "fail", text: d.notRegistered, fix: command("install") });
   else out.push({ level: "ok", text: d.registered(scopes.map((s) => T.setup.scope[s]).join("; ")) });
   out.push(...launcherChecks(entry, { home: deps.home, old: deps.old, ...(deps.probe ? { probe: deps.probe } : {}) }, command));
@@ -397,7 +396,6 @@ export function diagnose(deps: DoctorDeps): Check[] {
   // F150-08: the per-project installations, in any folder (a project or not).
   const items = findItems(deps.root, { home: deps.home, ...(deps.tracked ? { tracked: deps.tracked } : {}) });
   installChecks(items, deps.folder ? ` "${deps.folder}"` : "", command, out);
-  for (const scope of legacy) out.push({ level: "warn", text: d.legacy(T.setup.scope[scope]), fix: `claude mcp remove agentrica --scope ${scope}` });
 
   if (deps.tokensave) out.push({ level: "ok", text: tokensaveText(deps.tokensave) });
 

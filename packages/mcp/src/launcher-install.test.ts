@@ -9,7 +9,7 @@ import { oldNpm } from "./launcher/npm.ts";
 import { firstVersion, nodeCandidates, placeLauncher, registeredNode, stableNode, type NodeProbe } from "./launcher-install.ts";
 import { VERSION } from "./prompt.ts";
 import { nodeWarning, SAFE_NODE, safeMinimum, safeNode } from "./safe-node.ts";
-import { startScript, viaLauncher } from "./via-launcher.ts";
+import { insideProject, startScript, viaLauncher } from "./via-launcher.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "aigentrica-launcher-install-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -190,6 +190,26 @@ test("F150-07 (ADR D9): the global aigentrica-mcp hands its commands to the laun
   assert.equal(viaLauncher(global, ["doctor"], home, { AIGENTRICA_LAUNCHER: "1" }), undefined, "inside the launcher's child");
   for (const other of ["/home/ada/.npm/_npx/1/node_modules/@aigentrica/mcp/dist/mcp/src/server.js", "/lavoro/aigentrica/packages/mcp/src/server.ts", join(home, ".aigentrica", "versions", "2.13.0", "node_modules", "@aigentrica", "mcp", "dist", "mcp", "src", "server.js")])
     assert.equal(viaLauncher(other, ["doctor"], home, env), undefined, other);
+
+  // #123: with the same launcher, the package of a project runs its own version; the global one still hands over.
+  const project = join(tmp, "progetto-123");
+  const own = join(project, "node_modules", "@aigentrica", "mcp", "dist", "mcp", "src", "server.js");
+  mkdirSync(join(project, "node_modules"), { recursive: true });
+  writeFileSync(join(project, "package.json"), "{}");
+  assert.equal(viaLauncher(own, ["check"], home, env), undefined, "the project's version");
+  assert.equal(viaLauncher(own, ["update"], home, env), 7, "update is about the version in use on the computer");
+  const prefix = join(tmp, "prefisso", "lib", "node_modules", "@aigentrica", "mcp", "dist", "mcp", "src", "server.js");
+  assert.equal(viaLauncher(prefix, ["check"], home, env), 7, "npm's global folder");
+});
+
+test("#123: insideProject: a package.json next to a node_modules on the way, but not the global folders of pnpm, yarn and bun", () => {
+  const TAIL = "@aigentrica/mcp/dist/mcp/src/server.js";
+  const inside = (script: string, ...folders: string[]) => insideProject(script, (path) => folders.some((folder) => path === join(folder, "package.json")));
+  assert.equal(inside(`/p/node_modules/${TAIL}`, "/p"), true);
+  assert.equal(inside(`/p/node_modules/.pnpm/@aigentrica+mcp@2.28.0/node_modules/${TAIL}`, "/p"), true, "pnpm in a project");
+  assert.equal(inside(`/usr/lib/node_modules/other/node_modules/${TAIL}`, "/usr/lib/node_modules/other"), true, "dependency of a global package");
+  assert.equal(inside(`/usr/lib/node_modules/${TAIL}`, "/usr", "/"), false, "only next to node_modules");
+  for (const store of ["/h/Library/pnpm/global/5", "/h/.config/yarn/global", "/h/.bun/install/global"]) assert.equal(inside(`${store}/node_modules/${TAIL}`, store), false, store);
 });
 
 test("SEC-161-23: the version to reach is the minimum of the same line, or of the next for a line that is over", () => {

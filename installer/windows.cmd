@@ -139,10 +139,14 @@ function Expand-File([string]$Name) {
   Remove-Folder (Join-Path $Work $Name)
 }
 
-# A program that is running cannot be opened for writing, even if Windows would let its folder be renamed.
+# A program that is running cannot be opened for writing, even if Windows would let its folder be renamed. One that has
+# just ended, or that an antivirus is reading, is free again after a moment (#102).
 function Test-InUse([string]$Path) {
-  if (-not [IO.File]::Exists($Path)) { return $false }
-  try { [IO.File]::Open($Path, 'Open', 'ReadWrite', 'None').Dispose(); $false } catch { $true }
+  foreach ($attempt in 1..10) {
+    if (-not [IO.File]::Exists($Path)) { return $false }
+    try { [IO.File]::Open($Path, 'Open', 'ReadWrite', 'None').Dispose(); return $false } catch { if ($attempt -eq 10) { return $true } }
+    Start-Sleep -Milliseconds 500
+  }
 }
 
 # An antivirus may hold for a moment the files just written.

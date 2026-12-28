@@ -1113,8 +1113,9 @@ export function DevRoom() {
         </div>
       )}
       {above && <div ref={setBarSlot} data-studio-bar className="shrink-0" />}
-      <div className="flex min-h-80 flex-1 overflow-hidden">
-        <section ref={box} aria-label={t.views.devroom} className="flex min-w-0 flex-[2] flex-col overflow-hidden bg-card">
+      {/* #125: below 1024 px, on a low window (200% zoom) with a question open, the view scrolls and the terminal keeps its height. */}
+      <div className={cn("flex flex-1", isWide ? "min-h-80 overflow-hidden" : "min-h-0 flex-col overflow-y-auto")}>
+        <section ref={box} aria-label={t.views.devroom} className={cn("flex min-w-0 flex-col bg-card", isWide ? "flex-[2] overflow-hidden" : "flex-1 shrink-0")}>
           {above && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <EmbeddedStudio barSlot={barSlot} />
@@ -1122,9 +1123,10 @@ export function DevRoom() {
           )}
           {!isWide && top}
           {above && <SplitHandle height={height} setHeight={setHeight} box={box} />}
-          <div className={cn("flex min-h-0 flex-col", above ? "shrink-0" : "flex-1")} style={above ? /* a lower window shrinks a saved height: the studio keeps STUDIO_MIN above the handle */ { height, minHeight: TERM_MIN, maxHeight: `calc(100% - ${STUDIO_MIN + HANDLE}px)` } : undefined}>
+          <div className={cn("flex flex-col", above ? "min-h-0 shrink-0" : isWide ? "min-h-0 flex-1" : "flex-1 shrink-0")} style={above ? /* a lower window shrinks a saved height: the studio keeps STUDIO_MIN above the handle */ { height, minHeight: TERM_MIN, maxHeight: `calc(100% - ${STUDIO_MIN + HANDLE}px)` } : undefined}>
             <TerminalPane
               blocked={status.blocked}
+              className={isWide ? "min-h-0" : "min-h-44"}
               tools={
                 <>
                   {isWide && !above && (

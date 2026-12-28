@@ -2,6 +2,27 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.28.1 — 2026-12-28
+
+### Changed
+- The compatibility with the old name, Agentrica (up to 0.22.0), is gone: AIgentrica no longer copies `~/.agentrica/config.json`, nor finds and removes the `agentrica` registration. If you come from one of those versions, the README has the steps by hand. F173.
+
+### Fixed
+- **The automatic update works again when the home folder goes through a symbolic link.** Every new version was refused. In that case the correction cannot arrive by itself: run `npx -y @aigentrica/mcp@latest install` once, then the updates are automatic again. A package that differs from the registry is still refused. F173.
+- `aigentrica-mcp update --help` shows the help instead of running the update. An unknown option or an extra argument is an error and changes nothing. F173.
+- `aigentrica-mcp` as a dependency of a project runs the project's version, no longer the one in use on the computer. The global command does not change. F173.
+- After a version change in an open session, an agent loaded before it can send its report. F173.
+- A report sent just before the session closes is always kept in the history. F173.
+- In the panel, a report no longer appears after the next agent's call when both have the same time. F173.
+- In the Dev Room a new question is announced once to a screen reader; after an answer, the next one is announced. F173.
+- When the Design Studio opens, the focus stays in it, and the project's tooltip no longer covers the Layers. F173.
+- Primary and red buttons keep their contrast under the pointer, in both themes. F173.
+- On a phone «Needs you» uses the whole width, and the menu its own. F173.
+- In the Kanban the columns have the right heading level, and names of their own when it is grouped by department. F173.
+- With the browser at 200% zoom, the Dev Room scrolls and the terminal keeps its height when a question is open, and the Design Studio keeps its zoom buttons. F173.
+- If the connection shared by the panel's pages does not start, a terminal already asked for opens anyway. F173.
+- On Windows the installer waits a few seconds before saying that AIgentrica's copy of Node is in use: Windows may hold the file for a moment after the program has ended. F173.
+
 ## 2.28.0 — 2026-12-28
 
 ### Added
