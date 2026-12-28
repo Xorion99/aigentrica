@@ -4,7 +4,7 @@ import { isExpired, type Agent, type Card, type Department, type Section } from 
 import { T } from "./texts/index.ts";
 
 /** Server version, equal to the one in package.json (prompt.test.ts checks it). */
-export const VERSION = "2.24.0";
+export const VERSION = "2.28.0";
 
 /**
  * A department of the --agents team. It has no `director`: with a filtered department the director may be outside the
@@ -173,8 +173,8 @@ export function directorOf(department: SquadDepartment): Agent | undefined {
 }
 
 /** The agent's place in the hierarchy (F34-04): the director coordinates, the specialist reports to the director. */
-function hierarchy({ department, agent }: Found): string {
-  if (agent.number === 1) return T.prompt.lead(department.code);
+function hierarchy({ department, agent }: Found, subagents: boolean): string {
+  if (agent.number === 1) return T.prompt.lead(department.code, subagents);
   const director = directorOf(department);
   return director ? T.prompt.reportsTo(codeName(director), director.id) : T.prompt.noLead;
 }
@@ -185,11 +185,13 @@ export type Component = (typeof COMPONENTS)[number];
 /**
  * `known` (F41-01): the department's common rules and library index were already sent in this session with another
  * agent; in their place a reference that says how to get them in full (full_rules of the agent tool).
+ * `subagents` (F172-13): «Agents as subagents» is on.
+ * `issues` (F170, R42): the repository for the issues of tasks and findings, null if none is linked; without it, no line.
  */
-export type TextOptions = { report?: boolean; date?: string; known?: boolean };
+export type TextOptions = { report?: boolean; date?: string; known?: boolean; issues?: string | null; subagents?: boolean };
 
 /** An agent's text split by component: each entry has its paragraphs, then joined by agentText. */
-export function agentParts(found: Found, task?: string, { report = false, date = today(), known = false }: TextOptions = {}): [Component, string[]][] {
+export function agentParts(found: Found, task?: string, { report = false, date = today(), known = false, issues, subagents = false }: TextOptions = {}): [Component, string[]][] {
   const { department, agent } = found;
   const advice = modelAdvice(agent);
   const trimmed = task?.trim();
@@ -199,9 +201,10 @@ export function agentParts(found: Found, task?: string, { report = false, date =
       [
         `# ${codeName(agent)} — ${agent.role}`,
         T.prompt.you(codeName(agent), agentSummary({ department, agent })),
-        hierarchy(found),
-        ...(advice ? [T.prompt.subagent(advice)] : []),
+        hierarchy(found, subagents),
+        ...(advice ? [T.prompt.subagent(advice, subagents ? (agent.number === 1 ? "director" : "specialist") : "off")] : []),
         T.prompt.present(introLine(found)),
+        ...(issues === undefined ? [] : [issues ? T.prompt.issues(issues) : T.prompt.noIssues]),
       ],
     ],
     ["rules", [`## ${T.prompt.rules}`, ...(known ? [T.prompt.rulesKnown(department.code, agent.id)] : block(department.rules.intro, department.rules.sections))]],
@@ -229,15 +232,22 @@ export function agentSizes(found: Found, task?: string, options: TextOptions = {
   return sizes;
 }
 
-/** The list_agents text: departments, director and agents of the team, or of a single department. */
-export function agentList(catalog: readonly SquadDepartment[], department?: string): string {
+/**
+ * The list_agents text: departments, director and agents of the team, or of a single department. `subagents` (F172-13),
+ * with «Agents as subagents» on: agent id → name of its subagent, which stands in place of the model, already in its file.
+ */
+export function agentList(catalog: readonly SquadDepartment[], department?: string, subagents?: ReadonlyMap<string, string>): string {
+  const extra = (agent: Agent) => {
+    const name = agent.number === 1 ? undefined : subagents?.get(agent.id);
+    return name ? T.server.listAgents.subagent(name) : modelAdvice(agent);
+  };
   return catalog
     .filter((d) => !department || d.code === department)
     .flatMap((d) => [
       `## ${d.code} — ${d.name}`,
       d.summary,
       ...[directorOf(d)].filter((a) => a !== undefined).map((a) => T.server.listAgents.lead(codeName(a))),
-      ...d.agents.map((agent) => [`- ${codeName(agent)}: ${agentSummary({ department: d, agent })}`, modelAdvice(agent)].filter(Boolean).join(" ")),
+      ...d.agents.map((agent) => [`- ${codeName(agent)}: ${agentSummary({ department: d, agent })}`, extra(agent)].filter(Boolean).join(" ")),
       "",
     ])
     .join("\n");

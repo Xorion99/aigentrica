@@ -17,7 +17,7 @@ export const TOKEN_RULE =
 
 /** The plan/ format (F58-06): in the directors' text and in the check description, not in the server instructions. */
 const PLAN_FORMAT =
-  "plan/ format: README.md with the «## Phases» table (Phase | File | Content | Status; ids F0, F1…; status to do, in progress, on hold or completed; «on hold» for a phase open but waiting for someone else; with more phases in progress the panel shows the one of the task_id) and one NN-name.md file per phase with «**Goal**:», «## Backlog» as a table (# | Task | Priority; ids FN-NN; optional columns Status: to do, in progress, blocked, in review, done, cancelled, Department: acronyms or agent ids, Depends on: task ids of any phase) and «## Acceptance criteria»; «## Done» lists tasks as «- FN-NN:» with evidence (commit, command with outcome, audit/<id>/evidence/ file). With GitHub configured (projects github) the tasks are in the private state repository: milestone «FN — …» = phase (closed = completed); issue «FN-NN — …» with that milestone = task; labels prio: exactly one of P0–P3, rep: acronyms or agent ids, stato: only on open issues (closed = done, closed as not planned = cancelled); dependencies from «blocked by»; a task done ends its description with the evidence link (commit or audit/<id>/evidence/ file). plan/ keeps README.md (an «on hold» phase) and the phase files with goal and criteria, without backlog.";
+  "plan/ format: README.md with the «## Phases» table (Phase | File | Content | Status; ids F0, F1…; status to do, in progress, on hold or completed; «on hold» if it waits for someone else; with more phases in progress the panel shows the one of the task_id) and one NN-name.md file per phase with «**Goal**:», «## Backlog» as a table (# | Task | Priority; ids FN-NN; optional columns Status: to do, in progress, blocked, in review, done, cancelled, Department: acronyms or agent ids, Depends on: task ids of any phase) and «## Acceptance criteria»; «## Done» lists tasks as «- FN-NN:» with evidence (commit, command with outcome, audit/<id>/evidence/ file); «## Open findings»: «- **FN-RN** (P2, AISA): text», with completed, not_planned or duplicate in the brackets when it is no longer open. With GitHub linked the tasks are in its private repository: milestone «FN — …» = phase (closed = completed); issue «FN-NN — …» with that milestone = task; labels prio: exactly one of P0–P3, rep: acronyms or agent ids, stato: only on open issues (closed = done, not planned = cancelled); dependencies: «blocked by»; a task done ends its description with the evidence link. plan/ keeps README.md (an «on hold» phase) and the phase files: every phase starts there with its backlog, and the user brings it to GitHub from the panel, not you. A task with an issue is updated on GitHub only, the others in plan/.";
 
 export const en: Texts = {
   locale: "en-GB",
@@ -53,27 +53,32 @@ export const en: Texts = {
     configSaved: (path: string) => `AIgentrica configuration saved in ${path}: it applies from the next session. Tell the user in one line.`,
     configDefaultsSaved: (path: string) =>
       `The user closed the configuration form: the default values were saved in ${path}, so the form will not appear again. They can be changed with AIgentrica's configure command.`,
-    instructions: (o: { agents: number; departments: number; codes: string; example: string; exampleId: string; panel: "on" | "off" | "none"; report: boolean; code?: string | undefined }) =>
+    instructions: (o: { agents: number; departments: number; codes: string; example: string; exampleId: string; panel: "on" | "off" | "none"; report: boolean; code?: string | undefined; subagents?: boolean }) =>
       `AIgentrica: ${plural(o.agents, "AI agent", "AI agents")} in ${plural(o.departments, "department", "departments")} (${o.codes}). ` +
       "All work on the user's project (features, changes, stack choices, phases, audits) goes through AIgentrica's agents, even if the user does not name them; without agents only if the user asks for it. " +
       "To choose an agent use list_agents; to work as that agent load its instructions with agent. " +
       "For a task of a department load the director first (the -01 agent, marked in list_agents), who chooses the specialists and the order; " +
-      "then load the specialists with agent one at a time, each from the previous one's handover (outcome, findings with their evidence, open questions), never two in the same response; the director consolidates and presents to the user. " +
+      (o.subagents
+        ? "then the specialists one at a time, each from the previous one's handover (outcome, findings with their evidence, open questions), never two together; the director consolidates and presents to the user. "
+        : "then load the specialists with agent one at a time, each from the previous one's handover (outcome, findings with their evidence, open questions), never two in the same response; the director consolidates and presents to the user. ") +
       "Across departments the order is business → design → privacy → user confirmation → software → design and privacy reviews → Code Reviewer → user confirmation. " +
       // F48-03: on a new project (F0 to do) the model started from software for the technical base.
       "A request for a new feature starts from list_agents and then the business director, even if the project has no stack yet or F0 is to do: the technical base is software work, after the confirmation. " +
-      "For AIgentrica's agents use agent, not local subagents (Claude Code's Agent tool, .claude/agents/): start a subagent only if the user asks for it. " +
+      // F172-13: with «Agents as subagents» on (text confirmed by the user on 2026-12-28).
+      (o.subagents
+        ? "The user has turned on «Agents as subagents»: that is their request to use them. Load the director with agent in this conversation; start each specialist it picks as a Claude Code subagent, with the name list_agents gives and without changing its model, one at a time, with the task, the task_id and the previous handover. Do not load it with agent as well. If the subagent is not there, load the specialist with agent and tell the user. "
+        : "For AIgentrica's agents use agent, not local subagents (Claude Code's Agent tool, .claude/agents/): start a subagent only if the user asks for it. ") +
       "The instructions contain the index of the department library: read the cards the task needs with library. " +
       // F41-02: rules and index once per department; how to get them back after /compact.
       "Common rules and index come in full with the first agent of each department, then as a reference: after /compact or /clear, or if they are not in your context, call agent again with full_rules true. " +
       `Prompts are named after the agent id and the department, e.g. ${o.example}; the agent tool takes the id, e.g. ${o.exampleId}. ` +
       // F58-06: the plan/ format is in the directors' text and in the check description, not here.
-      "Work goes by phases in plan/; the directors and check give the format, use check after writing in plan/ or audit/. During a phase pass agent the backlog task_id (e.g. F3-02). If plan/ is missing, offer to create it by reading the code. " +
+      "Work goes by phases in plan/; the directors and check give the format, use check after writing in plan/ or audit/. During a phase pass agent the backlog task_id (e.g. F3-02). If plan/ is missing, offer to create it by reading the code. Issues for tasks and findings only in the repository agent names. " +
       "Planning is a session of its own: only plan/, user confirmation, then suggest /clear without developing. One phase per session; at its close suggest /clear. " + RESUME +
       // F39-04: what leaves the computer, for those working under a «nothing leaves» rule.
       " Data stays on the computer: nothing is sent to AIgentrica. The only outbound requests are, if on, the automatic update (check and download of the package from the npm registry, public keys from Sigstore) and, only for a project registered with projects github and with the token saved, reads of its state from the GitHub API (check, doctor and the panel) and, with the write token saved, the writes on its state repository that the user approves in the panel's page; and «Update plan/», a git pull from the project's own remote that the user confirms in the panel's page. " + TOKEN_RULE +
       (o.panel === "on"
-        ? " The local panel is on: for choices that belong to the user use ask_user, which shows the question in the page; open_panel gives the page URL. The panel shows the agents loaded with agent, in order; Claude Code subagents only in a separate section."
+        ? " The local panel is on: for choices that belong to the user use ask_user, which shows the question in the page, and to approve the design ask_user_design; open_panel gives the page URL. The panel shows the agents loaded with agent, in order; Claude Code subagents only in a separate section."
         : o.panel === "off"
           ? " The panel is off by the user's choice: for choices that belong to the user ask the question yourself in the chat, with the client's choice menu if it has one (AskUserQuestion in Claude Code), otherwise with numbered options, and wait for the answer."
           : "") +
@@ -95,7 +100,7 @@ export const en: Texts = {
       allFixed: (path: string) => `All choices are set by the server command options: the file ${path} does not count. Tell the user.`,
       noForms: (config: string, path: string, flagsNote: string) =>
         `The user wants to configure AIgentrica, but this client does not show forms. Current configuration: ${config}. ` +
-        `Ask them what to change (lang: it, en or empty for the system language; agents: squad as in --agents, empty for all; panel, updateCheck, autoUpdate, history: true or false; terminal: false to remove the panel's terminal, otherwise left out; updateWaitHours: whole hours from 24 to 720) and write the JSON in ${path}, ` +
+        `Ask them what to change (lang: it, en or empty for the system language; agents: squad as in --agents, empty for all; panel, updateCheck, autoUpdate, history: true or false; terminal: false to remove the panel's terminal, otherwise left out; subagents: true for agents as subagents, otherwise left out; updateWaitHours: whole hours from 24 to 720) and write the JSON in ${path}, ` +
         `with the same keys and version 1. It applies from the next session. ${flagsNote}`,
       noFormsPanel: (config: string, flagsNote: string) =>
         `The user wants to configure AIgentrica, but this client does not show forms. Current configuration: ${config}. ` +
@@ -109,6 +114,8 @@ export const en: Texts = {
       description: "Lists the AIgentrica agents with id, code name, role, department and, where it was measured, the recommended model. The department is optional.",
       department: "Department code.",
       lead: (director: string) => `Director: ${director}. For a task of the department load them first, then the specialists one at a time.`,
+      /** F172-13: in place of the recommended model, already in the file. */
+      subagent: (name: string) => `Subagent: ${name}.`,
     },
 
     agent: {
@@ -216,16 +223,27 @@ export const en: Texts = {
       "You work in the user's project. The common rules of your department and your role file follow: apply them to the project as it is, without assuming a stack, commands or files you have not checked. " +
       "If the project is empty or lacks what your role must examine, say so and propose the first steps (goal, stack, structure) to confirm with the user; do not invent findings or choose the stack on your own. " +
       "These texts are in English: reply in the language the user writes in.",
-    subagent: (advice: string) =>
-      `${advice} If the project has AIgentrica's subagents (init --subagents) and the user asks to use them, the one for this role already has this model and effort; otherwise continue with the session model.`,
-    lead: (code: string) =>
+    /** `as`: «Agents as subagents» off, or on for a director or a specialist (F172-13). */
+    subagent: (advice: string, as: "off" | "director" | "specialist") =>
+      `${advice} ${
+        {
+          off: "If the project has AIgentrica's subagents (init --subagents) and the user asks to use them, the one for this role already has this model and effort; otherwise continue with the session model.",
+          director: "«Agents as subagents» is on, but the director stays in the conversation, with the session model.",
+          specialist: "If you work as a subagent you already have this model and effort; otherwise continue with the session model.",
+        }[as]
+      }`,
+    lead: (code: string, subagents: boolean) =>
       `You are the director of the department: for the task choose the specialists needed and the order (list_agents with department ${code} lists them). ` +
-      "The session loads them with agent one at a time, each from the previous one's handover, not their whole answer; at the end you consolidate the results and present them to the user, who confirms them. " +
+      `The session ${subagents ? "starts them as Claude Code subagents" : "loads them with agent"} one at a time, each from the previous one's handover, not their whole answer; at the end you consolidate the results and present them to the user, who confirms them. ` +
       `${RESUME} ${TOKEN_RULE} ` +
       PLAN_FORMAT,
     reportsTo: (director: string, id: string) =>
       `You report to ${director}, the director of the department: if they have not been loaded yet in this session, load them first with agent (id ${id}). ` +
       "You work on the part they assign you and hand over to them briefly: outcome, findings with their evidence (file and line, command), open questions.",
+    /** F170 (R42), texts confirmed by the user on 2026-12-27. */
+    issues: (repo: string) =>
+      `Issues for tasks and findings: only with \`gh issue create -R ${repo}\`, and only if the repository is private (\`gh repo view ${repo} --json isPrivate\`); otherwise plan/ and audit/.`,
+    noIssues: "No GitHub repository linked: do not open issues on your own initiative. Use plan/ and audit/, or ask the user.",
     noLead: "The director of the department is not in this server's squad: work directly on the task and hand over to the user.",
     present: (intro: string) =>
       `The user must always know who is working. Introduce yourself at the start with this line: «${intro}». ` +
@@ -407,6 +425,7 @@ export const en: Texts = {
     subagentFirst: (id: string) =>
       `First step: call the \`mcp__aigentrica__agent\` tool of the AIgentrica MCP server with id \`${id}\`, \`full_rules\` true and the task you received. ` +
       "The instructions it returns are your role, with the department's common rules in full (a subagent has its own context), and make the agent appear in the panel: with them there is no need to reread the files named below, which remain the reference if the tool does not answer. Do not load the director of the department: the main session started you and coordinates.",
+    subagentsFollowed: "subagents added: “Agents as subagents” is on in the common settings",
     inRepo: "git: the folder is already in a repository, no commit",
     noGit: "git: not installed, repository not created",
     commit: "Project created with @aigentrica/mcp init",
@@ -468,6 +487,11 @@ export const en: Texts = {
 
   /** F161-21: «Common settings» (docs/f161-impostazioni-design.md §4). */
   settings: {
+    /** F172-13: why a subagent was not copied. */
+    subagentsLinked: "`.claude/agents` is a link or is not a folder of the project: AIgentrica does not write there from the panel.",
+    subagentTaken: (file: string) => `${file} is already there, with another name inside: it was not touched.`,
+    diskFull: "The disk is full.",
+    subagentFailed: (file: string, code: string) => `${file} cannot be written (${code}).`,
     tooBig: "larger than 16 KB",
     busy: "Another window is saving. Try again.",
     parentLong: "The path is longer than 1024 bytes: choose another folder.",
@@ -497,7 +521,7 @@ export const en: Texts = {
     owner: "Type a GitHub username or organisation, without spaces.",
     repo: "Use only unaccented letters, digits and . _ -",
     repoGit: "The repository name cannot end with .git.",
-    sameRepo: "The two repositories must have different names.",
+    sameRepo: "The two repositories must have different names. To use one, choose «One repository».",
     pathCharacter: (character: string, shell: string) => `The path contains ${character}, which ${shell} interprets. Choose another shell.`,
     tooLong: "The command is too long for cmd. Choose another shell.",
   },
@@ -609,6 +633,21 @@ export const en: Texts = {
     closedChallenged: (id: string, by: string, finding: string, challenge: string) =>
       `finding ${id} is closed but has an open challenge by ${by}. Finding: «${finding}». Challenge: «${challenge}». The director of the department that issued it decides, with the user's confirmation.`,
     sameIdDiffers: (id: string, where: string, fields: string) => `finding ${id} is also in ${where}, with different values in ${fields}.`,
+    findingStatus: {
+      unknown: (n: number, ids: string) =>
+        `${n === 1 ? "1 finding has a status that is not in the list and counts" : `${n} findings have a status that is not in the list and count`} as open: ${ids}. Use open, completed, not_planned or duplicate, and move the rest to note.`,
+      extra: (n: number, ids: string) => `${n === 1 ? "1 finding has" : `${n} findings have`} more text after the status: ${ids}. Move it to note.`,
+    },
+    findingPhaseDiffers: (id: string, phase: string, audit: string, file: string) => `finding ${id} is «${phase}» in the phase and «${audit}» in ${file}: the audit leads.`,
+    /** F172-06: the findings and their issues, only with GitHub linked. */
+    findingGitHub: {
+      differs: (id: string, file: string, github: string) => `finding ${id} is «${file}» in the file and «${github}» on GitHub: GitHub leads. Update the file.`,
+      manyIssues: (id: string, issues: string, first: string) => `finding ${id} has more than one issue on GitHub (${issues}): the first created counts, ${first}.`,
+      manyCited: (id: string, repository: string) => `finding ${id} cites more than one issue of ${repository}: which one is its own is not known. Leave one.`,
+      repeated: (n: number, ids: string) =>
+        `${n === 1 ? "1 id belongs to more than one finding and is" : `${n} ids belong to more than one finding and are`} not matched with the GitHub issues: ${ids}. Leave one finding and mark the others duplicate, or change the id.`,
+    },
+    findingsNoId: (n: number, phase: string, free: string) => `${n === 1 ? `1 finding of ${phase} has` : `${n} findings of ${phase} have`} no id. The first free one is ${free}.`,
     usage: "Usage: aigentrica-mcp check [project folder] [--hook]",
     hookReason: (n: number) =>
       `check: ${n === 1 ? "1 open contradiction" : `${n} open contradictions`} in plan/ or audit/. Resolve them before closing the answer; if that is not possible in this turn, tell the user which remain and why.`,
@@ -718,7 +757,7 @@ export const en: Texts = {
     title: "Design Studio: briefs, screens and approvals",
     panelOff: (command: string) => `The Design Studio needs the panel, which is off: nothing was done. Tell the user: to use it, they run \`${command}\` in the terminal and open a new session. Do not turn it on yourself.`,
     description:
-      "Stores the Design Studio's work in design/<project>/ of the project folder (next to plan/), versioned in git. Actions: brief (writes brief.md with AIBPD's Product Brief and AIWDA's Design Brief, or one section of it with section; creates the project), screens (reads the «## Screens» tables of plan/, writes the planned screens in design.json and one prompt per screen in brief.md › Screens; run it again when the plan changes), notice (shows the user the notice about Stitch and records the answer: it comes before the project's first call to Stitch), store (stores a screen's HTML as a new revision, never overwritten, from path (preferred: download Stitch's HTML to a file without reading it) or html; source stitch only after the notice was accepted; with a list of screens from the plan, an id outside it only with extra; mobile first: a tablet or desktop version only after the mobile one of its route). After a timeout of a call to Stitch the generation goes on at Google: do not call again or generate the screen again; tell the user, wait, then check with list_screens and get_screen, review (asks the user to approve, ask for changes or reject a screen's last revision), authorise (asks the user, separately, to authorise the implementation with AISA: only with an approved revision for every screen), import (with Stitch's list_screens: asks the user, in the panel, where each screen not yet stored goes). The server asks the questions, in the panel: the outcome is the user's answer. " +
+      "Stores the Design Studio's work in design/<project>/ of the project folder (next to plan/), versioned in git. Actions: brief (writes brief.md with AIBPD's Product Brief and AIWDA's Design Brief, or one section of it with section; creates the project), screens (reads the «## Screens» tables of plan/, writes the planned screens in design.json and one prompt per screen in brief.md › Screens; run it again when the plan changes), store (stores a screen's HTML as a new revision, never overwritten, from path (preferred: download Stitch's HTML to a file without reading it) or html; source stitch only after the notice was accepted; with a list of screens from the plan, an id outside it only with extra; mobile first: a tablet or desktop version only after the mobile one of its route). After a timeout of a call to Stitch the generation goes on at Google: do not call again or generate the screen again; tell the user, wait, then check with list_screens and get_screen. What must be asked of the user (the Stitch notice, the import, the review, the authorisation) is asked with ask_user_design; here notice, import, review and authorise still work for instructions written before. " +
       "Stitch is an MCP server of your client: AIgentrica does not call it. Sample data only in prompts and screens, invented and recognisable as such (domains reserved for examples such as example.com; official test values or clearly invalid placeholders), never real names, emails, numbers, code or texts; do not use Stitch's feedback. Colours from the Design Brief, compared in the review. One generation at a time: after a timeout check list_screens before asking again. How to write the prompts and review the screens: card stitch-prompt-review of AIWDA's library.",
     action: "brief, screens, notice, store, review, authorise or import.",
     project: "Id of the design project: lower case, digits and hyphens (e.g. checkout).",
@@ -737,6 +776,15 @@ export const en: Texts = {
     missing: (field: string) => `${field} is missing for this action.`,
     noChannel: "AIgentrica's panel is not open: the Design Studio's approvals are asked there. Open it with open_panel and try again.",
     noAnswer: "The user did not answer: nothing was recorded.",
+    noteOnly: (note: string) => `The user wrote a note without choosing an option: «${note}». Nothing was recorded: take it into account and ask again.`,
+    /** F169-02: the tool for the design questions. */
+    ask: {
+      title: "Design Studio: questions and approvals for the user",
+      description:
+        "Asks the user for a decision about the design; the server asks the question, in the panel's Design Studio, and the outcome is the user's answer. Actions: notice (the notice about Stitch: it comes before the project's first call to Stitch), import (with Stitch's list_screens: where each screen not yet stored goes), review (approve, ask for changes or reject a screen's last revision), authorise (separately, authorise the implementation with AISA: only with an approved revision for every screen). Briefs, the plan's screens and storing are done with design; other choices with ask_user.",
+      action: "review, notice, import or authorise.",
+      screen: "review: id of the screen (lower case, digits and hyphens).",
+    },
     notice: {
       header: "Stitch",
       question:
@@ -779,7 +827,7 @@ export const en: Texts = {
     noticeAccepted: "Notice accepted and recorded: you can now use Stitch for this project, with sample data only.",
     noticeDeclined: "Without Stitch: write the screens' HTML yourself and store it with source model.",
     stored: (project: string, screen: string, n: number, bytes: number, sha256: string) =>
-      `Revision ${n} stored in design/${project}/screens/${screen}/${n}.html (${bytes} bytes, sha256 ${sha256}). To have it approved: action review.`,
+      `Revision ${n} stored in design/${project}/screens/${screen}/${n}.html (${bytes} bytes, sha256 ${sha256}). To have it approved: ask_user_design, action review.`,
     offPlan: (reason: string) => `Stored off plan: «${reason}».`,
     noPlan: "No «## Screens» table in plan/: store accepts any id, without a check against the plan.",
     import: {
@@ -810,7 +858,7 @@ export const en: Texts = {
       "no-project": (d: string) => `The design project ${d} does not exist: start with action brief.`,
       "invalid-file": (d: string) => `${d} is unreadable or does not follow the schema: fix it by hand, nothing was written.`,
       "too-large": (d: string) => `${d} exceeds the size limit.`,
-      "no-notice": (d: string) => `Project ${d}: the notice is needed before using Stitch (action notice).`,
+      "no-notice": (d: string) => `Project ${d}: the notice is needed before using Stitch (ask_user_design, action notice).`,
       "without-stitch": (d: string) => `Project ${d}: the user chose to continue without Stitch; store with source model, or ask the notice again.`,
       "no-screen": (d: string) => `The screen ${d} does not exist in this project.`,
       "screen-mismatch": (d: string) => `The screen ${d} already has another device: use another id for the other version.`,
@@ -878,7 +926,7 @@ export const en: Texts = {
   },
 
   projects: {
-    usage: "Usage: aigentrica-mcp projects list | add [folder] [--name <name>] | remove <name or id> [--history] | lang <name or id> <it|en|common> | panel <name or id> <on|off|common> | agents <name or id> <squad|all|common> | github <name or id> --state <owner/repo> --code <owner/repo> | github <name or id> --remove",
+    usage: "Usage: aigentrica-mcp projects list | add [folder] [--name <name>] | remove <name or id> [--history] | lang <name or id> <it|en|common> | panel <name or id> <on|off|common> | agents <name or id> <squad|all|common> | subagents <name or id> <on|off|common> | github <name or id> --code <owner/repo> [--state <owner/repo>] | github <name or id> --remove",
     empty: "No projects registered. To add the folder you are in: aigentrica-mcp projects add",
     row: (name: string, id: string, root: string, present: boolean) => `${name}  ${id}  ${root}${present ? "" : "  (folder not found)"}`,
     added: (name: string, id: string, path: string) => `Registered ${name} (${id}) in ${path}.`,
@@ -888,15 +936,19 @@ export const en: Texts = {
       `The project's history stays (${sessions} sessions). To delete it: aigentrica-mcp projects remove ${id} --history`,
     historyCleared: (sessions: number) => `Deleted the project's history (${sessions} sessions) and questions.`,
     notFound: (target: string) => `No registered project with name or id “${target}”. To see them: aigentrica-mcp projects list`,
-    badRepo: "--state and --code want a GitHub repository as owner/repo. Nothing was changed.",
+    badRepo: "--code and --state want a GitHub repository as owner/repo. Nothing was changed.",
     githubSet: (name: string, state: string, code: string, link: string, owner: string, expires: string, folder: string) =>
-      `${name}: state read from ${state}, checks from ${code}.\nThe state repository must be private: aigentrica-mcp doctor checks it.\n\n` +
+      (state === code
+        ? `${name}: tasks and findings in ${code}, together with the code.\nThe repository must be private: aigentrica-mcp doctor checks it.\n\n`
+        : `${name}: tasks and findings in ${state}, code in ${code}.\nThe state repository must be private: aigentrica-mcp doctor checks it.\n\n`) +
       `Next steps:\n` +
       `3. Create the fine-grained token from this link: name, owner, a 90-day expiry and read-only permissions are already chosen.\n   ${link}\n` +
-      `   Under «Repository access» choose «Only select repositories», select ${state} and ${code}, then «Generate token».\n` +
+      `   Under «Repository access» choose «Only select repositories», select ${state === code ? code : `${state} and ${code}`}, then «Generate token».\n` +
       `4. Save the token from this terminal, not in Claude's chat: it is not shown while you paste it.\n   aigentrica-mcp token set github --owner ${owner} --expires ${expires}\n` +
       `   If you changed the expiry on GitHub, write that date.\n` +
       `5. Check the setup for this project (doctor reads the project of the folder it is given, or of the current one):\n   aigentrica-mcp doctor ${folder}`,
+    /** F170 (C10). */
+    githubMoved: (before: string) => `The open issues in ${before} stay there: AIgentrica does not move them and the panel will no longer show them.`,
     otherOwner: (state: string, code: string) =>
       `--state and --code must have the same owner on GitHub (${state.split("/")[0]} and ${code.split("/")[0]}): a fine-grained token reads the repositories of one owner only. Nothing was changed.`,
     githubRemoved: (name: string) => `${name}: GitHub repositories removed, the state is read from plan/.`,
@@ -910,7 +962,12 @@ export const en: Texts = {
       lang: (name: string, value: string) => `${name}: the project's language removed. Now in effect: ${value}.`,
       agents: (name: string, value: string) => `${name}: the project's squad removed. Now in effect: ${value || "all agents"}.`,
       panel: (name: string, value: boolean) => `${name}: the project's choice on the panel removed. Now in effect: ${value ? "on" : "off"}.`,
+      subagents: (name: string, value: boolean) => `${name}: the project's choice on “Agents as subagents” removed. Now in effect: ${value ? "on" : "off"}.`,
     },
+    /** F172-13. */
+    subagentsSet: (name: string, on: boolean) => `${name}: “Agents as subagents” ${on ? "on" : "off"}, from the next session in that folder.`,
+    subagentsMissing: (n: number, command: string) =>
+      `${n === 1 ? "1 subagent is missing: until it is added, that agent works in the conversation. Add it" : `${n} subagents are missing: until they are added, those agents work in the conversation. Add them`} from the panel (System › “This project's settings”) or with: ${command}`,
     unchanged: (name: string) => `${name}: it was already so, nothing has changed.`,
     settingsInvalid: (path: string) => `${path} is not valid: fix or delete it. The projects' settings do not apply until you do. The file was not changed.`,
     ambiguous: (target: string) => `More than one project is called “${target}”: use the id shown by aigentrica-mcp projects list.`,
@@ -959,7 +1016,7 @@ export const en: Texts = {
     permission: (name: string, ok: boolean) => `  ${name}: ${ok ? "yes" : "NO"}`,
     missing: "The token lacks a permission: it stays saved, and until it has it the state is read from plan/. Edit the token on GitHub (https://github.com/settings/personal-access-tokens) and run token set again.",
     missingWrite: "The write token lacks a permission on the state repository: the panel cannot write with it. Edit the token on GitHub (https://github.com/settings/personal-access-tokens): Issues read and write, then run token set github.write again.",
-    noRepos: "No project has GitHub repositories yet, so the permissions were not checked: aigentrica-mcp projects github <name or id> --state <owner/repo> --code <owner/repo>",
+    noRepos: "No project has GitHub repositories yet, so the permissions were not checked: aigentrica-mcp projects github <name or id> --code <owner/repo> [--state <owner/repo>]",
     /** F166-05: the common token, when every owner in the registry has their own. */
     unused: "Every owner in the registry already has their own token, so no project uses the common one: the permissions were not checked.",
     ownerUnknown: (owner: string) => `No registered project has repositories of ${owner}: link it first with aigentrica-mcp projects github. Nothing was saved.`,
@@ -980,7 +1037,23 @@ export const en: Texts = {
       priority: (id: string, values: string) => `task ${id} needs exactly one prio: label from P0 to P3${values ? ` (it has: ${values})` : ""}.`,
       stateOnClosed: (id: string, values: string) => `task ${id} is closed, but it still has the label stato:${values}: remove it, the closed issue gives the state.`,
       manyStates: (id: string, values: string) => `task ${id} has more than one stato: label (${values}).`,
-      noEvidence: (id: string) => `task ${id} is closed as done, but the issue description does not end with the evidence link (a commit or a file of audit/<id>/evidence/).`,
+      noEvidence: (id: string) => `task ${id} is closed as done, but the issue description does not end with the evidence link (a commit or a file of audit/<id>/evidence/; the link to the phase file does not count).`,
+    },
+    /** F171 (C8): the same id in the phase file and in an issue. */
+    copies: {
+      state: (id: string, file: string, github: string) => `task ${id} is «${file}» in the file and «${github}» on GitHub: GitHub counts. Update the row or remove it.`,
+      removable: (phase: string, n: number, ids: string) => `${n === 1 ? "1 row" : `${n} rows`} of the backlog of ${phase} ${n === 1 ? "is" : "are"} already on GitHub and can be removed from this file: ${ids}. Ask the user once whether to remove them: remove them only on their yes.`,
+    },
+    /** F172 (contract §4): the findings' issues cannot be read, the tasks can. */
+    findings: {
+      notice: (reason: string) => `The findings' statuses come from the files: ${reason} Tasks are still read from GitHub.`,
+      unavailable: {
+        budget: (max: number) => `there are more than ${max} issues without a milestone.`,
+        rate: "GitHub's call limit is reached.",
+        invalid: "GitHub did not accept the token.",
+        denied: "GitHub refused the reading of the issues without a milestone.",
+        network: "GitHub did not answer.",
+      },
     },
     unavailable: {
       public: (repo: string) => `${repo} is public: the state is read only from a private repository. State read from plan/.`,
@@ -995,7 +1068,7 @@ export const en: Texts = {
   /** F142-04: the approved writes on GitHub (writes.ts); the page shows `line` and `notice` before the approval. */
   writes: {
     badOperation: "Unknown operation: the panel writes only the operations of the closed list, with their own arguments. Nothing was written.",
-    notConfigured: "The project has no GitHub repositories in the registry: link them in the panel, System › GitHub › «Link the repositories», or with aigentrica-mcp projects github. Nothing was written.",
+    notConfigured: "The project has no GitHub repositories in the registry: link them in the panel, System › GitHub › «Link to GitHub», or with aigentrica-mcp projects github. Nothing was written.",
     noWriteToken: (owner: string) => `The GitHub write token for ${owner} is missing: save it in the panel, System › GitHub, on the write token's row, or in your terminal, not in the chat, with aigentrica-mcp token set github.write --owner ${owner} --expires <YYYY-MM-DD>. Nothing was written.`,
     writeExpired: (date: string, owner?: string) => `The GitHub write token expired (${date}): create a new one and save it in the panel, System › GitHub, on the write token's row, or with aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <YYYY-MM-DD>. Nothing was written.`,
     badApproval: "This approval is no longer valid (already used, expired after 10 minutes or different from the one shown): prepare the operation again. Nothing was written.",
@@ -1004,12 +1077,19 @@ export const en: Texts = {
     keychainRefused: "The keychain did not give the write token (request denied, or no answer within 2 minutes). Nothing was written; the approval is used up.",
     keychainAsks: "After the approval macOS will ask for your keychain password for the write token: type it and choose Allow, never Always Allow. A keychain request that does not follow a click of yours in the panel: Deny.",
     keychainSilent: "On this system the keychain does not ask before the write token is read: the approval in this page is the only check.",
+    /** F171 (C2, C3): the link to the phase file, in the milestone and in every issue. */
+    link: {
+      issue: (phase: string, url: string) => `Phase ${phase}: ${url}`,
+      none: "The project folder has no GitHub remote: the milestone and the issues are created without a link.",
+      elsewhere: (repo: string) => `The link goes to ${repo}, which is not one of this project's linked repositories.`,
+      unpublished: (file: string) => `${file} does not seem to be on the main branch on GitHub yet: the link will work when it gets there.`,
+    },
     refused: {
       notInPlan: (id: string) => `${id} is not in the backlog of plan/.`,
       onGitHub: (id: string) => `${id} already has an issue on GitHub.`,
       notOnGitHub: (id: string) => `${id} has no issue on GitHub.`,
       closed: (id: string) => `The issue of ${id} is already closed.`,
-      noMilestone: (phase: string) => `The milestone of phase ${phase} is missing: create it first («Create the milestone»).`,
+      noMilestone: (phase: string) => `The milestone of phase ${phase} is missing: create it first (with «Bring the phase to GitHub» or «Create the milestone»).`,
       priority: (id: string, value: string) => `${id} needs a priority from P0 to P3${value ? ` (it has: ${value})` : ""}.`,
       department: (id: string, value: string) => `${id}: ${value} is not an agent of the catalogue.`,
       closedRow: (id: string) => `${id} is already done or cancelled in plan/: open it and close it with the closing operations.`,
@@ -1021,15 +1101,31 @@ export const en: Texts = {
       phaseNotInPlan: (phase: string) => `Phase ${phase} is not in plan/README.md.`,
       milestoneExists: (phase: string) => `Phase ${phase} already has a milestone.`,
       noBacklog: (phase: string) => `Phase ${phase} has no backlog rows in plan/.`,
-      tooMany: (phase: string, max: number) => `The backlog of ${phase} has more than ${max} rows: bring it in several times.`,
       otherPhase: (id: string, phase: string) => `${id} is in the backlog of ${phase}, but its id is of another phase.`,
       allPresent: (phase: string) => `Every task of ${phase} is already on GitHub.`,
+      phaseClosed: (phase: string) => `The milestone of ${phase} is closed: open it again on GitHub to add the missing tasks.`,
       milestoneClosed: (phase: string) => `The milestone of ${phase} is already closed.`,
       openIssues: (phase: string, ids: string) => `Phase ${phase} still has open issues: ${ids}.`,
-      noFinding: (id: string) => `Finding ${id} is not in audit/.`,
+      noFinding: (id: string) => `Finding ${id} is not in plan/ nor in audit/.`,
+      /** F172-07: the writes on the findings. */
+      closedFinding: (id: string) => `${id} is no longer open in the file: its issue is not opened.`,
+      alreadyOpen: (id: string) => `The issue of ${id} is already open.`,
+      challenged: (id: string) => `${id} has an open challenge: it stays open until that is decided.`,
+      original: (id: string) => `The original finding ${id} needs an issue of its own on GitHub, not this one.`,
+      noFindings: (source: string) => `${source} has no open findings to bring to GitHub.`,
+      unmatched: {
+        repeated: (id: string) => `The id ${id} belongs to more than one finding: leave one and mark the others duplicate, or change the id.`,
+        cites: (id: string) => `${id} cites more than one issue of the state repository: leave one, its own.`,
+      },
+      why: { noId: "no id", noPriority: "no priority", present: "it already has an issue", repeated: "same id in more than one finding", cites: "it cites more than one issue", title: "title with control characters or too long" },
       noOrigin: "The project folder has no origin remote on GitHub: the link to the finding cannot be written.",
     },
     line: {
+      notPlanned: (title: string) => `Closes «${title}» as not planned`,
+      duplicate: (title: string, original: string) => `Closes «${title}» as a duplicate of «${original}»`,
+      reopen: (title: string) => `Reopens «${title}»`,
+      shared: (n: number, ids: string) => `The issue is also cited by ${ids}: ${n === 1 ? "that finding changes" : "those findings change"} status too.`,
+      leftOut: (id: string, why: string) => `${id}: ${why}`,
       open: (title: string, phase: string, labels: string) => `Opens the issue «${title}» in milestone ${phase}, labels ${labels}`,
       state: (title: string, from: string, to: string) => `«${title}»: ${from ? `removes ${from}, ` : ""}adds ${to}`,
       done: (title: string, link: string, labels: string) => `Closes «${title}» as completed, adds ${link} at the end of the description${labels ? `, removes ${labels}` : ""}`,
@@ -1042,6 +1138,7 @@ export const en: Texts = {
       dependency: (id: string, dep: string) => `${id} blocked by ${dep}`,
       present: (id: string) => `${id}: already on GitHub, skipped`,
       depMissing: (id: string, dep: string) => `${id} blocked by ${dep}: ${dep} is not on GitHub, dependency skipped`,
+      left: (max: number, n: number) => `They are brought ${max} at a time: ${n} ${n === 1 ? "is" : "are"} left.`,
       closed: (id: string) => `${id}: already done or cancelled in plan/, not brought`,
       depClosed: (id: string, dep: string) => `${id} blocked by ${dep}: ${dep} is already done or cancelled, dependency dropped`,
       finding: (title: string, labels: string, link: string) => `Opens the issue «${title}», labels ${labels}, description ${link}`,
@@ -1071,6 +1168,8 @@ export const en: Texts = {
     configOk: (path: string) => `Configuration ${path} is valid.`,
     /** F166-08 (K11): the repository's .mcp.json. */
     repositoryOptions: (options: string) => `The repository's .mcp.json registers AIgentrica with ${options}: here they take precedence over your common settings.`,
+    subagentsMissing: (n: number) =>
+      n === 1 ? "1 subagent is missing in .claude/agents/: until it is added, that agent works in the conversation." : `${n} subagents are missing in .claude/agents/: until they are added, those agents work in the conversation.`,
     fixOwnSettings: (keys: readonly string[], id: string | undefined) => `if you do not want them, ${id ? "" : "register the project with aigentrica-mcp projects add and "}give the project settings of its own: ${keys.map((key) => `aigentrica-mcp projects ${key} ${id ?? "<name or id>"} <${{ lang: "it|en", agents: "squad|all", panel: "on|off" }[key]}>`).join("; ")}`,
     fixRepositoryOptions: (options: string) => `${options}: can only be taken out of that file`,
     repositoryStitch: "The repository's .mcp.json registers Stitch: here that entry is used, not your key.",
@@ -1131,6 +1230,11 @@ export const en: Texts = {
       fails + warns === 0 ? "All good." : `${fails} ${fails === 1 ? "problem" : "problems"}, ${warns} ${warns === 1 ? "warning" : "warnings"}.`,
     /** F143-03: GitHub setup of a project registered with projects github. */
     github: {
+      /** F170 (R43): where tasks and findings go; aigentrica-state docs/f170-design.md §5. */
+      together: (repo: string) => `GitHub: tasks and findings in ${repo}, together with the code.`,
+      apart: (state: string, code: string) => `GitHub: tasks and findings in ${state}, code in ${code}.`,
+      publicOne: (repo: string) => `GitHub: ${repo} is public, so tasks and findings stay in plan/ and audit/.`,
+      fixPublicOne: (command: string, repo: string) => `to use issues, give a private state repository: ${command} --state <owner/repo> --code ${repo}`,
       noToken: (state: string) => `GitHub: the state is on ${state}, but there is no token: the state is read from plan/.`,
       expired: (date: string) => `GitHub: the token expired on ${date}: the state is read from plan/.`,
       expiring: (date: string, days: number) => `GitHub: the token expires on ${date} (${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}).`,
@@ -1144,12 +1248,12 @@ export const en: Texts = {
       invalid: "GitHub: the token is not valid or was revoked: the state is read from plan/.",
       permission: { metadata: "Metadata", issues: "Issues", pulls: "Pull requests", actions: "Actions" },
       permissionsMissing: (names: string) => `GitHub: the token lacks read permissions: ${names}.`,
-      fixPermissions: (state: string, code: string) =>
-        `edit the token on https://github.com/settings/personal-access-tokens: repositories ${state} and ${code}, read access to Metadata, Issues, Pull requests and Actions`,
-      permissionsOk: "GitHub: the token reads both repositories with the permissions needed.",
+      fixPermissions: (repos: readonly string[]) =>
+        `edit the token on https://github.com/settings/personal-access-tokens: ${repos.length === 1 ? "repository" : "repositories"} ${repos.join(" and ")}, read access to Metadata, Issues, Pull requests and Actions`,
+      permissionsOk: (one: boolean) => `GitHub: the token reads ${one ? "the repository" : "both repositories"} with the permissions needed.`,
       public: (state: string) => `GitHub: the state repository ${state} is public, and AIgentrica does not read it.`,
       fixPublic: (state: string) => `make it private on https://github.com/${state}/settings (Danger Zone › Change visibility)`,
-      private: (state: string) => `GitHub: the state repository ${state} is private.`,
+      private: (state: string) => `GitHub: ${state} is private.`,
       labelsMissing: (labels: string) => `GitHub: labels missing: ${labels}.`,
       fixLabels: (state: string) => `create them on https://github.com/${state}/labels (prio:P0–P3, rep: with the department acronyms, stato: as in plan/)`,
       labelsOk: "GitHub: prio:, rep: and stato: labels present.",
@@ -1157,6 +1261,8 @@ export const en: Texts = {
       fixMilestone: (state: string, id: string) => `create it on https://github.com/${state}/milestones/new titled «${id} — <phase name>»`,
       milestoneOk: (id: string) => `GitHub: the open phase ${id} has its milestone.`,
     },
+    /** F170: the folder with the plan and the code's, registered as two projects. */
+    double: (name: string, plan: string, code: string) => `“${name}” is registered twice: the plan is in ${plan} and the code in ${code}. Questions and agents are split between the two. Keep the plan and remove the code from the registry: no files are touched.`,
     tokensaveOk: (version: string) => `tokensave ${version}, connected to Claude Code.`,
     tokensaveUnconnected: (version: string, command: string) => `tokensave ${version}, does not appear connected to Claude Code. To connect it: ${command}`,
     tokensaveSilent: "tokensave is connected to Claude Code but the command does not answer: it may not be in the PATH.",
@@ -1197,6 +1303,7 @@ export const en: Texts = {
     langSystem: (lang: string) => `Language: ${lang}, the system's.`,
     agents: (squad: string, from: string) => `Squad: ${squad || "every agent"}${from}`,
     panel: (on: boolean, from: string) => `Panel: ${on ? "on" : "off"}${from}`,
+    subagents: (on: boolean, from: string) => `Agents as subagents: ${on ? "on" : "off"}${from}`,
     from: {
       project: (key: string, id: string) => `, from this project. To go back to the common value: aigentrica-mcp projects ${key} ${id} common`,
       above: (name: string) => `, from the project ${name}, which contains this folder.`,

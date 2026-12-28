@@ -1,7 +1,8 @@
 // The parts of the page's forms, shared by «Common settings» (F161-23) and «New project» (F161-06).
 import { CONTROL } from "@/components/forms";
-import { FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { t } from "@/lib/i18n";
 
 export { Reveal } from "@/components/reveal";
 
@@ -33,5 +34,36 @@ export function Choices({ base, value, options, labelledBy, describedBy, onChang
         </span>
       ))}
     </RadioGroup>
+  );
+}
+
+/**
+ * F170 (R39): one repository for everything, or a second one for the tasks and findings: the same choice in «New project»,
+ * «Common settings» and the link to GitHub. The whole option is a target; its name is the title, the rest its description.
+ */
+export function RepoChoice({ base, separate, describedBy, onChange }: { base: string; separate: boolean; describedBy?: string | undefined; onChange: (separate: boolean) => void }) {
+  const r = t.repoChoice;
+  const options = [["one", r.one, r.oneHelp], ["two", r.two, r.twoHelp]] as const;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p id={`${base}-label`} className="text-sm font-medium">
+        {r.title}
+      </p>
+      <RadioGroup value={separate ? "two" : "one"} onValueChange={(v) => onChange(v === "two")} aria-labelledby={`${base}-label`} aria-describedby={describedBy}>
+        {options.map(([value, title, help]) => (
+          <FieldLabel key={value} htmlFor={`${base}-${value}`} className="transition-colors duration-(--duration-state)">
+            <Field orientation="horizontal" role="none">
+              <RadioGroupItem id={`${base}-${value}`} value={value} aria-labelledby={`${base}-${value}-title`} aria-describedby={`${base}-${value}-help`} className={CONTROL} />
+              <FieldContent>
+                <FieldTitle id={`${base}-${value}-title`}>{title}</FieldTitle>
+                <p id={`${base}-${value}-help`} className={`font-normal ${HINT}`}>
+                  {help}
+                </p>
+              </FieldContent>
+            </Field>
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+    </div>
   );
 }

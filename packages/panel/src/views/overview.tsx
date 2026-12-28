@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 import { EventStream } from "@/components/activity";
 import { DeptTag, Empty, Failed, Inline, LoadingRows, Metric, PriorityBadge, StatusBadge } from "@/components/common";
 import { usePanelContext } from "@/components/panel-context";
-import { ClosedQuestions, goTo, PageQuestions } from "@/components/forms";
+import { PageQuestions } from "@/components/design-request";
+import { ClosedQuestions, goTo } from "@/components/forms";
 import { NewSession } from "@/components/new-session";
 import { AlertItem } from "@/components/sheets";
 import { ViewHeader } from "@/components/shell";
@@ -17,7 +18,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { useResource } from "@/hooks/use-panel";
 import { getJson } from "@/lib/api";
 import { date, t, time, tokens } from "@/lib/i18n";
-import { alerts, chain, dept, findingKey, latestByAgent, recentTokens, sessionMetrics, type LiveSession, type PanelState, type SessionSummary, type UsageReport } from "@/lib/model";
+import { alerts, chain, dept, findingKey, latestByAgent, openFindings, recentTokens, sessionMetrics, type LiveSession, type PanelState, type SessionSummary, type UsageReport } from "@/lib/model";
 import { href } from "@/lib/route";
 
 const RECENT = 8;
@@ -102,7 +103,7 @@ function Questions({ state }: { state: PanelState }) {
 function Attention({ state }: { state: PanelState }) {
   const { closed, inspectHref } = usePanelContext();
   const notices = alerts(state);
-  const p0 = state.project.findings.filter((f) => f.priority === "P0");
+  const p0 = openFindings(state.project.findings).filter((f) => f.priority === "P0");
   if (notices.length === 0 && p0.length === 0) {
     // The questions have their own section above (F168): «nothing to decide» only when there are none.
     return state.questions.length > 0 || closed.length > 0 ? null : <p className="text-body-md text-muted-foreground">{t.attentionEmpty}</p>;

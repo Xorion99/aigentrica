@@ -58,7 +58,9 @@ function fakeGitHub(status = 200) {
   const sent: { owner: string; token: string; method: string }[] = [];
   const get = (async (url: string, init?: RequestInit) => {
     const path = String(url).replace("https://api.github.com/repos/", "");
-    sent.push({ owner: path.split("/")[0]!.toLowerCase(), token: String((init?.headers as Record<string, string>).Authorization).replace("Bearer ", ""), method: init?.method ?? "GET" });
+    // GraphQL has one address: whose repository it asks for is in the variables (F172).
+    const asked = path.endsWith("/graphql") ? String((JSON.parse(String(init?.body)) as { variables: { owner: string } }).variables.owner) : path.split("/")[0]!;
+    sent.push({ owner: asked.toLowerCase(), token: String((init?.headers as Record<string, string>).Authorization).replace("Bearer ", ""), method: init?.method ?? "GET" });
     return new Response(JSON.stringify(/^[^/]+\/[^/?]+$/.test(path) ? { private: true } : path.includes("/actions/") ? { workflow_runs: [] } : []), { status });
   }) as unknown as typeof fetch;
   return { get, sent };
@@ -149,8 +151,8 @@ test("K3, S3: an owner's token missing, expired, unreadable or not a token: plan
     const state = await resolveState(p.root("a"), { home: p.home, chain, get: github.get });
     assert.deepEqual([state.source, state.notice, github.sent], ["plan", notice, []], name);
     const checks = await githubChecks(p.root("a"), p.home, { chain, get: github.get });
-    assert.deepEqual([checks.map((c) => c.level), github.sent], [["warn"], []], name);
-    assert.match(checks[0]!.fix!, /token set github --owner acme /, name);
+    assert.deepEqual([checks.map((c) => c.level), github.sent], [["ok", "warn"], []], name);
+    assert.match(checks[1]!.fix!, /token set github --owner acme /, name);
     assert.ok(!reads.includes("github:beta"), name);
     if (name !== "missing, with another owner's") assert.ok(!reads.includes("github"), name);
     // PRIV-166-02: what the model reads names no other owner.

@@ -86,7 +86,6 @@ export function ProjectSelector({ compact = false }: { compact?: boolean }) {
             <PopoverTrigger
               aria-haspopup="listbox"
               data-project-selector={compact ? undefined : ""}
-              aria-label={buttonLabel}
               className={cn(
                 "relative flex items-center rounded-md border bg-background text-left text-body-md outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring",
                 compact ? "h-8 shrink-0 gap-1 px-1.5" : "h-9 w-full min-w-0 gap-2 px-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0",
@@ -101,7 +100,8 @@ export function ProjectSelector({ compact = false }: { compact?: boolean }) {
           ) : (
             <LayoutGridIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           )}
-          {!compact && <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">{name}</span>}
+          <span className="sr-only">{buttonLabel}</span>
+          {!compact && <span aria-hidden className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">{name}</span>}
           <ChevronsUpDownIcon aria-hidden className={cn("size-4 shrink-0 text-muted-foreground", compact ? "size-3.5 max-[359px]:hidden" : "group-data-[collapsible=icon]:hidden")} />
           {others > 0 && (
             <span aria-hidden className="absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-warn px-1 text-center font-mono text-[10px] leading-4 text-background">

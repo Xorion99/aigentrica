@@ -12,12 +12,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { WRITE_READ_MS, type Account, type Keychain } from "./credentials.ts";
+import { GRAPHQL, readGitHubState } from "./github.ts";
 import { projectKey } from "./history.ts";
 import { resolveProject } from "./panel-api.ts";
 import { servePanel } from "./panel-process.ts";
 import { questionsDir, updateRegistry } from "./projects.ts";
 import { T } from "./texts/index.ts";
-import { APPROVAL_MS, Operation, approve, prepare, tokenSave, tokenStatus, type WriteContext } from "./writes.ts";
+import { APPROVAL_MS, Operation, approve, githubLinkCheck, prepare, tokenSave, tokenStatus, type WriteContext } from "./writes.ts";
 import { operation } from "../../panel/src/lib/operation.ts";
 
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "aigentrica-writes-")));
@@ -94,7 +95,7 @@ const issue = (number: number, title: string, extra: Record<string, unknown> = {
   ...extra,
 });
 
-/** The fake API: GETs from `routes`, every other method recorded with the token it carried and answered 201. */
+/** The fake API: GETs from `routes`, the dependencies query from `graphql` (open issue → ids), every other method recorded with the token it carried and answered 201. */
 function fakeGitHub(routes: Record<string, unknown> = {}, statuses: Record<string, { status: number; headers?: Record<string, string> }> = {}) {
   const reads: string[] = [];
   const writes: { method: string; path: string; body: unknown; token: string }[] = [];
@@ -116,6 +117,11 @@ function fakeGitHub(routes: Record<string, unknown> = {}, statuses: Record<strin
     const method = init?.method ?? "GET";
     const token = String((init?.headers as Record<string, string>).Authorization).replace("Bearer ", "");
     assert.equal(init?.redirect, "error");
+    if (url === GRAPHQL) {
+      assert.equal(token, READ, "read with the read token");
+      const nodes = Object.entries((routes.graphql ?? {}) as Record<string, string[]>).map(([number, ids]) => ({ number: Number(number), blockedBy: { nodes: ids.map((id) => ({ title: `${id} — x`, authorAssociation: "OWNER" })) } }));
+      return new Response(JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes } } } }), { status: 200 });
+    }
     const fixed = Object.entries(statuses).find(([key]) => `${method} ${path}`.startsWith(key))?.[1];
     if (fixed) return new Response("{}", { status: fixed.status, headers: fixed.headers ?? {} });
     if (method === "GET") {
@@ -181,13 +187,24 @@ test("F142-04 T9: closed schema, ids only; an unknown operation or an extra fiel
     { op: "O1", task: "F1-02", title: "free text" },
     { op: "O1", task: "F1-02", repository: "attacker/repo" },
     { op: "O2", task: "F1-01", state: "done" },
-    { op: "O3", task: "F1-01", evidence: "https://evil.example/commit/abcdef1" },
+    { op: "O3", task: "F1-01", evidence: 3 },
+    { op: "O3", task: "F1-01", evidence: "https://evil.example/commit/abcdef1", title: "free text" },
     { op: "O11" },
+    { op: "O13", source: "" },
+    { op: "O14" },
     { op: "O1", task: "../F1-02" },
     "O1",
   ]) {
     const prepared = await prepare(ctx, p.id, operation);
     assert.deepEqual([prepared.status, prepared.text], [400, T.writes.badOperation], JSON.stringify(operation));
+  }
+  // F172 (A8): a link that is not GitHub's is refused as early, with the reason the field can show.
+  for (const operation of [
+    { op: "O3", task: "F1-01", evidence: "https://evil.example/commit/abcdef1" },
+    { op: "O11", source: "F1", finding: "F1-R1", reason: "completed", evidence: "https://evil.example/commit/abcdef1" },
+  ]) {
+    const prepared = await prepare(ctx, p.id, operation);
+    assert.deepEqual([prepared.status, prepared.text], [400, T.writes.refused.evidence], operation.op);
   }
   assert.deepEqual([github.reads, github.writes], [[], []]);
   assert.equal((await prepare(ctx, "unknown", { op: "O6" })).status, 404);
@@ -246,7 +263,7 @@ test("F142-04 O2, O3, O4, O5, O6, O7: the calls written by the server", async ()
     ...["prio:P2", "prio:P3"].map((name) => ({ method: "POST", path: "owner/state/labels", body: { name, color: name === "prio:P2" ? "fbca04" : "0e8a16" } })),
     ...["AIBPD", "AICA", "AIPCA", "AISA", "AIWDA"].map((d) => ({ method: "POST", path: "owner/state/labels", body: { name: `rep:${d}`, color: "1d76db" } })),
   ]);
-  assert.deepEqual(await run({ op: "O7", phase: "F2" }), [{ method: "POST", path: "owner/state/milestones", body: { title: "F2 — Due" } }]);
+  assert.deepEqual(await run({ op: "O7", phase: "F2" }), [{ method: "POST", path: "owner/state/milestones", body: { title: "F2 — Due", description: "the goal of F2." } }]);
 });
 
 test("F142-04 O8: one approval for the whole backlog, present ids skipped, dependencies on issues of the same approval", async () => {
@@ -311,7 +328,7 @@ test("F145-08: O9 and O10 written, the refusals left, and the fingerprint of pro
       { op: "O1", task: "F1-02" },
       [
         ...[["prio:P2", "fbca04"], ["rep:AISA-04", "1d76db"], ["rep:AICA", "1d76db"]].map(([name, color]) => ({ method: "POST", path: "labels", body: { name, color } })),
-        { method: "POST", path: "issues", body: { title: "F1-02 — Second", labels: ["prio:P2", "rep:AISA-04", "rep:AICA"], milestone: 1 } },
+        { method: "POST", path: "issues", body: { title: "F1-02 — Second", labels: ["prio:P2", "rep:AISA-04", "rep:AICA"], milestone: 1, body: T.writes.link.issue("F1", "https://github.com/owner/code/blob/HEAD/plan/01-uno.md") } },
       ],
       [line.labels("prio:P2, rep:AISA-04, rep:AICA"), line.open("F1-02 — Second", "F1", "prio:P2, rep:AISA-04, rep:AICA")],
     ],
@@ -374,6 +391,15 @@ test("F142-04 T6, fingerprint, expiry: an approval changed, late or for another 
   updateRegistry((projects) => projects.map((x) => ({ ...x, github: { state: "attacker/state", code: "owner/code" } })), p.home);
   assert.deepEqual(await approve(ctx, p.id, four.approval, four.fingerprint), { status: 409, text: T.writes.registryChanged });
   assert.deepEqual([keys.secretReads(), github.writes], [[], []]);
+});
+
+test("F170 (SEC-170-03): a public repository is refused before its labels, milestones and issues are read", async () => {
+  const p = project("public-first");
+  const read: string[] = [];
+  const github = fakeGitHub({ "owner/state": { private: false } });
+  const get = ((url: string, init?: RequestInit) => (read.push(url), github.get(url, init))) as typeof fetch;
+  assert.deepEqual(await prepare(context(p, fakeChain({ write: WRITE }).chain, get), p.id, { op: "O6" }), { status: 422, text: T.github.unavailable.public("owner/state") });
+  assert.deepEqual(read, ["https://api.github.com/repos/owner/state"]);
 });
 
 test("F142-04: a repository made public, or a refusal at GitHub with the permissions it asks, stops the writes", async () => {
@@ -508,7 +534,7 @@ test("F142-06 G-S, MCP tools: no tool writes on GitHub; only the panel process i
   assert.deepEqual(routes, ["panel-process.ts"], "no MCP server code posts to the write routes");
   const server = ["mcp-server.ts", "design-tool.ts"].map((name) => readFileSync(join(import.meta.dirname, name), "utf8")).join("\n");
   const tools = [...server.matchAll(/registerTool\(\s*"([a-z_]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(tools, ["agent", "ask_user", "check", "design", "eval", "library", "list_agents", "open_panel", "report"]);
+  assert.deepEqual(tools, ["agent", "ask_user", "ask_user_design", "check", "design", "eval", "library", "list_agents", "open_panel", "report"]);
   assert.doesNotMatch(server, /github\.write|approve\(|prepare\(|saveToken|tokenSave|linkGitHub|githubLink|tokenRemove/, "F142-08, F142-09: no MCP tool takes a token or links a repository");
 });
 
@@ -668,13 +694,20 @@ test("F142-09 G-S, «Link», «Unlink», «Remove», «Check»: the page's heade
 });
 
 test("F142-10: what the page sends for every operation it offers is a shape of the closed list (O6 without the phase)", () => {
-  // As the inspector calls them (inspector.tsx): the phase's four, the task's five with the fields O2 and O3 ask, the finding's.
+  // As the inspector calls them (inspector.tsx): the phase's four, the task's five with the fields O2 and O3 ask, the finding's
+  // three with the fields O11 asks (F172), and the Findings view with the source alone.
   const sent = [
     ...(["O7", "O8", "O9", "O6"] as const).map((op) => operation(op, { phase: "F1" })),
     ...(["O1", "O4", "O5"] as const).map((op) => operation(op, { task: "F1-01" })),
     operation("O2", { task: "F1-01" }, { state: "inProgress" }),
     operation("O3", { task: "F1-01" }, { evidence: "https://github.com/owner/code/commit/32d94f0" }),
-    operation("O10", { source: "audit/2026-11-20/x.json", finding: "F1-UX-01" }),
+    ...(["O10", "O12"] as const).map((op) => operation(op, { source: "audit/2026-11-20/x.json", finding: "F1-UX-01" })),
+    ...[
+      { reason: "completed", evidence: "https://github.com/owner/code/commit/32d94f0" },
+      { reason: "not_planned" },
+      { reason: "duplicate", original: "F1-UX-02" },
+    ].map((extra) => operation("O11", { source: "F1", finding: "F1-R1" }, extra)),
+    ...["F1", "2026-11-20"].map((source) => operation("O13", { source })),
   ];
   for (const body of sent) assert.ok(Operation.safeParse(body).success, JSON.stringify(body));
   assert.deepEqual(operation("O6", { phase: "F1" }), { op: "O6" });
@@ -746,4 +779,326 @@ test("F147-01 (#40): O6 gives the fixed colour to the prio:, rep: and stato: lab
   const done = fakeGitHub({ "owner/state/labels?&per_page=100&page=1": labels.map((l) => ({ ...l, color: "000000" })) });
   const refused = await prepare(context(p, fakeChain({ write: WRITE }).chain, done.get), p.id, { op: "O6" });
   assert.deepEqual([refused.status, refused.text], [422, T.writes.refused.noLabels]);
+});
+
+test("F170 (C3, C8, C10): before «Link», the destination's visibility and the AIgentrica issues left in the one before; read only", async () => {
+  const p = project("linkcheck");
+  const { chain, secretReads } = fakeChain({ write: WRITE });
+  const open = "owner/state/issues?state=open&per_page=100&page=1";
+  const issues = [
+    issue(1, "F1-01 — A task"),
+    issue(2, "SEC-1 — A finding", { labels: [{ name: "prio:P1" }] }),
+    issue(3, "Crash at start"),
+    issue(4, "F1-02 — A pull request", { pull_request: {} }),
+    issue(5, "F1-03 — From a stranger", { author_association: "NONE" }),
+  ];
+  const ask = async (get: typeof fetch, state: string, code = state, keys: Keychain | undefined = chain) => (await githubLinkCheck(context(p, keys, get), { project: p.id, state, code })).result;
+
+  const github = fakeGitHub({ "owner/new": { private: true }, "owner/open": { private: false }, [open]: issues });
+  assert.deepEqual(await ask(github.get, "owner/new"), { ok: true, visibility: "private", before: "owner/state", left: 2 });
+  assert.deepEqual(await ask(github.get, "owner/open"), { ok: true, visibility: "public", before: "owner/state", left: 2 });
+  github.reads.length = 0;
+  assert.deepEqual(await ask(github.get, "Owner/State", "owner/other"), { ok: true, visibility: "public" }, "the fake answers {} here: not private is public; nothing is counted");
+  assert.deepEqual(github.reads, ["Owner/State"], "only the visibility");
+  assert.deepEqual([github.writes, secretReads()], [[], []], "nothing written, the write token never read");
+
+  const was = fakeGitHub({ "owner/new": { private: true }, "owner/state": { private: false }, [open]: issues });
+  assert.deepEqual(await ask(was.get, "owner/new"), { ok: true, visibility: "private", before: "owner/state", left: null });
+  assert.ok(!was.reads.includes(open), "the issues of a public one are not read");
+
+  const down = fakeGitHub({}, { "GET owner/": { status: 404 } });
+  assert.deepEqual(await ask(down.get, "owner/new"), { ok: true, visibility: "unknown", before: "owner/state", left: null });
+  const none = (await githubLinkCheck(context(p, undefined, github.get), { project: p.id, state: "owner/new", code: "owner/new" })).result;
+  assert.deepEqual(none, { ok: true, visibility: "unknown", before: "owner/state", left: null }, "without a keychain");
+
+  const refused = async (body: Record<string, unknown>) => (await githubLinkCheck(context(p, chain, github.get), { project: p.id, ...body })).result.reason;
+  github.reads.length = 0;
+  assert.deepEqual([await refused({ state: "a", code: "a" }), await refused({ state: "a/b", code: "c/d" }), await refused({ state: "a/b" }), await refused({ project: "x", state: "a/b", code: "a/b" })], ["badRepo", "otherOwner", "badRequest", "unknownProject"]);
+  assert.deepEqual(github.reads, []);
+});
+
+// ---- F171: a whole phase with one approval ------------------------------------------------------------------------------
+
+const NO_ISSUES = { "owner/state/milestones?state=all&per_page=100&page=1": [], "owner/state/issues?state=all&per_page=100&page=1": [] };
+const git = (root: string, ...args: string[]) => {
+  const done = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: root, encoding: "utf8" });
+  assert.equal(done.status, 0, `${args.join(" ")}: ${done.stderr}`);
+};
+/** `origin` on GitHub, with plan/ on its main branch as git last saw it when `published`. */
+function withOrigin(root: string, repo: string, published: boolean) {
+  git(root, "init", "-q", "-b", "main");
+  git(root, "remote", "add", "origin", `git@github.com:${repo}.git`);
+  if (!published) return;
+  git(root, "add", "plan");
+  git(root, "commit", "-q", "-m", "plan");
+  git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+  git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+}
+
+test("F171 (R68–R70): one approval brings the milestone with goal and link, the labels, the issues with the link, the dependencies", async () => {
+  const p = project("whole");
+  withOrigin(p.root, "owner/code", true);
+  const github = fakeGitHub(NO_ISSUES);
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, github.get);
+  const ok = (await prepare(ctx, p.id, { op: "O8", phase: "F1" })).result!;
+  const url = "https://github.com/owner/code/blob/HEAD/plan/01-uno.md";
+  const body = T.writes.link.issue("F1", url);
+  assert.deepEqual(ok.texts, { milestone: { title: "F1 — Uno", description: `the goal.\n\n${url}` }, issue: body, counts: { tasks: 3, dependencies: 2, labels: 6, left: 0 }, warnings: [] });
+  assert.equal(ok.lines[0], T.writes.line.newMilestone("F1 — Uno"));
+  const done = (await approve(ctx, p.id, ok.approval, ok.fingerprint)).result!;
+  assert.deepEqual([done.done, done.failed], [12, undefined]);
+  const [milestone, ...rest] = github.writes.map(({ path, body: sent }) => [path.replace("owner/state/", ""), sent]);
+  assert.deepEqual(milestone, ["milestones", { title: "F1 — Uno", description: `the goal.\n\n${url}` }]);
+  const issues = rest.filter(([path]) => path === "issues").map(([, sent]) => sent as { title: string; milestone: unknown; body: string });
+  assert.deepEqual(issues.map((i) => [i.title, i.milestone, i.body]), ["F1-01 — Already there", "F1-02 — Second", "F1-03 — Third"].map((name) => [name, 50, body]), "the number of the milestone just created");
+});
+
+test("F171 (C5): repeated after a stop it writes only what is missing, dependencies too, and then has nothing to do", async () => {
+  const p = project("resume");
+  const row = (n: number, name: string) => issue(n, name, { labels: [{ name: "prio:P1" }] });
+  // Stopped after the issues: F1-02 has its dependency, F1-03 not; F1-01 lost its milestone.
+  const stopped = {
+    "owner/state/issues?state=all&per_page=100&page=1": [{ ...row(10, "F1-01 — Already there"), milestone: null }, row(20, "F1-02 — Second"), row(21, "F1-03 — Third")],
+    graphql: { 20: ["F1-01"], 21: [] },
+  };
+  const github = fakeGitHub(stopped);
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, github.get);
+  const ok = (await prepare(ctx, p.id, { op: "O8", phase: "F1" })).result!;
+  assert.deepEqual(ok.lines, [T.writes.line.milestone("F1-01 — Already there", "F1"), T.writes.line.dependency("F1-03", "F1-02")]);
+  assert.deepEqual(ok.texts, { counts: { tasks: 0, dependencies: 1, labels: 0, left: 0 }, warnings: [] });
+  await approve(ctx, p.id, ok.approval, ok.fingerprint);
+  assert.deepEqual(github.writes.map(({ method, path, body }) => [method, path, body]), [
+    ["PATCH", "owner/state/issues/10", { milestone: 1 }],
+    ["POST", "owner/state/issues/21/dependencies/blocked_by", { issue_id: 1020 }],
+  ]);
+  const whole = fakeGitHub({ "owner/state/issues?state=all&per_page=100&page=1": [row(10, "F1-01 — Already there"), row(20, "F1-02 — Second"), row(21, "F1-03 — Third")], graphql: { 10: [], 20: ["F1-01"], 21: ["F1-02"] } });
+  const nothing = await prepare(context(p, fakeChain({ write: WRITE }).chain, whole.get), p.id, { op: "O8", phase: "F1" });
+  assert.deepEqual([nothing.status, nothing.text], [422, T.writes.refused.allPresent("F1")]);
+  const closed = fakeGitHub({ "owner/state/milestones?state=all&per_page=100&page=1": [{ number: 1, title: "F1 — Uno", state: "closed" }] });
+  assert.equal((await prepare(context(p, fakeChain({ write: WRITE }).chain, closed.get), p.id, { op: "O8", phase: "F1" })).text, T.writes.refused.phaseClosed("F1"));
+});
+
+test("F171 (C10, SEC-171-07): stopped by GitHub's limit it says how much was written and how long to wait; without a number it goes no further", async () => {
+  const p = project("limit");
+  const github = fakeGitHub(NO_ISSUES, { "POST owner/state/issues": { status: 403, headers: { "Retry-After": "60" } } });
+  let ctx = context(p, fakeChain({ write: WRITE }).chain, github.get);
+  let ok = (await prepare(ctx, p.id, { op: "O8", phase: "F1" })).result!;
+  let result = (await approve(ctx, p.id, ok.approval, ok.fingerprint)).result!;
+  assert.deepEqual([result.done, result.total, result.failed], [7, 12, { status: 403, permissions: null, retryAfter: 60 }]);
+  assert.equal(github.writes.length, 7, "nothing is tried again by itself");
+
+  const numberless = fakeGitHub(NO_ISSUES);
+  const get = (async (url: string, init?: RequestInit) => (url.endsWith("/milestones") ? new Response("{}", { status: 201 }) : numberless.get(url, init))) as unknown as typeof fetch;
+  ctx = context(p, fakeChain({ write: WRITE }).chain, get);
+  ok = (await prepare(ctx, p.id, { op: "O8", phase: "F1" })).result!;
+  result = (await approve(ctx, p.id, ok.approval, ok.fingerprint)).result!;
+  assert.deepEqual([result.done, result.failed, numberless.writes.length], [0, { status: 0, permissions: null }, 0]);
+});
+
+test("F171-07: a phase resumed at once brings nothing twice, though GitHub's lists do not show yet what was just written", async () => {
+  const p = project("late");
+  const made: string[] = [];
+  let number = 70;
+  let stop: "limit" | "lost" | "none" = "limit";
+  const late = fakeGitHub(NO_ISSUES);
+  // As the real API: the answer to a POST is the whole object, while the lists stay as they were.
+  const get = (async (url: string, init?: RequestInit) => {
+    const path = url.replace("https://api.github.com/repos/owner/state/", "");
+    if (init?.method !== "POST" || url === GRAPHQL || path === "labels") return late.get(url, init);
+    if (path.endsWith("/blocked_by") && stop === "limit") return new Response("{}", { status: 403 });
+    const body = JSON.parse(String(init.body)) as { title?: string; milestone?: number };
+    made.push(body.title ?? path);
+    if (path.endsWith("/blocked_by") && stop === "lost") throw new Error("no answer");
+    return new Response(JSON.stringify(path === "milestones" ? { number: 1, id: 1, title: body.title, state: "open" } : { ...issue(++number, body.title ?? ""), milestone: { number: 1 } }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const waits: number[] = [];
+  const ctx: WriteContext = { ...context(p, fakeChain({ write: WRITE }).chain, get), sleep: async (ms) => waits.push(ms) };
+  const bring = async () => (await prepare(ctx, p.id, { op: "O8", phase: "F1" })).result!;
+  let ok = await bring();
+  assert.equal((await approve(ctx, p.id, ok.approval, ok.fingerprint)).result!.failed!.status, 403);
+  const first = made.splice(0);
+  assert.ok(first.some((x) => x.startsWith("F1-02")));
+
+  stop = "lost";
+  ok = await bring();
+  assert.deepEqual([ok.texts!.counts!.tasks, ok.texts!.counts!.dependencies, waits], [0, 2, []], "only the dependencies, and no wait after an answer");
+  assert.equal((await approve(ctx, p.id, ok.approval, ok.fingerprint)).result!.failed!.status, 0);
+  assert.equal(made.length, 1);
+
+  stop = "none";
+  ok = await bring();
+  assert.equal(waits.length, 1, "a write without an answer may be there: the lists are read later");
+  assert.ok(waits[0]! > 9_000 && waits[0]! <= 10_000);
+  assert.equal((await approve(ctx, p.id, ok.approval, ok.fingerprint)).result!.failed, undefined);
+  assert.equal((await prepare(ctx, p.id, { op: "O8", phase: "F1" })).text, T.writes.refused.allPresent("F1"), "the dependencies just written count too");
+  const read = (await readGitHubState(p.root, REPOS, READ, get)).phases.find((x) => x.id === "F1")!;
+  assert.deepEqual([read.missing, read.detail!.tasks.filter((x) => !x.onlyInFile).map((x) => x.id)], [undefined, ["F1-01", "F1-02", "F1-03"]], "and the panel shows them at once");
+});
+
+test("F171 (C1, C3, SEC-171-03, SEC-171-04): the goal cannot hide text, and the notices on the link say what is wrong with it", async () => {
+  const p = project("texts");
+  const file = join(p.root, "plan", "01-uno.md");
+  const goal = `Fast\u202e <!-- hidden --> ![x](https://example.com/a.png) <img src=x> 2 < 3 ${"y".repeat(1200)}`;
+  writeFileSync(file, readFileSync(file, "utf8").replace("the goal.", goal));
+  const texts = async () => (await prepare(context(p, fakeChain({ write: WRITE }).chain, fakeGitHub(NO_ISSUES).get), p.id, { op: "O8", phase: "F1" })).result!.texts!;
+  const none = await texts();
+  assert.deepEqual([none.issue, none.warnings], [undefined, [T.writes.link.none]]);
+  assert.ok(none.milestone!.description.startsWith("Fast ‹!-- hidden --> [x](https://example.com/a.png) ‹img src=x> 2 < 3 yyy"));
+  assert.equal(none.milestone!.description.length, 1000);
+  withOrigin(p.root, "other/docs", false);
+  assert.deepEqual((await texts()).warnings, [T.writes.link.elsewhere("other/docs"), T.writes.link.unpublished("plan/01-uno.md")]);
+});
+
+test("F171 (AVIOR-171-02): more than 100 tasks are brought 100 at a time, and the approval says how many are left", async () => {
+  const p = project("hundred");
+  const rows = Array.from({ length: 130 }, (_, i) => `| F2-${i + 1} | Task | P2 | da fare |`);
+  writeFileSync(join(p.root, "plan", "02-due.md"), `# F2 — Due\n\n**Obiettivo**: g.\n\n## Backlog\n\n| # | Task | Priorità | Stato |\n|---|---|---|---|\n${rows.join("\n")}\n`);
+  const ok = (await prepare(context(p, fakeChain({ write: WRITE }).chain, fakeGitHub(NO_ISSUES).get), p.id, { op: "O8", phase: "F2" })).result!;
+  assert.deepEqual([ok.texts!.counts!.tasks, ok.texts!.counts!.left, ok.texts!.warnings], [100, 30, [T.writes.link.none, T.writes.line.left(100, 30)]]);
+});
+
+// ---- F172-07: the findings ------------------------------------------------------------------------------------------------
+
+/** F1 with findings in its file and an audit of two files, in a folder whose `origin` is the code repository. */
+function withFindings(name: string) {
+  const p = project(name);
+  const file = join(p.root, "plan", "01-uno.md");
+  writeFileSync(
+    file,
+    `${readFileSync(file, "utf8")}\n## Rilievi aperti\n\n${[
+      "- **F1-R1** (P2, AISA): the door is open, es. at night. The rest stays in the file.",
+      `- **F1-R2** (P0): ${"word ".repeat(80)}end.`,
+      "- **F1-R3** (P1): cited, owner/state#30.",
+      "- **F1-R4** (P1): two, owner/state#30 and owner/state#31.",
+      "- **F1-R5** (P1, not_planned): accepted.",
+      "- **F1-R6**: no priority.",
+      "- P3: no id.",
+      "- **S-1** (P1): of the audit.",
+    ].join("\n")}\n`,
+  );
+  mkdirSync(join(p.root, "audit", "a"), { recursive: true });
+  const finding = (id: string, extra = {}) => ({ id, title: `Finding ${id}`, priority: "P1", status: "open", evidence: "a.ts:1", ...extra });
+  writeFileSync(join(p.root, "audit", "a", "sec.json"), JSON.stringify({ agent: "AICA-02", findings: [finding("S-1"), finding("S-2"), finding("S-3", { issue: "owner/state#30" }), finding("S-4", { challenges: [{ by: "AISA-09", evidence: "b", status: "open" }] }), finding("S-5")] }));
+  writeFileSync(join(p.root, "audit", "a", "two.json"), JSON.stringify({ agent: "AICA-03", findings: [finding("S-5"), finding("S-6", { priority: "P0" })] }));
+  for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/owner/code.git"]]) assert.equal(spawnSync("git", args, { cwd: p.root }).status, 0);
+  return p;
+}
+const FINDING_ISSUES = "owner/state/issues?state=all&per_page=100&page=1";
+const found = (number: number, name: string, extra: Record<string, unknown> = {}) => issue(number, name, { milestone: null, html_url: `https://github.com/owner/state/issues/${number}`, ...extra });
+const ISSUES = [
+  found(40, "S-2 — Finding S-2"),
+  found(41, "S-4 — Finding S-4"),
+  found(42, "S-6 — Finding S-6", { state: "closed", state_reason: "completed" }),
+  found(30, "Cited by two"),
+  found(31, "Another"),
+];
+
+test("F172 O10, O13: the open findings without an issue go to GitHub, P0 first, with the ones left out and why", async () => {
+  const p = withFindings("findings-open");
+  const github = fakeGitHub({ [FINDING_ISSUES]: ISSUES });
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, github.get);
+  const { line, refused: r, link: l } = T.writes;
+  const refused = async (operation: unknown, text: string) => {
+    const prepared = await prepare(ctx, p.id, operation);
+    assert.deepEqual([prepared.status, prepared.text], [422, text], JSON.stringify(operation));
+  };
+  await refused({ op: "O10", source: "F1", finding: "F1-R3" }, r.onGitHub("F1-R3"));
+  await refused({ op: "O10", source: "F1", finding: "F1-R4" }, r.unmatched.cites("F1-R4"));
+  await refused({ op: "O10", source: "F1", finding: "F1-R5" }, r.closedFinding("F1-R5"));
+  await refused({ op: "O10", source: "F1", finding: "F1-R6" }, r.priority("F1-R6", ""));
+  await refused({ op: "O10", source: "a/two.json", finding: "S-5" }, r.unmatched.repeated("S-5"));
+  await refused({ op: "O10", source: "F2", finding: "F1-R1" }, r.noFinding("F1-R1"));
+  await refused({ op: "O13", source: "F2" }, r.noFindings("F2"));
+  await refused({ op: "O13", source: "../a" }, r.noFindings("../a"));
+
+  const plan = "https://github.com/owner/code/blob/HEAD/plan/01-uno.md";
+  const one = (await prepare(ctx, p.id, { op: "O10", source: "F1", finding: "F1-R1" })).result!;
+  assert.deepEqual(one.lines, [line.labels("prio:P2, rep:AISA"), line.finding("F1-R1 — the door is open, es. at night", "prio:P2, rep:AISA", plan)], "the first sentence");
+
+  const phase = (await prepare(ctx, p.id, { op: "O13", source: "F1" })).result!;
+  const titles = phase.lines.slice(1).map((text) => /«(.+)»/.exec(text)![1]!);
+  assert.deepEqual(titles.map((t) => t.slice(0, 5)), ["F1-R2", "S-1 —", "F1-R1"], "P0 first; the audit's finding the phase lists too");
+  assert.ok(titles[0]!.length <= 256 && titles[0]!.endsWith("word…"), "cut at a whole word");
+  assert.deepEqual(phase.skipped, [
+    line.leftOut("F1-R3", r.why.present),
+    line.leftOut("F1-R4", r.why.cites),
+    line.leftOut("F1-R6", r.why.noPriority),
+    line.leftOut("P3: no id", r.why.noId),
+  ].sort((a, b) => phase.skipped.indexOf(a) - phase.skipped.indexOf(b)));
+  assert.deepEqual(phase.texts, { findings: { findings: 3, labels: 3, left: 0 }, warnings: [l.unpublished("audit/a/sec.json"), l.unpublished("plan/01-uno.md")].sort((a, b) => phase.texts!.warnings.indexOf(a) - phase.texts!.warnings.indexOf(b)) });
+  const done = await approve(ctx, p.id, phase.approval, phase.fingerprint);
+  assert.equal(done.result!.failed, undefined);
+  assert.deepEqual(github.writes.filter((w) => w.path.endsWith("/issues")).map((w) => w.body), [
+    { title: titles[0], labels: ["prio:P0"], body: plan },
+    { title: "S-1 — Finding S-1", labels: ["prio:P1", "rep:AICA"], body: "https://github.com/owner/code/blob/HEAD/audit/a/sec.json" },
+    { title: titles[2], labels: ["prio:P2", "rep:AISA"], body: plan },
+  ], "no milestone, no state label");
+
+  const audit = (await prepare(ctx, p.id, { op: "O13", source: "a" })).result!;
+  assert.deepEqual(audit.lines.at(-1), line.finding("S-1 — Finding S-1", "prio:P1, rep:AICA", "https://github.com/owner/code/blob/HEAD/audit/a/sec.json"));
+  assert.deepEqual(audit.skipped, [line.leftOut("S-2", r.why.present), line.leftOut("S-3", r.why.present), line.leftOut("S-4", r.why.present), line.leftOut("S-5", r.why.repeated), line.leftOut("S-5", r.why.repeated)]);
+});
+
+test("F172 O13: at most 100 findings an approval, the rest with the next one", async () => {
+  const p = withFindings("findings-many");
+  writeFileSync(join(p.root, "audit", "a", "many.json"), JSON.stringify({ agent: "AISA-04", findings: Array.from({ length: 120 }, (_, i) => ({ id: `M-${i}`, title: "x", priority: i === 119 ? "P0" : "P2", status: "open", evidence: "x" })) }));
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, fakeGitHub({ [FINDING_ISSUES]: ISSUES }).get);
+  const result = (await prepare(ctx, p.id, { op: "O13", source: "a" })).result!;
+  assert.deepEqual([result.texts!.findings!.findings, result.texts!.findings!.left], [100, 21]);
+  assert.match(result.lines[1]!, /M-119/);
+  assert.ok(result.texts!.warnings.includes(T.writes.line.left(100, 21)));
+});
+
+test("F172 O11, O12: closed with its reason and reopened; the other findings of the same issue are named", async () => {
+  const p = withFindings("findings-close");
+  const github = fakeGitHub({ [FINDING_ISSUES]: ISSUES, "owner/state/issues/40": found(40, "S-2 — Finding S-2") });
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, github.get);
+  const { line, refused: r } = T.writes;
+  const at = (finding: string, extra = {}) => ({ source: "a/sec.json", finding, ...extra });
+  const refused = async (operation: unknown, text: string, status = 422) => {
+    const prepared = await prepare(ctx, p.id, operation);
+    assert.deepEqual([prepared.status, prepared.text], [status, text], JSON.stringify(operation));
+  };
+  const evidence = "https://github.com/owner/code/commit/32d94f0";
+  // The reason and its own field go together.
+  await refused({ op: "O11", ...at("S-2", { reason: "completed" }) }, T.writes.badOperation, 400);
+  await refused({ op: "O11", ...at("S-2", { reason: "not_planned", evidence }) }, T.writes.badOperation, 400);
+  await refused({ op: "O11", ...at("S-2", { reason: "duplicate" }) }, T.writes.badOperation, 400);
+  await refused({ op: "O11", ...at("S-2", { reason: "completed", evidence: "https://github.com/owner/code/pull/3" }) }, r.evidence);
+  await refused({ op: "O11", ...at("S-1", { reason: "not_planned" }) }, r.notOnGitHub("S-1"));
+  await refused({ op: "O11", source: "a/two.json", finding: "S-6", reason: "not_planned" }, r.closed("S-6"));
+  await refused({ op: "O11", ...at("S-4", { reason: "not_planned" }) }, r.challenged("S-4"));
+  await refused({ op: "O11", ...at("S-2", { reason: "duplicate", original: "S-1" }) }, r.original("S-1"));
+  await refused({ op: "O11", ...at("S-2", { reason: "duplicate", original: "S-2" }) }, r.original("S-2"));
+  await refused({ op: "O11", ...at("S-3", { reason: "duplicate", original: "F1-R3" }) }, r.original("F1-R3"));
+  await refused({ op: "O12", ...at("S-2") }, r.alreadyOpen("S-2"));
+
+  const run = async (operation: Record<string, unknown>, lines: string[]) => {
+    const prepared = await prepare(ctx, p.id, operation);
+    assert.deepEqual([prepared.text, prepared.result?.lines], [undefined, lines]);
+    assert.equal((await approve(ctx, p.id, prepared.result!.approval, prepared.result!.fingerprint)).result!.failed, undefined);
+    const { method, path, body } = github.writes.at(-1)!;
+    return [method, path.replace("owner/state/", ""), body];
+  };
+  assert.deepEqual(await run({ op: "O11", ...at("S-2", { reason: "completed", evidence }) }, [line.done("S-2 — Finding S-2", evidence, "")]), ["PATCH", "issues/40", { state: "closed", state_reason: "completed", body: `kept body\n\n${evidence}` }]);
+  assert.deepEqual(await run({ op: "O11", ...at("S-3", { reason: "not_planned" }) }, [line.notPlanned("Cited by two"), line.shared(1, "F1-R3")]), ["PATCH", "issues/30", { state: "closed", state_reason: "not_planned" }]);
+  assert.deepEqual(await run({ op: "O11", ...at("S-2", { reason: "duplicate", original: "S-6" }) }, [line.duplicate("S-2 — Finding S-2", "S-6 — Finding S-6")]), ["PATCH", "issues/40", { state: "closed", state_reason: "duplicate", duplicate_issue_id: 1042 }]);
+  assert.deepEqual(await run({ op: "O12", source: "a/two.json", finding: "S-6" }, [line.reopen("S-6 — Finding S-6")]), ["PATCH", "issues/42", { state: "open" }]);
+});
+
+test("F172 (contract §6): an issue just closed is closed also while GitHub's lists still show it open", async () => {
+  const p = withFindings("findings-late");
+  const listed = ISSUES.map((i) => ({ ...i, updated_at: "2026-12-28T10:00:00Z" }));
+  const github = fakeGitHub({ [FINDING_ISSUES]: listed });
+  const get = (async (url: string, init?: RequestInit) => {
+    const response = await github.get(url, init);
+    return init?.method === "PATCH" ? new Response(JSON.stringify({ ...listed[0], state: "closed", state_reason: "not_planned", updated_at: "2026-12-28T10:05:00Z" }), { status: 200 }) : response;
+  }) as unknown as typeof fetch;
+  const ctx = context(p, fakeChain({ write: WRITE }).chain, get);
+  const operation = { op: "O11", source: "a/sec.json", finding: "S-2", reason: "not_planned" };
+  const { result } = await prepare(ctx, p.id, operation);
+  await approve(ctx, p.id, result!.approval, result!.fingerprint);
+  assert.equal((await prepare(ctx, p.id, operation)).text, T.writes.refused.closed("S-2"));
+  const state = await readGitHubState(p.root, { state: "owner/state", code: "owner/code" }, READ, get);
+  assert.deepEqual(state.findings && "issues" in state.findings && state.findings.issues.map((i) => [i.number, i.state]), [[40, "not_planned"]]);
 });

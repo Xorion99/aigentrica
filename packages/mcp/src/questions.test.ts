@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { newSessionId, projectKey } from "./history.ts";
 import { questionsDir } from "./projects.ts";
-import { askThroughFile, clearEnded, pendingQuestions, writeAnswer, type QuestionKind } from "./questions.ts";
+import { askThroughFile, clearEnded, pendingQuestions, writeAnswer, type DesignTarget, type QuestionKind } from "./questions.ts";
 import { ALIVE_MS, sessionsDir, startSession } from "./sessions.ts";
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "aigentrica-questions-")));
@@ -40,8 +40,8 @@ const question = () => ({
   multiple: false,
 });
 
-const ask = (p: ReturnType<typeof place>, q: ReturnType<typeof question>, signal: AbortSignal, kind: QuestionKind = "ask_user", expiresAt = new Date(Date.now() + 60_000)) =>
-  askThroughFile({ home: p.home, project: p.project, session: p.session, kind, expiresAt }, q, signal, POLL);
+const ask = (p: ReturnType<typeof place>, q: ReturnType<typeof question>, signal: AbortSignal, kind: QuestionKind = "ask_user", expiresAt = new Date(Date.now() + 60_000), design?: DesignTarget) =>
+  askThroughFile({ home: p.home, project: p.project, session: p.session, kind, expiresAt, design }, q, signal, POLL);
 
 const until = async (check: () => boolean) => {
   for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
@@ -65,6 +65,51 @@ test("round trip: the question is listed for the panel, its answer resolves the 
   assert.equal(writeAnswer(p.home, { project: p.project, session: p.session, qid: q.id }, { choices: ["B"], note: " ok " }), "ok");
   assert.deepEqual(await waiting, { choices: ["B"], note: "ok" });
   assert.deepEqual(files(p), []);
+  p.stop();
+});
+
+test("F169-02: a design request says its screen in version 2; without it the file is version 1, as an older panel reads", async () => {
+  const p = place();
+  const controller = new AbortController();
+  const review: DesignTarget = { action: "review", project: "shop", screen: "home", revision: 2 };
+  const later = new Date(Date.now() + 60_000);
+  const waits = [ask(p, question(), controller.signal, "design", later, review), ask(p, question(), controller.signal, "design", later), ask(p, question(), controller.signal, "design", later, { action: "notice", project: "shop" })];
+  await until(() => pendingQuestions(p.home).length === 3);
+  const listed = pendingQuestions(p.home).map((q) => [q.version, q.kind, "design" in q ? q.design : undefined]);
+  assert.deepEqual(listed.sort((a, b) => Number(a[0]) - Number(b[0]) || JSON.stringify(b[2]).length - JSON.stringify(a[2]).length), [
+    [1, "design", undefined],
+    [2, "design", review],
+    [2, "design", { action: "notice", project: "shop" }],
+  ]);
+  // Outside the contract: refused before writing, so the panel never reads a name that is not an id.
+  for (const wrong of [{ ...review, screen: "../x" }, { ...review, project: "Shop" }, { ...review, revision: 0 }, { ...review, extra: 1 }, { action: "review", project: "shop" }, { action: "notice", project: "shop", screen: "home" }])
+    await assert.rejects(ask(p, question(), controller.signal, "design", later, wrong as DesignTarget), /outside the file contract/, JSON.stringify(wrong));
+  // Written by another program of the user: not listed.
+  const path = join(questionsDir(p.home), p.project, `${p.session}-${randomUUID()}.question.json`);
+  const { id: _id, ...rest } = question();
+  const file = { ...rest, qid: path.slice(-50, -14), packageVersion: "0", session: p.session, project: p.project, expiresAt: later.toISOString() };
+  for (const wrong of [{ ...file, version: 2, kind: "ask_user", design: review }, { ...file, version: 1, kind: "design", design: review }, { ...file, version: 2, kind: "design" }]) {
+    writeFileSync(path, JSON.stringify(wrong));
+    assert.equal(pendingQuestions(p.home).length, 3, JSON.stringify(wrong));
+  }
+  writeFileSync(path, JSON.stringify({ ...file, version: 2, kind: "design", design: review }));
+  assert.equal(pendingQuestions(p.home).length, 4, "the same file, right, is listed");
+  rmSync(path);
+  controller.abort();
+  await Promise.allSettled(waits);
+  p.stop();
+});
+
+test("F169-UX-01: a design request needs an option; a note alone is refused and the request stays", async () => {
+  const p = place();
+  const q = question();
+  const waiting = ask(p, q, new AbortController().signal, "design");
+  await until(() => files(p).length === 1);
+  const target = { project: p.project, session: p.session, qid: q.id };
+  assert.equal(writeAnswer(p.home, target, { choices: [], note: "bigger total" }), "bad");
+  assert.equal(pendingQuestions(p.home).length, 1);
+  assert.equal(writeAnswer(p.home, target, { choices: ["A"], note: "bigger total" }), "ok");
+  assert.deepEqual(await waiting, { choices: ["A"], note: "bigger total" });
   p.stop();
 });
 
@@ -129,7 +174,7 @@ test("pendingQuestions lists only live, unexpired, well-named questions; clean r
   writeFileSync(join(dir, `${dead}-${deadFile.qid}.question.json`), JSON.stringify(deadFile));
   writeFileSync(join(dir, `${p.session}-${randomUUID()}.question.json`), JSON.stringify({ ...deadFile, session: p.session }));
   writeFileSync(join(dir, `${p.session}-${randomUUID()}.answer.json`), "{}");
-  writeFileSync(join(dir, `${p.session}-${randomUUID()}.question.json`), JSON.stringify({ ...deadFile, version: 2 }));
+  writeFileSync(join(dir, `${p.session}-${randomUUID()}.question.json`), JSON.stringify({ ...deadFile, version: 3 }));
   assert.deepEqual(pendingQuestions(p.home).map((q) => q.qid), [live.id]);
   assert.equal(files(p).length, 6, "listing deletes nothing");
   assert.deepEqual(pendingQuestions(p.home, Date.now(), true).map((q) => q.qid), [live.id]);

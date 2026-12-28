@@ -39,6 +39,8 @@ import { countByPriority, type PanelState } from "@/lib/model";
 import { resolvedTheme, setPrefs, usePrefs } from "@/lib/prefs";
 import type { GitState } from "../../../mcp/src/project.ts";
 import { usePreparation } from "@/lib/preparation";
+import { useDesignRequests, useRequestHref } from "@/components/design-request";
+import { cn } from "@/lib/utils";
 import { backProject, GROUPS, groupOf, href, PROJECT_VIEWS, studioHref, TOP_VIEWS, WORKSPACE_TABS, type View } from "@/lib/route";
 
 const ICONS: Record<View, LucideIcon> = {
@@ -146,6 +148,8 @@ function NavItems({ views }: { views: readonly View[] }) {
   const { setOpenMobile } = useSidebar();
   const terminals = useOpenTerminals(project);
   const studio = route.view === "devroom" && route.params.get("studio") === "1";
+  const requests = useDesignRequests();
+  const hrefOf = useRequestHref();
   return (
     <SidebarMenu>
       {views.map((view) => {
@@ -179,18 +183,27 @@ function NavItems({ views }: { views: readonly View[] }) {
                 {/* F118-07: its own colour and a cloud for «external service» (1.4.1: never the colour alone), said in the name. */}
                 <SidebarMenuButton
                   isActive={studio}
-                  className="text-studio hover:text-studio! data-active:text-studio"
-                  tooltip={t.studio.external}
-                  render={<a href={studioHref()} aria-current={studio ? "page" : undefined} />}
+                  className={cn("text-studio hover:text-studio! data-active:text-studio", requests.length > 0 && "bg-studio/15")}
+                  tooltip={requests.length > 0 ? `${t.views.prototypes}, ${t.devroom.toApprove(requests.length)}` : t.studio.external}
+                  render={<a href={requests[0] ? hrefOf(requests[0]) : studioHref()} aria-current={studio ? "page" : undefined} />}
                   onClick={() => setOpenMobile(false)}
                 >
                   <LayoutTemplateIcon aria-hidden />
                   <span>
                     {t.views.prototypes}
-                    <span className="sr-only">, {t.studio.external}</span>
+                    <span className="sr-only">
+                      , {requests.length > 0 && `${t.devroom.toApprove(requests.length)}, `}
+                      {t.studio.external}
+                    </span>
                   </span>
-                  <CloudIcon aria-hidden className="size-3!" />
+                  {requests.length === 0 && <CloudIcon aria-hidden className="size-3!" />}
                 </SidebarMenuButton>
+                {/* F169 (R51): lit from every view when there are design requests, which it opens on the oldest. */}
+                {requests.length > 0 && (
+                  <SidebarMenuBadge aria-hidden className="rounded-full bg-studio! font-mono text-background!">
+                    {requests.length}
+                  </SidebarMenuBadge>
+                )}
               </SidebarMenuItem>
             )}
           </Fragment>
@@ -360,7 +373,8 @@ function NoProjectContext() {
 export function AppSidebar() {
   const { state, panel, route, creating } = usePanelContext();
   return (
-    <Sidebar collapsible="icon">
+    // F172-09: a landmark, so its header and footer are reachable as the rest of the page (axe `region`).
+    <Sidebar collapsible="icon" role="complementary" aria-label="AIgentrica">
       <SidebarHeader className="gap-1 p-3 group-data-[collapsible=icon]:p-2">
         <a href={href("overview")} className="flex items-center gap-2 text-headline-md font-semibold no-underline" data-slot="brand">
           <BrandMark className="size-7 shrink-0" />
@@ -461,7 +475,6 @@ export function ProjectBar() {
             key={view}
             href={href(view)}
             aria-current={active ? "page" : undefined}
-            aria-label={name !== label ? name : undefined}
             className={`relative flex h-14 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 text-label-sm no-underline transition-colors duration-[var(--duration-state)] ${
               active ? "text-brand before:absolute before:top-0 before:h-0.5 before:w-8 before:rounded-full before:bg-brand" : "text-muted-foreground hover:text-foreground"
             }`}
@@ -474,7 +487,9 @@ export function ProjectBar() {
                 </span>
               )}
             </span>
-            <span>{label}</span>
+            {/* F172-09: the name is the content, not an aria-label that differs from the text seen (WCAG 2.5.3). */}
+            <span aria-hidden={name !== label || undefined}>{label}</span>
+            {name !== label && <span className="sr-only">{name}</span>}
           </a>
         );
       })}

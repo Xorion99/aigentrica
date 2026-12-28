@@ -75,6 +75,9 @@ test("four read-only tools and eval, which writes only locally; no tool opens a 
   const specialist = await client.callTool({ name: "agent", arguments: { id: "AISA-02" } });
   const text = (result: typeof director) => (result.content as { text: string }[])[0]!.text;
   assert.match(text(director), format);
+  // F170 (R42): no registered project here, so no repository for the issues.
+  assert.match(text(specialist), /Nessun repository GitHub collegato/);
+  assert.match(client.getInstructions() ?? "", /Issue di attività e rilievi solo nel repository indicato da agent\./);
   assert.doesNotMatch(text(specialist), format);
   assert.match(client.getInstructions() ?? "", /Pianificare è una sessione a sé: solo plan\/.+proponi \/clear senza sviluppare\. Una fase per sessione; alla chiusura proponi \/clear/);
   // F87-05: every /clear comes with the message to paste after it, in the instructions and in the director's text.
@@ -106,7 +109,7 @@ test("server instructions within 4096 characters in both languages, with the pan
   const { it } = await import("./texts/it.ts");
   const { en } = await import("./texts/en.ts");
   const o = { agents: 56, departments: 5, codes: "AIBPD, AICA, AIPCA, AISA, AIWDA", example: "aibpd-01-business", exampleId: "AIBPD-01", report: true };
-  for (const texts of [it, en]) for (const panel of ["on", "off"] as const) assert.ok(texts.server.instructions({ ...o, panel }).length <= 4096, `${texts.locale} ${panel}`);
+  for (const texts of [it, en]) for (const panel of ["on", "off"] as const) for (const subagents of [false, true]) assert.ok(texts.server.instructions({ ...o, panel, subagents }).length <= 4096, `${texts.locale} ${panel} ${subagents}`);
 });
 
 test("check: a project folder the server cannot read gives a clear error, without stopping it", { skip: uncheckedRealpath() }, async () => {
@@ -271,7 +274,7 @@ test("without agents/ next to the package the server does not start: one line on
   try {
     const src = join(root, "packages", "mcp", "src");
     mkdirSync(src, { recursive: true });
-    for (const file of ["server.ts", "mcp-server.ts", "auto-update.ts", "design-tool.ts", "cases.ts", "check.ts", "client-config.ts", "credentials.ts", "github.ts", "setup.ts", "design.ts", "eval.ts", "orchestration.ts", "catalog.ts", "common-settings.ts", "config.ts", "history.ts", "history-choice.ts", "prompt.ts", "panel.ts", "app-frame.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "new-project.ts", "panel-process.ts", "panel-texts.ts", "plan-git.ts", "project-lang.ts", "project-settings.ts", "questions.ts", "safe-node.ts", "local-files.ts", "project.ts", "projects.ts", "sessions.ts", "settings-api.ts", "state.ts", "switches.ts", "terminal.ts", "tokensave.ts", "update.ts", "usage.ts", "via-launcher.ts", "writes.ts"]) copyFileSync(join(import.meta.dirname, file), join(src, file));
+    for (const file of ["server.ts", "mcp-server.ts", "auto-update.ts", "design-tool.ts", "cases.ts", "check.ts", "client-config.ts", "credentials.ts", "github.ts", "setup.ts", "design.ts", "eval.ts", "findings.ts", "orchestration.ts", "catalog.ts", "common-settings.ts", "config.ts", "history.ts", "history-choice.ts", "init.ts", "subagents.ts", "prompt.ts", "panel.ts", "app-frame.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "new-project.ts", "panel-process.ts", "panel-texts.ts", "plan-git.ts", "project-lang.ts", "project-settings.ts", "questions.ts", "safe-node.ts", "local-files.ts", "project.ts", "projects.ts", "sessions.ts", "settings-api.ts", "state.ts", "switches.ts", "terminal.ts", "tokensave.ts", "update.ts", "usage.ts", "via-launcher.ts", "writes.ts"]) copyFileSync(join(import.meta.dirname, file), join(src, file));
     mkdirSync(join(src, "launcher"));
     for (const file of ["contract.ts", "files.ts", "npm.ts", "versions.ts"]) copyFileSync(join(import.meta.dirname, "launcher", file), join(src, "launcher", file));
     mkdirSync(join(src, "texts"));

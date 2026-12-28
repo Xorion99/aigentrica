@@ -17,8 +17,8 @@ import { configured, localState, resolveState } from "./github.ts";
 import { planFreshness } from "./plan-git.ts";
 import { historyDir, lastTaskId, projectKey, MAX_DAYS, MAX_SESSIONS, projectHistory, shownHistoryPath, type PastQuestion } from "./history.ts";
 import { changedAt, PREVIEW_HEADERS, send, withForward, type Activity, type CatalogEntry } from "./panel.ts";
-import { isClosedFinding, readAuditFinding, readDecisions, readFullPlan, readPlan, readProject, type State } from "./project.ts";
-import { addProject, defaultName, readRegistry, registryProblem, rootProblem, setProjectLang, type Project } from "./projects.ts";
+import { readAuditFinding, readDecisions, readFullPlan, readPlan, readProject, type State } from "./project.ts";
+import { addProject, defaultName, doubles, readRegistry, registryProblem, rootProblem, setProjectLang, type Project } from "./projects.ts";
 import { codeName, VERSION } from "./prompt.ts";
 import { pendingQuestions, type QuestionFile } from "./questions.ts";
 import { liveSessions, otherSessions, type SessionFile } from "./sessions.ts";
@@ -99,9 +99,15 @@ interface CachedState {
   planAt: number;
   readAt: number;
   github: boolean;
+  /** The repositories it was read from, empty without GitHub: a state read from others is never served (SEC-170-04). */
+  repos: string;
   /** Shared by the readers: /api/plan and readProject add the «#12» links to it, the same every time. */
   state: Promise<State>;
   done?: boolean;
+  /** An approved write changed GitHub after this read: the next «Refresh» does not wait for REFRESH_MIN_MS. */
+  written?: true;
+  /** F172 (contract §5): the findings' issues of this read, for the Workspace, which reads no network. */
+  findings?: State["findings"];
   /** The read served while this one runs: a GitHub read past the TTL that nobody asked for (AISA-09). */
   previous?: CachedState;
 }
@@ -116,24 +122,41 @@ const states = new Map<string, CachedState>();
  */
 export function cachedState(home: string, root: string, refresh = false, now = Date.now(), read = (at: string) => resolveState(at, { home })): CachedState {
   const planAt = changedAt(root, "plan");
-  const github = configured(root, home) !== undefined;
+  const linked = configured(root, home);
+  const github = linked !== undefined;
+  const repos = linked ? `${linked.state} ${linked.code}`.toLowerCase() : "";
   const hit = states.get(root);
   const age = hit ? now - hit.readAt : Infinity;
-  const stale = !hit || hit.github !== github || (github ? age >= STATE_TTL_MS || ((refresh || hit.planAt !== planAt) && age >= REFRESH_MIN_MS) : hit.planAt !== planAt);
+  const stale = !hit || hit.repos !== repos || (github ? age >= STATE_TTL_MS || ((refresh || hit.planAt !== planAt) && (hit.written || age >= REFRESH_MIN_MS)) : hit.planAt !== planAt);
   if (!stale) return hit.done ? hit : (hit.previous ?? hit);
   // AISA-09 (F141-06): past the TTL, with nothing asked and plan/ unchanged, the page is not kept waiting for GitHub.
-  const background = github && !refresh && hit?.done === true && hit.github && hit.planAt === planAt;
-  const entry: CachedState = { planAt, readAt: now, github, state: read(root), ...(background ? { previous: hit } : {}) };
+  const background = github && !refresh && hit?.done === true && hit.repos === repos && hit.planAt === planAt;
+  const entry: CachedState = { planAt, readAt: now, github, repos, state: read(root), ...(background ? { previous: hit } : {}) };
   states.set(root, entry);
   entry.state.then(
-    () => {
+    (state) => {
       entry.done = true;
+      entry.findings = state.findings;
       delete entry.previous;
     },
     // A read that throws is not kept: the next request tries again.
     () => states.get(root) === entry && states.delete(root),
   );
   return entry.previous ?? entry;
+}
+
+/** After an approved write (F172-07): without it, one made within 15 seconds of a read stayed unseen for 5 minutes. */
+export function stateWritten(home: string, id: unknown): void {
+  const hit = states.get((typeof id === "string" && resolveProject(home, id)?.root) || "");
+  if (hit) hit.written = true;
+}
+
+/** The findings' issues of the last read of the project's own repositories, if this panel has one. */
+function knownFindings(home: string, root: string): State["findings"] {
+  const linked = configured(root, home);
+  const hit = states.get(root);
+  const last = hit?.done ? hit : hit?.previous;
+  return linked && last?.repos === `${linked.state} ${linked.code}`.toLowerCase() ? last.findings : undefined;
 }
 
 /** A question as the page shows it: the file's fields, with `id` for its qid. */
@@ -231,7 +254,8 @@ async function projectState(ctx: ApiContext, p: Resolved, live: SessionFile[], r
   const issues = checkProject(p.root, state);
   const list = (kind: string) => issues.filter((i) => i.kind === kind).map(formatIssue);
   // F141-06: where the state comes from, shown in the Project views; the notice is the reason for a GitHub fallback.
-  const source = { kind: state.source, repo: configured(p.root, ctx.home)?.state ?? null, notice: state.github ? state.notice : null, run: state.run ?? null, readAt: cached.readAt, ...(await keychainless(p.root, state)) };
+  const linked = configured(p.root, ctx.home);
+  const source = { kind: state.source, repo: linked?.state ?? null, code: linked?.code ?? null, notice: state.github ? state.notice : null, findingsNotice: state.findings && "notice" in state.findings ? state.findings.notice : null, run: state.run ?? null, readAt: cached.readAt, ...(await keychainless(p.root, state)) };
   // The Projects views read /api/plan again when plan/ changes or GitHub is read again (F80-02, F141-06).
   const planAt = Math.max(cached.planAt, cached.github ? cached.readAt : 0);
   // F39-02: plan/ changed while sessions run and none of them loaded an agent.
@@ -249,13 +273,18 @@ export function workspace(home: string) {
   const read = readRegistry(home);
   const sessions = liveSessions(home, now);
   const questions = pendingQuestions(home, now);
-  return ("projects" in read ? read.projects : []).map((p) => {
-    const base = { id: p.id, name: p.name, questions: questions.filter((q) => q.project === p.id).length, sessions: sessions.filter((s) => s.project === p.id).length };
+  const projects = "projects" in read ? read.projects : [];
+  const twice = new Map(doubles(projects).map(({ plan, code }) => [plan.id, { plan: plan.root, code: code.root, id: code.id }]));
+  return projects.map((p) => {
+    // F170 (R46): registered twice, the plan here and its code as another project; the page says how to keep one.
+    const base = { id: p.id, name: p.name, double: twice.get(p.id) ?? null, questions: questions.filter((q) => q.project === p.id).length, sessions: sessions.filter((s) => s.project === p.id).length };
     if (folderMissing(p.root)) return { ...base, missing: true, planned: false, phase: null, findings: {}, problems: 0 };
-    const state = localState(p.root, home);
+    // ponytail: the findings as GitHub gave them when the project was last open in this panel, else as the files say.
+    const findingIssues = knownFindings(home, p.root);
+    const state: State = { ...localState(p.root, home), ...(findingIssues ? { findings: findingIssues } : {}) };
     const plan = readPlan(p.root, lastTaskId(p.root, home), state);
     const findings: Record<string, number> = {};
-    for (const f of plan.findings) if (f.priority && !isClosedFinding(f.status ?? "")) findings[f.priority] = (findings[f.priority] ?? 0) + 1;
+    for (const f of plan.findings) if (f.priority && f.state === "open") findings[f.priority] = (findings[f.priority] ?? 0) + 1;
     const problems = checkProject(p.root, state).filter((i) => i.kind === "error").length;
     // F140-UXW-04: «no plan» and «between two phases» read differently on the card.
     return { ...base, missing: false, planned: plan.phases.length > 0, phase: plan.openPhase ? { id: plan.openPhase.id, title: plan.openPhase.title } : null, findings, problems };

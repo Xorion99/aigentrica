@@ -82,7 +82,7 @@ Gli agenti si caricano dal server MCP di AIgentrica, che li mostra nel pannello 
 4. Il direttore consolida i risultati e li presenta all'utente. Fra reparti vale l'ordine di «Come si usano».
 5. Le scelte dell'utente si chiedono con `ask_user`, che le mostra nel pannello (`open_panel` dà l'indirizzo). A pannello spento si fa come risponde: si chiede in chat e si aspetta la risposta.
 
-Per gli agenti di AIgentrica non si usa il tool `Agent` di Claude Code (subagent): il pannello mostra gli agenti caricati dal server, e i subagent solo in una sezione a parte. I subagent in `.claude/agents/` ci sono solo se il progetto è stato creato con `init --subagents`; si avviano solo quando l'utente li chiede o per un audit in parallelo, e ciascuno carica il suo agente dal server.
+Per gli agenti di AIgentrica il tool `Agent` di Claude Code (subagent) si usa solo se l'utente lo chiede, se ha acceso «Agenti come subagent» nelle impostazioni di AIgentrica (vale come richiesta, e lo dicono le istruzioni del server) o per un audit in parallelo: il pannello mostra gli agenti caricati dal server, e i subagent solo in una sezione a parte. I subagent in `.claude/agents/` ci sono solo se qualcuno li ha aggiunti, con `init --subagents` o dal pannello, e ciascuno carica il suo agente dal server.
 
 ### Come si usano
 

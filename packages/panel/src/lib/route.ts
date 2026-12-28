@@ -103,7 +103,13 @@ export const isNewProject = ({ view, params }: Route): boolean => view === "devr
 export const newProjectHref = (): string => href("devroom", "", { new: "1", project: "" });
 
 /** The address of the Design Studio over the Dev Room, at full window («studio=1»), with its selection. */
-export const studioHref = (params: Record<string, string> = {}): string => href("devroom", "", { studio: "1", ...params });
+export const studioHref = (params: Record<string, string> = {}): string => href("devroom", "", { studio: "1", ...params, preview: "" });
+
+/** The full-view preview over the Dev Room (F169, R59), with the selection in view; never together with the studio. */
+export const previewHref = (route: Route): string => href("devroom", "", { ...Object.fromEntries(route.params), studio: "", preview: "1" });
+export const withoutPreview = (route: Route): string => href("devroom", route.sub, { ...Object.fromEntries(route.params), preview: "" });
+export const studioOpen = ({ view, params }: Route): boolean => view === "devroom" && params.get("studio") === "1";
+export const previewOpen = (route: Route): boolean => route.view === "devroom" && route.params.get("preview") === "1" && !studioOpen(route);
 
 /**
  * F153-14: a link inside the studio keeps the studio where it is, at full window or inside the Dev Room; the selection

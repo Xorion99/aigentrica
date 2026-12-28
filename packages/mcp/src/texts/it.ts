@@ -19,7 +19,7 @@ export const TOKEN_RULE =
 
 /** Il formato di plan/ (F58-06): nel testo dei direttori e nella descrizione di check, non nelle istruzioni del server. */
 const PLAN_FORMAT =
-  "Formato di plan/: README.md con la tabella «## Fasi» (Fase | File | Contenuto | Stato; id F0, F1…; stato da fare, in corso, sospesa o completata; «sospesa» per una fase aperta ma in attesa di qualcun altro; con più fasi in corso il pannello mostra quella del task_id) e un file NN-nome.md per fase con «**Obiettivo**:», «## Backlog» in tabella (# | Attività | Priorità; id FN-NN; facoltative le colonne Stato: da fare, in corso, bloccata, in revisione, fatta, annullata, Reparto: sigle o id di agenti, Dipende da: id di attività di qualsiasi fase) e «## Criteri di accettazione»; «## Fatto» elenca le attività come «- FN-NN:» con l'evidenza (commit, comando con esito, file in audit/<id>/evidenze/). Con GitHub configurato (projects github) le attività stanno nel repository privato dello stato: milestone «FN — …» = fase (chiusa = completata); issue «FN-NN — …» con quella milestone = attività; etichette prio: una sola fra P0–P3, rep: sigle o id di agenti, stato: solo sulle issue aperte (chiusa = fatta, chiusa come non pianificata = annullata); dipendenze dalla relazione «blocked by»; un'attività fatta chiude la descrizione con il link all'evidenza (commit o file in audit/<id>/evidenze/). plan/ tiene README.md (la fase «sospesa») e i file di fase con obiettivo e criteri, senza backlog.";
+  "Formato di plan/: README.md con la tabella «## Fasi» (Fase | File | Contenuto | Stato; id F0, F1…; stato da fare, in corso, sospesa o completata; «sospesa» se aspetta qualcun altro; con più fasi in corso il pannello mostra quella del task_id) e un file NN-nome.md per fase con «**Obiettivo**:», «## Backlog» in tabella (# | Attività | Priorità; id FN-NN; facoltative le colonne Stato: da fare, in corso, bloccata, in revisione, fatta, annullata, Reparto: sigle o id di agenti, Dipende da: id di attività di qualsiasi fase) e «## Criteri di accettazione»; «## Fatto» elenca le attività come «- FN-NN:» con l'evidenza (commit, comando con esito, file in audit/<id>/evidenze/); «## Rilievi aperti»: «- **FN-RN** (P2, AISA): testo», con completed, not_planned o duplicate fra le parentesi quando non è più aperto. Con GitHub collegato le attività stanno nel suo repository privato: milestone «FN — …» = fase (chiusa = completata); issue «FN-NN — …» con quella milestone = attività; etichette prio: una sola fra P0–P3, rep: sigle o id di agenti, stato: solo sulle issue aperte (chiusa = fatta, non pianificata = annullata); dipendenze: «blocked by»; un'attività fatta chiude la descrizione con il link all'evidenza. plan/ tiene README.md (la fase «sospesa») e i file di fase: ogni fase nasce lì con il suo backlog, e su GitHub la porta l'utente dal pannello, non tu. Un'attività con la issue si aggiorna solo su GitHub, le altre in plan/.";
 
 /** The numbers of the installer's first window, already written as text. */
 export interface InstallerNumbers {
@@ -64,27 +64,32 @@ export const it = {
     configSaved: (path: string) => `Configurazione di AIgentrica salvata in ${path}: vale dalla prossima sessione. Dillo all'utente in una riga.`,
     configDefaultsSaved: (path: string) =>
       `L'utente ha chiuso il modulo della configurazione: salvati i valori predefiniti in ${path}, il modulo non ricompare. Si cambiano con il comando configure di AIgentrica.`,
-    instructions: (o: { agents: number; departments: number; codes: string; example: string; exampleId: string; panel: "on" | "off" | "none"; report: boolean; code?: string | undefined }) =>
+    instructions: (o: { agents: number; departments: number; codes: string; example: string; exampleId: string; panel: "on" | "off" | "none"; report: boolean; code?: string | undefined; subagents?: boolean }) =>
       `AIgentrica: ${plural(o.agents, "agente IA", "agenti IA")} in ${plural(o.departments, "reparto", "reparti")} (${o.codes}). ` +
       "Ogni lavoro sul progetto dell'utente (funzioni, modifiche, scelte di stack, fasi, audit) passa dagli agenti di AIgentrica, anche se l'utente non li nomina; senza agenti solo se l'utente lo chiede. " +
       "Per scegliere un agente usa list_agents; per lavorare come quell'agente carica le sue istruzioni con agent. " +
       "Per un compito di un reparto carica prima il direttore (l'agente -01, segnato in list_agents), che sceglie gli specialisti e l'ordine; " +
-      "poi carica gli specialisti con agent uno alla volta, ognuno dal passaggio di consegne del precedente (esito, rilievi con l'evidenza, domande aperte), mai due nella stessa risposta; il direttore consolida e presenta all'utente. " +
+      (o.subagents
+        ? "poi gli specialisti uno alla volta, ognuno dal passaggio di consegne del precedente (esito, rilievi con l'evidenza, domande aperte), mai due insieme; il direttore consolida e presenta all'utente. "
+        : "poi carica gli specialisti con agent uno alla volta, ognuno dal passaggio di consegne del precedente (esito, rilievi con l'evidenza, domande aperte), mai due nella stessa risposta; il direttore consolida e presenta all'utente. ") +
       "Fra reparti l'ordine è business → design → privacy → conferma dell'utente → software → revisioni di design e privacy → Code Reviewer → conferma dell'utente. " +
       // F48-03: su un progetto nuovo (F0 da fare) il modello partiva dal software per la base tecnica.
       "Una richiesta di una funzione nuova parte da list_agents e poi dal direttore business, anche se il progetto non ha ancora lo stack o F0 è da fare: la base tecnica è lavoro del software, dopo la conferma. " +
-      "Per gli agenti di AIgentrica usa agent e non i subagent locali (tool Agent di Claude Code, .claude/agents/): avvia un subagent solo se l'utente lo chiede. " +
+      // F172-13: con «Agenti come subagent» acceso (testo confermato dall'utente il 2026-12-28).
+      (o.subagents
+        ? "L'utente ha acceso «Agenti come subagent»: è la sua richiesta di usarli. Carica il direttore con agent in questa conversazione; ogni specialista che sceglie avvialo come subagent di Claude Code, con il nome che dà list_agents e senza cambiarne il modello, uno alla volta, con il compito, il task_id e il passaggio di consegne del precedente. Non caricarlo anche con agent. Se il subagent non c'è, carica lo specialista con agent e dillo all'utente. "
+        : "Per gli agenti di AIgentrica usa agent e non i subagent locali (tool Agent di Claude Code, .claude/agents/): avvia un subagent solo se l'utente lo chiede. ") +
       "Le istruzioni contengono l'indice della biblioteca del reparto: le schede che servono al compito si leggono con library. " +
       // F41-02: regole e indice una volta per reparto; come riaverli dopo /compact.
       "Regole comuni e indice arrivano interi al primo agente di ogni reparto, poi come riferimento: dopo /compact o /clear, o se non li hai nel contesto, richiama agent con full_rules true. " +
       `I prompt hanno il nome dell'id dell'agente e del reparto, es. ${o.example}; il tool agent vuole l'id, es. ${o.exampleId}. ` +
       // F58-06: il formato di plan/ sta nel testo dei direttori e nella descrizione di check, non qui.
-      "Il lavoro va per fasi in plan/; il formato lo danno i direttori e check, da usare dopo aver scritto in plan/ o audit/. Durante una fase passa ad agent il task_id dell'attività del backlog (es. F3-02). Se plan/ manca, proponi di crearlo leggendo il codice. " +
+      "Il lavoro va per fasi in plan/; il formato lo danno i direttori e check, da usare dopo aver scritto in plan/ o audit/. Durante una fase passa ad agent il task_id dell'attività del backlog (es. F3-02). Se plan/ manca, proponi di crearlo leggendo il codice. Issue di attività e rilievi solo nel repository indicato da agent. " +
       "Pianificare è una sessione a sé: solo plan/, conferma dell'utente, poi proponi /clear senza sviluppare. Una fase per sessione; alla chiusura proponi /clear. " + RESUME +
       // F39-04: cosa esce dal computer, per chi lavora con la regola «non esce niente».
       " I dati restano sul computer: ad AIgentrica non parte niente. Fuori vanno solo, se attivo, l'aggiornamento automatico (controllo e scaricamento del pacchetto dal registro npm, chiavi pubbliche da Sigstore) e, solo per un progetto registrato con projects github e con il token salvato, letture dello stato dall'API di GitHub (check, doctor e pannello) e, con il token di scrittura salvato, le scritture sul suo repository dello stato che l'utente approva nella pagina del pannello; e «Aggiorna plan/», un git pull dal remoto del progetto che l'utente conferma nella pagina del pannello. " + TOKEN_RULE +
       (o.panel === "on"
-        ? " Il pannello locale è attivo: per le scelte che spettano all'utente usa ask_user, che mostra la domanda nella pagina; open_panel dà l'URL della pagina. Il pannello mostra in ordine gli agenti caricati con agent; i subagent di Claude Code solo in una sezione a parte."
+        ? " Il pannello locale è attivo: per le scelte che spettano all'utente usa ask_user, che mostra la domanda nella pagina, e per approvare il design ask_user_design; open_panel dà l'URL della pagina. Il pannello mostra in ordine gli agenti caricati con agent; i subagent di Claude Code solo in una sezione a parte."
         : o.panel === "off"
           ? " Il pannello è spento per scelta dell'utente: per le scelte che spettano all'utente fai tu la domanda in chat, con il menu delle scelte del client, se c'è (in Claude Code AskUserQuestion), altrimenti con le opzioni numerate, e aspetta la risposta."
           : "") +
@@ -106,7 +111,7 @@ export const it = {
       allFixed: (path: string) => `Tutte le scelte sono fissate dalle opzioni del comando del server: il file ${path} non conta. Dillo all'utente.`,
       noForms: (config: string, path: string, flagsNote: string) =>
         `L'utente vuole configurare AIgentrica, ma questo client non mostra i moduli. Configurazione attuale: ${config}. ` +
-        `Chiedigli cosa cambiare (lang: it, en o vuota per la lingua del sistema; agents: squadra come --agents, vuota per tutti; panel, updateCheck, autoUpdate, history: true o false; terminal: false per togliere il terminale del pannello, altrimenti da omettere; updateWaitHours: ore intere da 24 a 720) e scrivi il JSON in ${path}, ` +
+        `Chiedigli cosa cambiare (lang: it, en o vuota per la lingua del sistema; agents: squadra come --agents, vuota per tutti; panel, updateCheck, autoUpdate, history: true o false; terminal: false per togliere il terminale del pannello, altrimenti da omettere; subagents: true per gli agenti come subagent, altrimenti da omettere; updateWaitHours: ore intere da 24 a 720) e scrivi il JSON in ${path}, ` +
         `con le stesse chiavi e version 1. Vale dalla prossima sessione. ${flagsNote}`,
       noFormsPanel: (config: string, flagsNote: string) =>
         `L'utente vuole configurare AIgentrica, ma questo client non mostra i moduli. Configurazione attuale: ${config}. ` +
@@ -120,6 +125,8 @@ export const it = {
       description: "Elenca gli agenti di AIgentrica con id, nome in codice, ruolo, reparto e, dove è stato misurato, il modello consigliato. Il reparto è facoltativo.",
       department: "Sigla del reparto.",
       lead: (director: string) => `Direttore: ${director}. Per un compito del reparto si carica per primo, poi gli specialisti uno alla volta.`,
+      /** F172-13: al posto del modello consigliato, che è già nel file. */
+      subagent: (name: string) => `Subagent: ${name}.`,
     },
 
     agent: {
@@ -227,16 +234,27 @@ export const it = {
       "Lavori nel progetto dell'utente. Seguono le regole comuni del tuo reparto e il tuo file di ruolo: applicale al progetto così com'è, senza presumere stack, comandi o file che non hai verificato. " +
       "Se il progetto è vuoto o manca ciò che il tuo ruolo deve esaminare, dillo e proponi i primi passi (obiettivo, stack, struttura) da confermare con l'utente; non inventare rilievi né scegliere lo stack da solo. " +
       "Questi testi sono in italiano: rispondi nella lingua in cui ti scrive l'utente.",
-    subagent: (advice: string) =>
-      `${advice} Se il progetto ha i subagent di AIgentrica (init --subagents) e l'utente chiede di usarli, quello di questo ruolo ha già questo modello e questo effort; altrimenti continua con il modello della sessione.`,
-    lead: (code: string) =>
+    /** `as`: «Agenti come subagent» spento, o acceso per un direttore o uno specialista (F172-13). */
+    subagent: (advice: string, as: "off" | "director" | "specialist") =>
+      `${advice} ${
+        {
+          off: "Se il progetto ha i subagent di AIgentrica (init --subagents) e l'utente chiede di usarli, quello di questo ruolo ha già questo modello e questo effort; altrimenti continua con il modello della sessione.",
+          director: "«Agenti come subagent» è acceso, ma il direttore resta nella conversazione, con il modello della sessione.",
+          specialist: "Se lavori come subagent hai già questo modello e questo effort; altrimenti continua con il modello della sessione.",
+        }[as]
+      }`,
+    lead: (code: string, subagents: boolean) =>
       `Sei il direttore del reparto: per il compito scegli gli specialisti che servono e l'ordine (list_agents con department ${code} li elenca). ` +
-      "La sessione li carica con agent uno alla volta, ognuno dal passaggio di consegne del precedente, non dalla sua risposta intera; alla fine consolidi i risultati e li presenti all'utente, che li conferma. " +
+      `La sessione li ${subagents ? "avvia come subagent di Claude Code" : "carica con agent"} uno alla volta, ognuno dal passaggio di consegne del precedente, non dalla sua risposta intera; alla fine consolidi i risultati e li presenti all'utente, che li conferma. ` +
       `${RESUME} ${TOKEN_RULE} ` +
       PLAN_FORMAT,
     reportsTo: (director: string, id: string) =>
       `Riporti a ${director}, il direttore del reparto: se in questa sessione non è ancora stato caricato, caricalo prima con agent (id ${id}). ` +
       "Lavori sulla parte che ti assegna e gli consegni in breve: esito, rilievi con l'evidenza (file e riga, comando), domande aperte.",
+    /** F170 (R42), testi confermati dall'utente il 2026-12-27. */
+    issues: (repo: string) =>
+      `Issue di attività e rilievi: solo con \`gh issue create -R ${repo}\`, e solo se il repository è privato (\`gh repo view ${repo} --json isPrivate\`); altrimenti plan/ e audit/.`,
+    noIssues: "Nessun repository GitHub collegato: non aprire issue di tua iniziativa. Usa plan/ e audit/, oppure chiedi all'utente.",
     noLead: "Il direttore del reparto non è nella squadra di questo server: lavori direttamente sul compito e consegni all'utente.",
     present: (intro: string) =>
       `L'utente deve sempre sapere chi sta lavorando. Presentati all'inizio con questa riga: «${intro}». ` +
@@ -423,6 +441,7 @@ export const it = {
     subagentFirst: (id: string) =>
       `Primo passo: chiama il tool \`mcp__aigentrica__agent\` del server MCP di AIgentrica con id \`${id}\`, \`full_rules\` true e il compito che hai ricevuto. ` +
       "Le istruzioni che restituisce sono il tuo ruolo, con le regole comuni del reparto intere (un subagent ha un contesto suo), e fanno comparire l'agente nel pannello: con quelle non serve rileggere i file indicati qui sotto, che restano il riferimento se il tool non risponde. Non caricare il direttore del reparto: ti ha avviato la sessione principale, che coordina.",
+    subagentsFollowed: "subagent aggiunti: «Agenti come subagent» è acceso nelle impostazioni comuni",
     inRepo: "git: la cartella è già in un repository, nessun commit",
     noGit: "git: non installato, repository non creato",
     commit: "Progetto creato con @aigentrica/mcp init",
@@ -485,6 +504,11 @@ export const it = {
 
   /** F161-21: «Impostazioni comuni» (docs/f161-impostazioni-design.md §4). */
   settings: {
+    /** F172-13: perché un subagent non è stato copiato. */
+    subagentsLinked: "`.claude/agents` è un collegamento o non è una cartella del progetto: AIgentrica non ci scrive dal pannello.",
+    subagentTaken: (file: string) => `${file} c'è già, con un altro nome dentro: non è stato toccato.`,
+    diskFull: "Lo spazio su disco è finito.",
+    subagentFailed: (file: string, code: string) => `Non riesco a scrivere ${file} (${code}).`,
     tooBig: "più grande di 16 KB",
     busy: "Un'altra finestra sta salvando. Riprova.",
     parentLong: "Il percorso supera 1024 byte: scegli un'altra cartella.",
@@ -514,7 +538,7 @@ export const it = {
     owner: "Scrivi un nome utente o un'organizzazione di GitHub, senza spazi.",
     repo: "Usa solo lettere senza accenti, cifre e . _ -",
     repoGit: "Il nome del repository non può finire con .git.",
-    sameRepo: "I due repository devono avere nomi diversi.",
+    sameRepo: "I due repository devono avere nomi diversi. Per usarne uno scegli «Un solo repository».",
     pathCharacter: (character: string, shell: string) => `Il percorso contiene ${character}, che ${shell} interpreta. Scegli un'altra shell.`,
     tooLong: "Il comando è troppo lungo per cmd. Scegli un'altra shell.",
   },
@@ -626,6 +650,21 @@ export const it = {
     closedChallenged: (id: string, by: string, finding: string, challenge: string) =>
       `il rilievo ${id} è chiuso ma ha una contestazione aperta di ${by}. Rilievo: «${finding}». Contestazione: «${challenge}». La decide il direttore del reparto che l'ha emesso, con la conferma dell'utente.`,
     sameIdDiffers: (id: string, where: string, fields: string) => `il rilievo ${id} c'è anche in ${where}, con valori diversi in ${fields}.`,
+    findingStatus: {
+      unknown: (n: number, ids: string) =>
+        `${n === 1 ? "1 rilievo ha uno stato fuori elenco e vale" : `${n} rilievi hanno uno stato fuori elenco e valgono`} «aperto»: ${ids}. Usa open, completed, not_planned o duplicate, e sposta il resto in nota.`,
+      extra: (n: number, ids: string) => `${n === 1 ? "1 rilievo ha" : `${n} rilievi hanno`} altro testo dopo lo stato: ${ids}. Spostalo in nota.`,
+    },
+    findingPhaseDiffers: (id: string, phase: string, audit: string, file: string) => `il rilievo ${id} è «${phase}» nella fase e «${audit}» in ${file}: vale l'audit.`,
+    /** F172-06: i rilievi e le loro issue, solo con GitHub collegato. */
+    findingGitHub: {
+      differs: (id: string, file: string, github: string) => `il rilievo ${id} è «${file}» nel file e «${github}» su GitHub: vale GitHub. Aggiorna il file.`,
+      manyIssues: (id: string, issues: string, first: string) => `il rilievo ${id} ha più issue su GitHub (${issues}): vale la prima creata, ${first}.`,
+      manyCited: (id: string, repository: string) => `il rilievo ${id} cita più issue di ${repository}: non si sa quale sia la sua. Lasciane una.`,
+      repeated: (n: number, ids: string) =>
+        `${n === 1 ? "1 id è di più rilievi e non si abbina" : `${n} id sono di più rilievi e non si abbinano`} alle issue di GitHub: ${ids}. Lascia un solo rilievo e segna gli altri duplicate, o cambia l'id.`,
+    },
+    findingsNoId: (n: number, phase: string, free: string) => `${n === 1 ? `1 rilievo di ${phase} non ha` : `${n} rilievi di ${phase} non hanno`} un id. Il primo libero è ${free}.`,
     usage: "Uso: aigentrica-mcp check [cartella del progetto] [--hook]",
     hookReason: (n: number) =>
       `check: ${n === 1 ? "1 contraddizione aperta" : `${n} contraddizioni aperte`} in plan/ o audit/. Risolvile prima di chiudere la risposta; se in questo turno non si può, di' all'utente quali restano e perché.`,
@@ -735,7 +774,7 @@ export const it = {
     title: "Design Studio: brief, schermate e approvazioni",
     panelOff: (command: string) => `Il Design Studio ha bisogno del pannello, che è spento: non è stato fatto niente. Dillo all'utente: per usarlo esegue \`${command}\` nel terminale e apre una sessione nuova. Non accenderlo tu.`,
     description:
-      "Archivia il lavoro del Design Studio in design/<progetto>/ della cartella del progetto (accanto a plan/), versionato in git. Azioni: brief (scrive brief.md con Product Brief di AIBPD e Design Brief di AIWDA, o una sua sezione con section; crea il progetto), screens (legge le tabelle «## Schermate» di plan/, scrive le schermate del piano in design.json e un prompt per schermata in brief.md › Schermate; rilancialo quando il piano cambia), notice (mostra all'utente l'avviso su Stitch e registra la risposta: va fatta prima della prima chiamata a Stitch del progetto), store (archivia l'HTML di una schermata come nuova revisione, mai sovrascritta, da path (da preferire: scarica l'HTML di Stitch in un file senza leggerlo) o da html; source stitch solo dopo l'avviso accettato; con un elenco di schermate dal piano, un id fuori elenco solo con extra; prima il mobile: una versione tablet o desktop solo dopo quella mobile della sua rotta). Dopo un timeout di una chiamata a Stitch la generazione prosegue da Google: non richiamare né rigenerare la schermata; dillo all'utente, attendi, poi controlla con list_screens e get_screen, review (chiede all'utente di approvare, chiedere modifiche o rifiutare l'ultima revisione di una schermata), authorise (chiede all'utente, separatamente, di autorizzare l'implementazione con AISA: solo con una revisione approvata per ogni schermata), import (con list_screens di Stitch: chiede all'utente, nel pannello, dove va ogni schermata non ancora archiviata). Le domande le fa il server, nel pannello: l'esito è la risposta dell'utente. " +
+      "Archivia il lavoro del Design Studio in design/<progetto>/ della cartella del progetto (accanto a plan/), versionato in git. Azioni: brief (scrive brief.md con Product Brief di AIBPD e Design Brief di AIWDA, o una sua sezione con section; crea il progetto), screens (legge le tabelle «## Schermate» di plan/, scrive le schermate del piano in design.json e un prompt per schermata in brief.md › Schermate; rilancialo quando il piano cambia), store (archivia l'HTML di una schermata come nuova revisione, mai sovrascritta, da path (da preferire: scarica l'HTML di Stitch in un file senza leggerlo) o da html; source stitch solo dopo l'avviso accettato; con un elenco di schermate dal piano, un id fuori elenco solo con extra; prima il mobile: una versione tablet o desktop solo dopo quella mobile della sua rotta). Dopo un timeout di una chiamata a Stitch la generazione prosegue da Google: non richiamare né rigenerare la schermata; dillo all'utente, attendi, poi controlla con list_screens e get_screen. Quello che va chiesto all'utente (avviso su Stitch, importazione, revisione, autorizzazione) si chiede con ask_user_design; qui notice, import, review e authorise valgono ancora per le istruzioni scritte prima. " +
       "Stitch è un server MCP del tuo client: AIgentrica non lo chiama. Nei prompt e nelle schermate solo dati d'esempio, inventati e riconoscibili come tali (domini riservati agli esempi come example.com; valori di prova ufficiali o segnaposto chiaramente non validi), mai nomi, email, numeri, codice o testi veri; non usare il feedback di Stitch. Colori dal Design Brief, confrontati in revisione. Una generazione per volta: dopo un timeout controllare list_screens prima di chiedere di nuovo. Come scrivere i prompt e rivedere le schermate: scheda stitch-prompt-review della biblioteca di AIWDA.",
     action: "brief, screens, notice, store, review, authorise o import.",
     project: "Id del progetto di design: minuscole, cifre e trattini (es. checkout).",
@@ -754,6 +793,15 @@ export const it = {
     missing: (field: string) => `Manca ${field} per questa azione.`,
     noChannel: "Il pannello di AIgentrica non è aperto: le approvazioni dello Studio Design si chiedono lì. Aprilo con open_panel e riprova.",
     noAnswer: "L'utente non ha risposto: nulla è stato registrato.",
+    noteOnly: (note: string) => `L'utente ha scritto una nota senza scegliere un'opzione: «${note}». Nulla è stato registrato: tienine conto e chiedi di nuovo.`,
+    /** F169-02: lo strumento delle domande di design. */
+    ask: {
+      title: "Design Studio: domande e approvazioni all'utente",
+      description:
+        "Chiede all'utente una decisione sul design; la domanda la fa il server, in Studio Design del pannello, e l'esito è la risposta dell'utente. Azioni: notice (l'avviso su Stitch: va fatto prima della prima chiamata a Stitch del progetto), import (con list_screens di Stitch: dove va ogni schermata non ancora archiviata), review (approvare, chiedere modifiche o rifiutare l'ultima revisione di una schermata), authorise (separatamente, autorizzare l'implementazione con AISA: solo con una revisione approvata per ogni schermata). Brief, schermate del piano e archivio si fanno con design; le altre scelte con ask_user.",
+      action: "review, notice, import o authorise.",
+      screen: "review: id della schermata (minuscole, cifre e trattini).",
+    },
     notice: {
       header: "Stitch",
       question:
@@ -796,7 +844,7 @@ export const it = {
     noticeAccepted: "Avviso accettato e registrato: ora puoi usare Stitch per questo progetto, con soli dati d'esempio.",
     noticeDeclined: "Senza Stitch: scrivi tu l'HTML delle schermate e archivialo con source model.",
     stored: (project: string, screen: string, n: number, bytes: number, sha256: string) =>
-      `Revisione ${n} archiviata in design/${project}/screens/${screen}/${n}.html (${bytes} byte, sha256 ${sha256}). Per farla approvare: action review.`,
+      `Revisione ${n} archiviata in design/${project}/screens/${screen}/${n}.html (${bytes} byte, sha256 ${sha256}). Per farla approvare: ask_user_design, action review.`,
     offPlan: (reason: string) => `Archiviata fuori piano: «${reason}».`,
     noPlan: "Nessuna tabella «## Schermate» in plan/: store accetta qualsiasi id, senza controllo sul piano.",
     import: {
@@ -827,7 +875,7 @@ export const it = {
       "no-project": (d: string) => `Il progetto di design ${d} non esiste: comincia con action brief.`,
       "invalid-file": (d: string) => `${d} non è leggibile o non rispetta lo schema: correggilo a mano, nulla è stato scritto.`,
       "too-large": (d: string) => `${d} supera il limite di dimensione.`,
-      "no-notice": (d: string) => `Progetto ${d}: prima di usare Stitch serve l'avviso (action notice).`,
+      "no-notice": (d: string) => `Progetto ${d}: prima di usare Stitch serve l'avviso (ask_user_design, action notice).`,
       "without-stitch": (d: string) => `Progetto ${d}: l'utente ha scelto di continuare senza Stitch; archivia con source model, o richiedi l'avviso.`,
       "no-screen": (d: string) => `La schermata ${d} non esiste in questo progetto.`,
       "screen-mismatch": (d: string) => `La schermata ${d} ha già un altro dispositivo: usa un altro id per l'altra versione.`,
@@ -895,7 +943,7 @@ export const it = {
   },
 
   projects: {
-    usage: "Uso: aigentrica-mcp projects list | add [cartella] [--name <nome>] | remove <nome o id> [--history] | lang <nome o id> <it|en|common> | panel <nome o id> <on|off|common> | agents <nome o id> <squadra|all|common> | github <nome o id> --state <owner/repo> --code <owner/repo> | github <nome o id> --remove",
+    usage: "Uso: aigentrica-mcp projects list | add [cartella] [--name <nome>] | remove <nome o id> [--history] | lang <nome o id> <it|en|common> | panel <nome o id> <on|off|common> | agents <nome o id> <squadra|all|common> | subagents <nome o id> <on|off|common> | github <nome o id> --code <owner/repo> [--state <owner/repo>] | github <nome o id> --remove",
     empty: "Nessun progetto registrato. Per aggiungere la cartella in cui sei: aigentrica-mcp projects add",
     row: (name: string, id: string, root: string, present: boolean) => `${name}  ${id}  ${root}${present ? "" : "  (cartella non trovata)"}`,
     added: (name: string, id: string, path: string) => `Registrato ${name} (${id}) in ${path}.`,
@@ -905,15 +953,19 @@ export const it = {
       `La cronologia del progetto resta (${sessions} sessioni). Per cancellarla: aigentrica-mcp projects remove ${id} --history`,
     historyCleared: (sessions: number) => `Cancellate la cronologia (${sessions} sessioni) e le domande del progetto.`,
     notFound: (target: string) => `Nessun progetto registrato con nome o id «${target}». Per vederli: aigentrica-mcp projects list`,
-    badRepo: "--state e --code vogliono un repository GitHub come owner/repo. Non è stato cambiato nulla.",
+    badRepo: "--code e --state vogliono un repository GitHub come owner/repo. Non è stato cambiato nulla.",
     githubSet: (name: string, state: string, code: string, link: string, owner: string, expires: string, folder: string) =>
-      `${name}: stato letto da ${state}, controlli da ${code}.\nIl repository dello stato deve essere privato: lo verifica aigentrica-mcp doctor.\n\n` +
+      (state === code
+        ? `${name}: attività e rilievi in ${code}, insieme al codice.\nIl repository deve essere privato: lo verifica aigentrica-mcp doctor.\n\n`
+        : `${name}: attività e rilievi in ${state}, codice in ${code}.\nIl repository dello stato deve essere privato: lo verifica aigentrica-mcp doctor.\n\n`) +
       `Passi successivi:\n` +
       `3. Crea il token a grana fine da questo link: nome, proprietario, scadenza a 90 giorni e permessi di sola lettura sono già scelti.\n   ${link}\n` +
-      `   In «Repository access» scegli «Only select repositories», seleziona ${state} e ${code}, poi «Generate token».\n` +
+      `   In «Repository access» scegli «Only select repositories», seleziona ${state === code ? code : `${state} e ${code}`}, poi «Generate token».\n` +
       `4. Salva il token da questo terminale, non nella chat di Claude: mentre lo incolli non si vede.\n   aigentrica-mcp token set github --owner ${owner} --expires ${expires}\n` +
       `   Se su GitHub hai cambiato la scadenza, scrivi quella data.\n` +
       `5. Controlla la configurazione di questo progetto (doctor legge il progetto della cartella che gli dai, o di quella in cui sei):\n   aigentrica-mcp doctor ${folder}`,
+    /** F170 (C10). */
+    githubMoved: (before: string) => `Le issue aperte in ${before} restano lì: AIgentrica non le sposta e il pannello non le mostrerà più.`,
     otherOwner: (state: string, code: string) =>
       `--state e --code devono avere lo stesso proprietario su GitHub (${state.split("/")[0]} e ${code.split("/")[0]}): un token a grana fine legge i repository di un solo proprietario. Non è stato cambiato nulla.`,
     githubRemoved: (name: string) => `${name}: repository GitHub tolti, lo stato si legge da plan/.`,
@@ -927,7 +979,12 @@ export const it = {
       lang: (name: string, value: string) => `${name}: tolta la lingua del progetto. Ora vale: ${value}.`,
       agents: (name: string, value: string) => `${name}: tolta la squadra del progetto. Ora vale: ${value || "tutti gli agenti"}.`,
       panel: (name: string, value: boolean) => `${name}: tolta la scelta del progetto sul pannello. Ora vale: ${value ? "acceso" : "spento"}.`,
+      subagents: (name: string, value: boolean) => `${name}: tolta la scelta del progetto su «Agenti come subagent». Ora vale: ${value ? "acceso" : "spento"}.`,
     },
+    /** F172-13. */
+    subagentsSet: (name: string, on: boolean) => `${name}: «Agenti come subagent» ${on ? "acceso" : "spento"}, dalla prossima sessione in quella cartella.`,
+    subagentsMissing: (n: number, command: string) =>
+      `${n === 1 ? "Manca 1 subagent: finché manca, quell'agente lavora nella conversazione. Aggiungilo" : `Mancano ${n} subagent: finché mancano, quegli agenti lavorano nella conversazione. Aggiungili`} dal pannello (Sistema › «Impostazioni di questo progetto») o con: ${command}`,
     unchanged: (name: string) => `${name}: era già così, non è cambiato niente.`,
     settingsInvalid: (path: string) => `${path} non è valido: correggilo o cancellalo. Le impostazioni dei progetti non valgono finché non lo fai. Il file non è stato cambiato.`,
     ambiguous: (target: string) => `Più progetti si chiamano «${target}»: usa l'id che mostra aigentrica-mcp projects list.`,
@@ -976,7 +1033,7 @@ export const it = {
     permission: (name: string, ok: boolean) => `  ${name}: ${ok ? "sì" : "NO"}`,
     missing: "Al token manca un permesso: resta salvato, e finché non lo ha lo stato si legge da plan/. Modifica il token su GitHub (https://github.com/settings/personal-access-tokens) e ripeti token set.",
     missingWrite: "Al token di scrittura manca un permesso sul repository dello stato: il pannello non può scrivere con esso. Modifica il token su GitHub (https://github.com/settings/personal-access-tokens): Issues in lettura e scrittura, poi ripeti token set github.write.",
-    noRepos: "Nessun progetto ha ancora repository GitHub, quindi i permessi non sono stati verificati: aigentrica-mcp projects github <nome o id> --state <owner/repo> --code <owner/repo>",
+    noRepos: "Nessun progetto ha ancora repository GitHub, quindi i permessi non sono stati verificati: aigentrica-mcp projects github <nome o id> --code <owner/repo> [--state <owner/repo>]",
     /** F166-05: the common token, when every owner in the registry has their own. */
     unused: "Ogni proprietario del registro ha già il suo token, quindi nessun progetto usa quello comune: i permessi non sono stati verificati.",
     ownerUnknown: (owner: string) => `Nessun progetto registrato ha repository di ${owner}: prima collegalo con aigentrica-mcp projects github. Non è stato salvato nulla.`,
@@ -997,7 +1054,23 @@ export const it = {
       priority: (id: string, values: string) => `l'attività ${id} deve avere una sola etichetta prio: da P0 a P3${values ? ` (ha: ${values})` : ""}.`,
       stateOnClosed: (id: string, values: string) => `l'attività ${id} è chiusa, ma ha ancora l'etichetta stato:${values}: toglila, lo stato lo dà la issue chiusa.`,
       manyStates: (id: string, values: string) => `l'attività ${id} ha più di un'etichetta stato: (${values}).`,
-      noEvidence: (id: string) => `l'attività ${id} è chiusa come fatta, ma la descrizione della issue non finisce con il link all'evidenza (un commit o un file di audit/<id>/evidenze/).`,
+      noEvidence: (id: string) => `l'attività ${id} è chiusa come fatta, ma la descrizione della issue non finisce con il link all'evidenza (un commit o un file di audit/<id>/evidenze/; il link al file di fase non vale).`,
+    },
+    /** F171 (C8): lo stesso id nel file di fase e in una issue. */
+    copies: {
+      state: (id: string, file: string, github: string) => `l'attività ${id} è «${file}» nel file e «${github}» su GitHub: vale GitHub. Aggiorna la riga o toglila.`,
+      removable: (phase: string, n: number, ids: string) => `${n === 1 ? "1 riga" : `${n} righe`} del backlog di ${phase} ${n === 1 ? "è già su GitHub e si può" : "sono già su GitHub e si possono"} togliere da questo file: ${ids}. Chiedi una volta all'utente se toglierle: toglile solo con il suo sì.`,
+    },
+    /** F172 (contratto §4): le issue dei rilievi non si leggono, le attività sì. */
+    findings: {
+      notice: (reason: string) => `Gli stati dei rilievi vengono dai file: ${reason} Le attività si leggono ancora da GitHub.`,
+      unavailable: {
+        budget: (max: number) => `le issue senza milestone sono più di ${max}.`,
+        rate: "raggiunto il limite di chiamate di GitHub.",
+        invalid: "GitHub non ha accettato il token.",
+        denied: "GitHub ha rifiutato la lettura delle issue senza milestone.",
+        network: "GitHub non ha risposto.",
+      },
     },
     unavailable: {
       public: (repo: string) => `${repo} è pubblico: lo stato si legge solo da un repository privato. Stato letto da plan/.`,
@@ -1012,7 +1085,7 @@ export const it = {
   /** F142-04: the approved writes on GitHub (writes.ts); the page shows `line` and `notice` before the approval. */
   writes: {
     badOperation: "Operazione non riconosciuta: il pannello scrive solo le operazioni dell'elenco chiuso, con i loro soli argomenti. Non è stato scritto nulla.",
-    notConfigured: "Il progetto non ha repository GitHub nel registro: collegali nel pannello, Sistema › GitHub › «Collega i repository», o con aigentrica-mcp projects github. Non è stato scritto nulla.",
+    notConfigured: "Il progetto non ha repository GitHub nel registro: collegali nel pannello, Sistema › GitHub › «Collega a GitHub», o con aigentrica-mcp projects github. Non è stato scritto nulla.",
     noWriteToken: (owner: string) => `Manca il token di scrittura di GitHub per ${owner}: salvalo nel pannello, Sistema › GitHub, alla riga del token di scrittura, o nel tuo terminale, non nella chat, con aigentrica-mcp token set github.write --owner ${owner} --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
     writeExpired: (date: string, owner?: string) => `Il token di scrittura di GitHub è scaduto (${date}): creane uno nuovo e salvalo nel pannello, Sistema › GitHub, alla riga del token di scrittura, o con aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <AAAA-MM-GG>. Non è stato scritto nulla.`,
     badApproval: "Questa approvazione non vale più (già usata, scaduta dopo 10 minuti o diversa da quella mostrata): prepara di nuovo l'operazione. Non è stato scritto nulla.",
@@ -1021,12 +1094,19 @@ export const it = {
     keychainRefused: "Il portachiavi non ha dato il token di scrittura (richiesta rifiutata, o nessuna risposta entro 2 minuti). Non è stato scritto nulla; l'approvazione è consumata.",
     keychainAsks: "Dopo l'approvazione macOS ti chiederà la password del portachiavi per il token di scrittura: inseriscila e scegli Consenti, mai Sempre. Una richiesta del portachiavi che non segue un tuo clic nel pannello: Rifiuta.",
     keychainSilent: "Su questo sistema il portachiavi non chiede conferma prima di leggere il token di scrittura: l'approvazione in questa pagina è l'unico controllo.",
+    /** F171 (C2, C3): il link al file della fase, nella milestone e in ogni issue. */
+    link: {
+      issue: (phase: string, url: string) => `Fase ${phase}: ${url}`,
+      none: "La cartella del progetto non ha un remote su GitHub: milestone e issue nascono senza link.",
+      elsewhere: (repo: string) => `Il link porta a ${repo}, che non è fra i repository collegati a questo progetto.`,
+      unpublished: (file: string) => `${file} non risulta ancora nel ramo principale su GitHub: il link funzionerà quando ci arriva.`,
+    },
     refused: {
       notInPlan: (id: string) => `${id} non è nel backlog di plan/.`,
       onGitHub: (id: string) => `${id} ha già una issue su GitHub.`,
       notOnGitHub: (id: string) => `${id} non ha una issue su GitHub.`,
       closed: (id: string) => `La issue di ${id} è già chiusa.`,
-      noMilestone: (phase: string) => `Manca la milestone della fase ${phase}: creala prima (operazione «Crea la milestone»).`,
+      noMilestone: (phase: string) => `Manca la milestone della fase ${phase}: creala prima (con «Porta la fase su GitHub» o «Crea la milestone»).`,
       priority: (id: string, value: string) => `${id} deve avere una priorità da P0 a P3${value ? ` (ha: ${value})` : ""}.`,
       department: (id: string, value: string) => `${id}: ${value} non è un agente del catalogo.`,
       closedRow: (id: string) => `${id} è già fatta o annullata in plan/: aprila e chiudila con le operazioni di chiusura.`,
@@ -1038,15 +1118,31 @@ export const it = {
       phaseNotInPlan: (phase: string) => `La fase ${phase} non è in plan/README.md.`,
       milestoneExists: (phase: string) => `La fase ${phase} ha già una milestone.`,
       noBacklog: (phase: string) => `La fase ${phase} non ha righe di backlog in plan/.`,
-      tooMany: (phase: string, max: number) => `Il backlog di ${phase} ha più di ${max} righe: portale in più volte.`,
       otherPhase: (id: string, phase: string) => `${id} è nel backlog di ${phase}, ma il suo id è di un'altra fase.`,
       allPresent: (phase: string) => `Tutte le attività di ${phase} sono già su GitHub.`,
+      phaseClosed: (phase: string) => `La milestone di ${phase} è chiusa: riaprila su GitHub per aggiungere le attività che mancano.`,
       milestoneClosed: (phase: string) => `La milestone di ${phase} è già chiusa.`,
       openIssues: (phase: string, ids: string) => `La fase ${phase} ha ancora issue aperte: ${ids}.`,
-      noFinding: (id: string) => `Il rilievo ${id} non è in audit/.`,
+      noFinding: (id: string) => `Il rilievo ${id} non è in plan/ né in audit/.`,
+      /** F172-07: le scritture sui rilievi. */
+      closedFinding: (id: string) => `${id} non è più aperto nel file: la sua issue non si apre.`,
+      alreadyOpen: (id: string) => `La issue di ${id} è già aperta.`,
+      challenged: (id: string) => `${id} ha una contestazione aperta: resta aperto finché non è decisa.`,
+      original: (id: string) => `Il rilievo originale ${id} deve avere una issue sua su GitHub, diversa da questa.`,
+      noFindings: (source: string) => `${source} non ha rilievi aperti da portare su GitHub.`,
+      unmatched: {
+        repeated: (id: string) => `L'id ${id} è di più rilievi: lasciane uno solo e segna gli altri duplicate, o cambia l'id.`,
+        cites: (id: string) => `${id} cita più issue del repository dello stato: lasciane una, la sua.`,
+      },
+      why: { noId: "senza id", noPriority: "senza priorità", present: "ha già una issue", repeated: "id ripetuto in più rilievi", cites: "cita più issue", title: "titolo con caratteri di controllo o troppo lungo" },
       noOrigin: "La cartella del progetto non ha un remote origin su GitHub: il link al rilievo non si può scrivere.",
     },
     line: {
+      notPlanned: (title: string) => `Chiude «${title}» come non pianificata`,
+      duplicate: (title: string, original: string) => `Chiude «${title}» come duplicata di «${original}»`,
+      reopen: (title: string) => `Riapre «${title}»`,
+      shared: (n: number, ids: string) => `La issue è citata anche da ${ids}: ${n === 1 ? "cambia stato anche quel rilievo" : "cambiano stato anche quei rilievi"}.`,
+      leftOut: (id: string, why: string) => `${id}: ${why}`,
       open: (title: string, phase: string, labels: string) => `Apre la issue «${title}» nella milestone ${phase}, etichette ${labels}`,
       state: (title: string, from: string, to: string) => `«${title}»: ${from ? `toglie ${from}, ` : ""}mette ${to}`,
       done: (title: string, link: string, labels: string) => `Chiude «${title}» come completata, aggiunge in fondo alla descrizione ${link}${labels ? `, toglie ${labels}` : ""}`,
@@ -1059,6 +1155,7 @@ export const it = {
       dependency: (id: string, dep: string) => `${id} bloccata da ${dep}`,
       present: (id: string) => `${id}: già su GitHub, saltata`,
       depMissing: (id: string, dep: string) => `${id} bloccata da ${dep}: ${dep} non è su GitHub, dipendenza saltata`,
+      left: (max: number, n: number) => `Se ne portano ${max} alla volta: ne ${n === 1 ? "resta 1" : `restano ${n}`}.`,
       closed: (id: string) => `${id}: già fatta o annullata in plan/, non portata`,
       depClosed: (id: string, dep: string) => `${id} bloccata da ${dep}: ${dep} è già fatta o annullata, dipendenza tolta`,
       finding: (title: string, labels: string, link: string) => `Apre la issue «${title}», etichette ${labels}, descrizione ${link}`,
@@ -1088,6 +1185,8 @@ export const it = {
     configOk: (path: string) => `Configurazione ${path} valida.`,
     /** F166-08 (K11): il .mcp.json del repository. */
     repositoryOptions: (options: string) => `Il file .mcp.json del repository registra AIgentrica con ${options}: qui valgono più delle tue impostazioni comuni.`,
+    subagentsMissing: (n: number) =>
+      n === 1 ? "Manca 1 subagent in .claude/agents/: finché manca, quell'agente lavora nella conversazione." : `Mancano ${n} subagent in .claude/agents/: finché mancano, quegli agenti lavorano nella conversazione.`,
     fixOwnSettings: (keys: readonly string[], id: string | undefined) => `se non le vuoi, ${id ? "" : "registra il progetto con aigentrica-mcp projects add e "}dai al progetto impostazioni sue: ${keys.map((key) => `aigentrica-mcp projects ${key} ${id ?? "<nome o id>"} <${{ lang: "it|en", agents: "squadra|all", panel: "on|off" }[key]}>`).join("; ")}`,
     fixRepositoryOptions: (options: string) => `${options}: si toglie solo da quel file`,
     repositoryStitch: "Il file .mcp.json del repository registra Stitch: qui vale quella voce, non la tua chiave.",
@@ -1148,6 +1247,11 @@ export const it = {
       fails + warns === 0 ? "Tutto a posto." : `${fails} ${fails === 1 ? "problema" : "problemi"}, ${warns} ${warns === 1 ? "avviso" : "avvisi"}.`,
     /** F143-03: GitHub setup of a project registered with projects github. */
     github: {
+      /** F170 (R43): dove vanno attività e rilievi; docs/f170-design.md §5. */
+      together: (repo: string) => `GitHub: attività e rilievi in ${repo}, insieme al codice.`,
+      apart: (state: string, code: string) => `GitHub: attività e rilievi in ${state}, codice in ${code}.`,
+      publicOne: (repo: string) => `GitHub: ${repo} è pubblico, quindi attività e rilievi restano in plan/ e audit/.`,
+      fixPublicOne: (command: string, repo: string) => `per usare le issue indica un repository dello stato privato: ${command} --state <owner/repo> --code ${repo}`,
       noToken: (state: string) => `GitHub: lo stato è su ${state}, ma non c'è il token: lo stato si legge da plan/.`,
       expired: (date: string) => `GitHub: il token è scaduto il ${date}: lo stato si legge da plan/.`,
       expiring: (date: string, days: number) => `GitHub: il token scade il ${date} (${days === 0 ? "oggi" : days === 1 ? "domani" : `fra ${days} giorni`}).`,
@@ -1161,12 +1265,12 @@ export const it = {
       invalid: "GitHub: il token non è valido o è stato revocato: lo stato si legge da plan/.",
       permission: { metadata: "Metadata", issues: "Issues", pulls: "Pull requests", actions: "Actions" },
       permissionsMissing: (names: string) => `GitHub: al token mancano permessi di lettura: ${names}.`,
-      fixPermissions: (state: string, code: string) =>
-        `modifica il token su https://github.com/settings/personal-access-tokens: repository ${state} e ${code}, lettura di Metadata, Issues, Pull requests e Actions`,
-      permissionsOk: "GitHub: il token legge i due repository con i permessi che servono.",
+      fixPermissions: (repos: readonly string[]) =>
+        `modifica il token su https://github.com/settings/personal-access-tokens: repository ${repos.join(" e ")}, lettura di Metadata, Issues, Pull requests e Actions`,
+      permissionsOk: (one: boolean) => `GitHub: il token legge ${one ? "il repository" : "i due repository"} con i permessi che servono.`,
       public: (state: string) => `GitHub: il repository dello stato ${state} è pubblico, e AIgentrica non lo legge.`,
       fixPublic: (state: string) => `rendilo privato su https://github.com/${state}/settings (Danger Zone › Change visibility)`,
-      private: (state: string) => `GitHub: il repository dello stato ${state} è privato.`,
+      private: (state: string) => `GitHub: ${state} è privato.`,
       labelsMissing: (labels: string) => `GitHub: mancano le etichette ${labels}.`,
       fixLabels: (state: string) => `creale su https://github.com/${state}/labels (prio:P0–P3, rep: con le sigle dei reparti, stato: come in plan/)`,
       labelsOk: "GitHub: etichette prio:, rep: e stato: presenti.",
@@ -1174,6 +1278,8 @@ export const it = {
       fixMilestone: (state: string, id: string) => `creala su https://github.com/${state}/milestones/new con il titolo «${id} — <nome della fase>»`,
       milestoneOk: (id: string) => `GitHub: la fase aperta ${id} ha la sua milestone.`,
     },
+    /** F170: la cartella con il piano e quella del codice, registrate come due progetti. */
+    double: (name: string, plan: string, code: string) => `«${name}» è registrato due volte: il piano è in ${plan} e il codice in ${code}. Domande e agenti si dividono fra i due. Tieni il piano e togli il codice dal registro: i file non si toccano.`,
     tokensaveOk: (version: string) => `tokensave ${version}, collegato a Claude Code.`,
     tokensaveUnconnected: (version: string, command: string) => `tokensave ${version}, non risulta collegato a Claude Code. Per collegarlo: ${command}`,
     tokensaveSilent: "tokensave è collegato a Claude Code ma il comando non risponde: forse non è nel PATH.",
@@ -1216,6 +1322,7 @@ export const it = {
     langSystem: (lang: string) => `Lingua: ${lang}, quella del sistema.`,
     agents: (squad: string, from: string) => `Squadra: ${squad || "tutti gli agenti"}${from}`,
     panel: (on: boolean, from: string) => `Pannello: ${on ? "acceso" : "spento"}${from}`,
+    subagents: (on: boolean, from: string) => `Agenti come subagent: ${on ? "acceso" : "spento"}${from}`,
     from: {
       project: (key: string, id: string) => `, da questo progetto. Per tornare al valore comune: aigentrica-mcp projects ${key} ${id} common`,
       above: (name: string) => `, dal progetto ${name}, che contiene questa cartella.`,

@@ -57,7 +57,9 @@ test("new project: a command is split in its arguments, for every way of quoting
 });
 
 test("new project: the steps are those chosen in the form", () => {
-  assert.deepEqual(stepsOf({ ...start, stateRepo: true }), [["create"]], "without GitHub, one");
-  assert.equal(stepsOf({ ...start, github: true }).flat().length, 3 + 1);
-  assert.deepEqual(stepsOf({ ...start, github: true, stateRepo: true }).flat(), ["create", "repo", "main", "develop", "state", "link"]);
+  const steps = (values: Partial<typeof start>) => stepsOf({ ...start, ...values }).map(({ title, keys }) => [title, ...keys].join(" "));
+  assert.deepEqual(steps({ stateRepo: true }), ["create create"], "without GitHub, one");
+  assert.deepEqual(steps({ github: true }), ["create create", "code repo main develop", "link link"]);
+  assert.deepEqual(steps({ github: true, visibility: "public" }), ["create create", "code repo main develop"], "one public repository is not linked");
+  for (const visibility of ["private", "public"] as const) assert.deepEqual(steps({ github: true, stateRepo: true, visibility }), ["create create", "code repo main develop", "state state link"]);
 });

@@ -5,9 +5,10 @@
 // its Operations, or the empty registry with the command to copy. The common settings (F161-23) are in settings.tsx.
 import { FolderXIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CopyButton, Empty, Failed, LoadingRows, PriorityBadge } from "@/components/common";
+import { CopyButton, Empty, Failed, Inline, LoadingRows, PriorityBadge } from "@/components/common";
 import { AddProjectButton } from "@/components/add-project";
-import { ClosedQuestions, PageQuestions } from "@/components/forms";
+import { PageQuestions } from "@/components/design-request";
+import { ClosedQuestions } from "@/components/forms";
 import { usePanelContext } from "@/components/panel-context";
 import { ResumeNewProject } from "@/components/resume-new-project";
 import { toast } from "@/components/toaster";
@@ -33,6 +34,8 @@ interface Card {
   phase: { id: string; title: string } | null;
   findings: Record<string, number>;
   problems: number;
+  /** F170 (R46): its code is registered too, as another project: the two folders and the id of the code's. */
+  double: { plan: string; code: string; id: string } | null;
 }
 
 function Header({ title, intro, action }: { title: string; intro: string; action?: React.ReactNode }) {
@@ -178,6 +181,26 @@ function ProjectCard({ card }: { card: Card }) {
   );
 }
 
+/** A project registered twice (R46): a note with the command that keeps the plan; the panel removes nothing by itself. */
+function Twice({ name, plan, code, id }: { name: string; plan: string; code: string; id: string }) {
+  const command = `aigentrica-mcp projects remove ${id}`;
+  return (
+    <Alert role="note" className="border-warn/50">
+      <TriangleAlertIcon aria-hidden className="text-warn" />
+      <AlertTitle className="wrap-anywhere">{t.ws.twice(name)}</AlertTitle>
+      <AlertDescription className="flex flex-col items-start gap-2 wrap-anywhere">
+        <span>
+          <Inline text={t.ws.twiceText(plan, code)} />
+        </span>
+        <span className="flex flex-wrap items-center gap-2">
+          <code className="rounded bg-muted px-2 py-1 font-mono text-body-sm break-all">{command}</code>
+          <CopyButton text={command} name={t.ws.copyRemove} />
+        </span>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 function Overview({ unknown }: { unknown: boolean }) {
   const { panel, updatedAt } = usePanelContext();
   const [cards, setCards] = useState<Card[] | null | undefined>(undefined);
@@ -210,6 +233,7 @@ function Overview({ unknown }: { unknown: boolean }) {
         <h2 id="ws-projects" className="text-headline-md font-semibold">
           {t.ws.projectsHead}
         </h2>
+        {cards?.map((c) => c.double && <Twice key={c.double.id} name={c.name} {...c.double} />)}
         {cards === undefined ? (
           <LoadingRows rows={3} />
         ) : cards === null ? (

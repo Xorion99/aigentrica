@@ -3,12 +3,14 @@
 // into view. Components read it and keep their own form state, so an update never closes a Sheet, a Dialog or a
 // half-filled form.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DesignView } from "../../../mcp/src/design.ts";
 import { toast } from "@/components/toaster";
 import { getJson, withProject } from "@/lib/api";
 import { onHub } from "@/lib/hub-client";
 import { t } from "@/lib/i18n";
-import { callKey, projectState, type CatalogEntry, type FindingDetail, type PanelGlobal, type PanelState, type PlanPhase, type TaskCall } from "@/lib/model";
-import { currentProject } from "@/lib/route";
+import { requestHref, requestNotice, requestTitle } from "@/lib/design-requests";
+import { asker, callKey, projectState, type CatalogEntry, type FindingDetail, type PanelGlobal, type PanelQuestion, type PanelState, type PlanPhase, type TaskCall } from "@/lib/model";
+import { currentProject, parseHash } from "@/lib/route";
 
 const REFRESH_MS = 10_000;
 
@@ -38,7 +40,22 @@ function announce(before: PanelGlobal, now: PanelGlobal) {
     if (added.length > 0) toast(t.newAgent(added[0]!.codeName), true);
   }
   const asked = new Set(before.questions.map((q) => q.id));
-  for (const q of now.questions) if (!asked.has(q.id)) toast(t.newQuestion(q.question), true);
+  const added = now.questions.filter((q) => !asked.has(q.id));
+  const requests = added.filter((q) => q.kind === "design" && q.project === now.current?.id);
+  for (const q of added) if (!requests.includes(q)) toast(t.newQuestion(q.question), true);
+  if (requests.length > 0) void announceRequests(requests, now);
+}
+
+/** A design request (F169, R52): who asks, what and the way to the studio, unless it is already open. */
+async function announceRequests(requests: readonly PanelQuestion[], now: PanelGlobal) {
+  const project = currentProject();
+  const designs = (await getJson<DesignView[]>("/api/design")) ?? [];
+  if (currentProject() !== project) return;
+  const open = parseHash(location.hash).params.get("studio") === "1";
+  for (const q of requests) {
+    const agent = asker(q, now.current?.sessions ?? []) || t.ws.anAgent;
+    toast(requestNotice(designs, q, agent), true, true, open ? undefined : { text: t.devroom.openRequest, label: `${t.devroom.openRequest}: ${requestTitle(designs, q)}`, href: requestHref(q) });
+  }
 }
 
 /**

@@ -25,7 +25,7 @@ import { extname, join } from "node:path";
 import { checkProject, checkText, missingHandoff } from "./check.ts";
 import { ARMS, EVAL_CASES, EvalError, judgeOrchestration, judgeRun, loadCase, ORCHESTRATION_CASE, startRun, submitRun } from "./eval.ts";
 import { resolveState } from "./github.ts";
-import { AGENTS_DIR, loadCatalog, type Department, type DepartmentCode } from "./catalog.ts";
+import { AGENTS_DIR, loadCatalog, subagentIds, subagentsDir, type Department, type DepartmentCode } from "./catalog.ts";
 import { canUseConfig, configForm, configMessage, configPath, DEFAULTS, KEYS, parseConfigForm, readConfig, savedForm, serverFlags, shownPath, updateConfig, type Config, type ConfigKey } from "./config.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -37,6 +37,7 @@ import { ensurePanel, otherPanel } from "./panel-process.ts";
 import { startSession } from "./sessions.ts";
 import { readCodeLink } from "./project.ts";
 import { effective, settingsProblem, shownSettingsPath } from "./project-settings.ts";
+import { issueRepo } from "./projects.ts";
 import { agentList, agentSummary, agentText, codeName, findAgent, libraryRead, promptName, selectSquad, today, VERSION, type Found, type SquadDepartment } from "./prompt.ts";
 import { lang, T } from "./texts/index.ts";
 import { fetchLatest, installKind, isNewer, launcherLatest, registryUrl, updateMessage } from "./update.ts";
@@ -108,6 +109,8 @@ const withPanel = inEffect.panel.value;
 const panelOn = inEffect.panel.from === "project" ? `aigentrica-mcp projects panel ${inEffect.panel.project} on` : "aigentrica-mcp panel --on";
 const withUpdateCheck = inEffect.updateCheck.value;
 const withHistory = inEffect.history.value;
+// F172-13: read at startup, so a change applies from the next session; with it on, agent id → name of its subagent.
+const subagents = inEffect.subagents.value ? new Map([...subagentIds(full, subagentsDir(lang))].map(([name, id]) => [id, name])) : undefined;
 
 let catalog: SquadDepartment[];
 try {
@@ -332,6 +335,7 @@ const server = new McpServer(
       panel: panel ? "on" : panelOff ? "off" : "none",
       report: Boolean(history),
       code: codeAtStart(),
+      subagents: subagents !== undefined,
     }),
   },
 );
@@ -398,7 +402,8 @@ function remind<T extends ToolResult>(result: T, ...extra: (string | undefined)[
 }
 
 // F165: the report is asked for only when it is kept.
-const textOptions = () => ({ report: Boolean(history) });
+// F170 (R42): read from the registry at every call, so a change of repository applies to the session already open.
+const textOptions = () => ({ report: Boolean(history), issues: issueRepo() ?? null, subagents: subagents !== undefined });
 
 // F41-01: the departments for which this session already received whole common rules and library index. A stdio
 // server lives as long as the session; subagents and contexts after /compact ask for them with full_rules.
@@ -464,7 +469,7 @@ server.registerTool(
   },
   async ({ department }) => {
     const setup = await firstCall();
-    return remind({ content: [{ type: "text", text: agentList(catalog, department) }] }, setup);
+    return remind({ content: [{ type: "text", text: agentList(catalog, department, subagents) }] }, setup);
   },
 );
 

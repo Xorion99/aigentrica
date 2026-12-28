@@ -3,9 +3,6 @@ import { Fragment, useId, useState, type KeyboardEvent, type ReactNode } from "r
 import type { DesignView, RevisionState, RouteGroup } from "../../../../mcp/src/design.ts";
 import { deviceName, ICON, ProjectBadge, S, StateBadge } from "@/components/studio/common";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { LayoutTemplateIcon } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { studioLink } from "@/lib/route";
 import { currentRevision, stateOf, type Device, type Version } from "@/lib/studio";
@@ -17,17 +14,11 @@ export function Layers({
   project,
   selected,
   onPick,
-  onReview,
-  section,
 }: {
   list: DesignView[];
   project: DesignView | undefined;
   selected: Version | undefined;
   onPick: (v: Version) => void;
-  /** F153-14: in the Dev Room a revision waiting opens the full-window studio on it. */
-  onReview?: ((v: Pick<Version, "id" | "device">, n: number) => void) | undefined;
-  /** F154-04: in the Dev Room, under the «Projects» section's own title; choosing a project shows its prototypes. */
-  section?: boolean;
 }) {
   const base = useId();
   const groups = project && "design" in project ? project.routes : [];
@@ -104,13 +95,13 @@ export function Layers({
   return (
     <div className="flex flex-col gap-4 p-3">
       <nav aria-labelledby={`${base}projects`} className="flex flex-col gap-1">
-        <p id={`${base}projects`} className={cn("eyebrow px-2", section && "sr-only")}>
+        <p id={`${base}projects`} className="eyebrow px-2">
           {t.design.projects}
         </p>
         {list.map((v) => (
           <a
             key={v.id}
-            href={studioLink({ design: v.id, ...(section ? { canvas: "prototype" } : {}) })}
+            href={studioLink({ design: v.id })}
             aria-current={v === project ? "true" : undefined}
             className="flex min-h-8 items-center justify-between gap-2 rounded-md px-2 py-1 text-body-sm no-underline outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current]:bg-accent aria-[current]:font-medium max-lg:min-h-10"
           >
@@ -149,7 +140,6 @@ export function Layers({
                           n={screen && currentRevision(screen)?.n}
                           state={stateOf(view, v.id)}
                           extra={offPlanName}
-                          onReview={onReview && ((n) => onReview(v, n))}
                         />,
                         item.key === selectedKey,
                       )}
@@ -185,10 +175,8 @@ export function Layers({
                                 <VersionRow
                                   device={v.device}
                                   name={deviceName(v.device)}
-                                  label={`${screen?.name ?? v.id}, ${deviceName(v.device)}`}
                                   n={screen && currentRevision(screen)?.n}
                                   state={stateOf(view, v.id)}
-                                  onReview={onReview && ((n) => onReview(v, n))}
                                 />,
                                 key === selectedKey,
                               )}
@@ -209,26 +197,18 @@ export function Layers({
   );
 }
 
-/**
- * `onReview` (F153-14): a revision in review gets a button to the full-window studio. Inside a tree item it is out of the
- * Tab order: from the keyboard the row selects the same revision and the bar's «Design Studio» opens it.
- */
 function VersionRow({
   device,
   name,
-  label = name,
   n,
   state,
   extra,
-  onReview,
 }: {
   device: Device;
   name: string;
-  label?: string;
   n: number | undefined;
   state: RevisionState | "toDo";
   extra?: ReactNode;
-  onReview?: ((n: number) => void) | undefined;
 }) {
   const Icon = ICON[device];
   return (
@@ -240,27 +220,6 @@ function VersionRow({
       </span>
       {n !== undefined && <span className="font-mono text-label-sm text-muted-foreground">R{n}</span>}
       <StateBadge state={state} />
-      {onReview && n !== undefined && state === "in_review" && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                tabIndex={-1}
-                aria-label={t.devroom.reviewIn(n, label)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onReview(n);
-                }}
-              />
-            }
-          >
-            <LayoutTemplateIcon aria-hidden className="text-warn" />
-          </TooltipTrigger>
-          <TooltipContent>{t.devroom.reviewIn(n, label)}</TooltipContent>
-        </Tooltip>
-      )}
     </>
   );
 }

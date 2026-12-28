@@ -8,7 +8,10 @@ import type { Terminal } from "@xterm/xterm";
 import { ChevronDownIcon, Maximize2Icon, Minimize2Icon, PlusIcon, SquareTerminalIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CopyButton } from "@/components/common";
-import { DevRoomAnnouncer, DevRoomStrip, EmbeddedStudio, QuestionsColumn, StudioSheet } from "@/components/devroom";
+import { DevRoomAnnouncer, DevRoomStrip, EmbeddedStudio, StudioSheet } from "@/components/devroom";
+import { DevRoomColumn } from "@/components/devroom-tabs";
+import { PreviewSheet } from "@/components/studio/preview";
+import { PreviewButton } from "@/components/studio/preview-button";
 import { usePanelContext } from "@/components/panel-context";
 import { ResumeNewProject } from "@/components/resume-new-project";
 import { AppBrief } from "@/components/studio/app";
@@ -1054,7 +1057,12 @@ export function DevRoom() {
       <ResumeNewProject className="border-b px-3 py-1.5" />
     </>
   );
-  const studio = <StudioSheet />;
+  const studio = (
+    <>
+      <StudioSheet />
+      {isWide && <PreviewSheet />}
+    </>
+  );
   // From 1024 px two columns (F154, the user's choice 2026-12-24): on the left, 2/3, the studio above the terminals (with
   // «Design Studio» in its bar; not while the terminals are maximised), on the right, 1/3, the questions at full height.
   // Below 1024 px a bar with «Design Studio» and the strip (§7).
@@ -1082,7 +1090,7 @@ export function DevRoom() {
               </div>
               <div className="p-4">{body}</div>
             </div>
-            <QuestionsColumn />
+            <DevRoomColumn />
           </div>
         </>
       ) : (
@@ -1122,6 +1130,7 @@ export function DevRoom() {
                   {isWide && !above && (
                     <>
                       <AppBrief />
+                      <PreviewButton />
                       <StudioButton size="sm" />
                     </>
                   )}
@@ -1148,7 +1157,7 @@ export function DevRoom() {
             />
           </div>
         </section>
-        {isWide && <QuestionsColumn />}
+        {isWide && <DevRoomColumn />}
       </div>
       {studio}
     </>

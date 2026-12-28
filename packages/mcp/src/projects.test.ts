@@ -1,12 +1,14 @@
 // Registry of projects (F140-03): format, permissions, refusals, versions, lock and the `projects` command, on a
 // temporary home with made-up folders. No test touches the real ~/.aigentrica.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { historyDir, projectKey } from "./history.ts";
-import { addProject, dataDir, questionsDir, readRegistry, registryPath, rootProblem, runProjects, tokenExpiry, tokenLink, updateRegistry } from "./projects.ts";
+import { addProject, dataDir, issueRepo, linkGitHub, questionsDir, readRegistry, registryPath, rootProblem, runProjects, shellArg, tokenExpiry, tokenLink, updateRegistry } from "./projects.ts";
+import { T } from "./texts/index.ts";
 
 // F140-09: the native call, as realRoot: on Windows the temporary folder can have an 8.3 name.
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "aigentrica-projects-")));
@@ -267,6 +269,7 @@ test("F141-04: projects github sets and removes the repositories; version 2 only
   for (const args of [
     ["github", "demo"],
     ["github", "demo", "--state", "owner/state"],
+    ["github", "demo", "--remove", "--code", "owner/code"],
     ["github", "demo", "--remove", "--state", "owner/state"],
     ["github", "--state", "owner/state", "--code", "owner/code"],
     ["github", "demo", "--state", "owner/..", "--code", "owner/code"],
@@ -309,10 +312,64 @@ test("F143-02: projects github prints steps 3–5 with the prefilled token link,
   assert.deepEqual((readRegistry(home) as { projects: { github?: unknown }[] }).projects[0]!.github, { state: "acme/demo-state", code: "Acme/demo" });
 });
 
+test("F170 (C1, C2, C10): --code alone is a single repository, named once; a change says what stays in the one before", async () => {
+  const { home, root } = place();
+  assert.equal((await run(["add", root, "--name", "demo"], home, temp)).code, 0);
+  const saved = () => (readRegistry(home) as { projects: { github?: unknown }[] }).projects[0]!.github;
+  const one = await run(["github", "demo", "--code", "acme/demo"], home, temp);
+  assert.equal(one.code, 0, one.err);
+  assert.deepEqual(saved(), { state: "acme/demo", code: "acme/demo" });
+  assert.doesNotMatch(one.out, /acme\/demo (e|and) acme\/demo/);
+  assert.ok(!one.out.includes(T.projects.githubMoved("acme/demo")), "nothing linked before");
+  // GitHub ignores the case: one repository, written one way.
+  const same = await run(["github", "demo", "--state", "Acme/Demo", "--code", "acme/demo"], home, temp);
+  assert.deepEqual(saved(), { state: "acme/demo", code: "acme/demo" });
+  assert.ok(!same.out.includes(T.projects.githubMoved("acme/demo")));
+  const two = await run(["github", "demo", "--state", "acme/demo-state", "--code", "acme/demo"], home, temp);
+  assert.ok(two.out.includes(T.projects.githubMoved("acme/demo")));
+  assert.deepEqual(saved(), { state: "acme/demo-state", code: "acme/demo" });
+});
+
+test("F170 (R42, C6): the repository for the issues is the registry's, from the project's folder, one inside it or the code of its support folder", () => {
+  const { home, root, other } = place();
+  const inner = join(root, "packages", "app");
+  mkdirSync(inner, { recursive: true });
+  const code = join(other, "src");
+  mkdirSync(code);
+  assert.equal(issueRepo(home, root), undefined, "no registry");
+  addProject(root, "a", home);
+  assert.equal(issueRepo(home, root), undefined, "registered, not linked");
+  linkGitHub(home, "a", { state: "acme/a-state", code: "acme/a" });
+  assert.deepEqual([issueRepo(home, root), issueRepo(home, inner)], ["acme/a-state", "acme/a-state"]);
+  assert.equal(issueRepo(home, code), undefined, "a folder of nobody");
+  writeFileSync(join(root, "aigentrica.json"), JSON.stringify({ code: other }));
+  assert.equal(issueRepo(home, code), "acme/a-state", "the code of the support folder");
+  addProject(other, "b", home);
+  assert.equal(issueRepo(home, code), "acme/a-state", "registered too, without repositories of its own");
+  linkGitHub(home, "b", { state: "acme/b", code: "acme/b" });
+  assert.equal(issueRepo(home, code), "acme/b", "its own repository comes first");
+  linkGitHub(home, "b", undefined);
+  const second = join(temp, `second${n}`);
+  mkdirSync(second);
+  writeFileSync(join(second, "aigentrica.json"), JSON.stringify({ code: other }));
+  addProject(second, "c", home);
+  linkGitHub(home, "c", { state: "acme/c", code: "acme/c" });
+  assert.equal(issueRepo(home, code), undefined, "two support folders for the same code: no name");
+  assert.equal(issueRepo(home, join(temp, "missing")), undefined);
+});
+
 test("F141-04: a repository that is not owner/repo makes the registry invalid", () => {
   const { home, root } = place();
   mkdirSync(dataDir(home), { mode: 0o700 });
   const project = { id: projectKey(root), name: "a", root, addedAt: "2026-12-20T10:00:00Z", github: { state: "owner/..", code: "owner/code" } };
   writeFileSync(registryPath(home), JSON.stringify({ version: 2, packageVersion: "2.9.0", projects: [project] }), { mode: 0o600 });
   assert.deepEqual(readRegistry(home), { error: "invalid" });
+});
+
+test("a name in a command to copy is one argument and never runs (SEC-172-01)", { skip: !posix }, () => {
+  for (const value of ["plain", "two words", "a$(id)b", "a`id`b", 'q"; id; "', "it's", "it's $(id)", "end\\", "a!b"])
+    for (const shell of ["/bin/sh", "/bin/bash"]) assert.equal(execFileSync(shell, ["-c", `printf %s ${shellArg(value, "linux")}`], { encoding: "utf8" }), value, value);
+  assert.equal(shellArg("/tmp/two words", "linux"), '"/tmp/two words"', "as before when nothing in it is read by a shell");
+  assert.equal(shellArg("C:\\two words", "win32"), '"C:\\two words"');
+  assert.equal(shellArg("a$(id)", "win32"), '"a`$(id)"');
 });

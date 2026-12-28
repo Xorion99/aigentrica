@@ -135,3 +135,7 @@ Every completed phase of the AIgentrica plan with the lessons that use it as an 
 | F166 | safety |
 | F167 | no new concept |
 | F168 | no new concept |
+| F169 | no new concept |
+| F170 | no new concept |
+| F171 | no new concept |
+| F172 | no new concept |

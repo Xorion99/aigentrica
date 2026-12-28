@@ -14,6 +14,9 @@ import {
   levelAbove,
   levelBelow,
   missingReason,
+  expiredReviews,
+  openRequest,
+  reviewOf,
   pendingReviews,
   projectState,
   scaleOf,
@@ -58,6 +61,26 @@ test("studio: the project's state comes from its screens, the plan's included", 
   assert.equal(projectState(project("p", { a: approved }, [group("/a", ["a", "mobile"])])), "approved");
   assert.equal(projectState(project("p", { a: approved }, [group("/a", ["a", "mobile"], ["b", "desktop", true])])), "generated", "a planned screen still to do");
   assert.equal(projectState(project("p", { a: screen("A", "mobile", "rejected") }, [group("/a", ["a", "mobile"])])), "generated");
+});
+
+test("studio: the open design request, its screen and the expired ones (F169-03)", () => {
+  const review = { id: "a", design: { action: "review" as const, project: "shop", screen: "list", revision: 2 } };
+  const notice = { id: "b", design: { action: "notice" as const, project: "shop" } };
+  const old = { id: "c" };
+  const requests = [review, notice];
+  assert.equal(openRequest(requests, undefined)?.id, "a", "the oldest");
+  assert.equal(openRequest(requests, "b")?.id, "b");
+  assert.equal(openRequest(requests, "gone")?.id, "a");
+  assert.equal(openRequest(requests, "none"), undefined, "closed by the user");
+  assert.deepEqual(reviewOf(list, review), { design: "shop", screen: "list", name: "List", n: 2, device: "desktop" });
+  assert.equal(reviewOf(list, notice), null);
+  assert.equal(reviewOf(list, { ...review, design: { ...review.design, revision: 9 } }), null, "a revision not there");
+  assert.equal(reviewOf(list, { ...review, design: { ...review.design, project: "broken" } }), null);
+  assert.equal(reviewOf(list, { ...review, design: { ...review.design, screen: "constructor" } }), null, "not a screen of its own (SEC-169-01)");
+  assert.deepEqual(expiredReviews(list, [notice], []).map((r) => r.screen), ["list"], "in review, and nobody waits");
+  assert.deepEqual(expiredReviews(list, [review], []), []);
+  assert.deepEqual(expiredReviews(list, [], ["shop/list/2"]), [], "just answered here");
+  assert.deepEqual(expiredReviews(list, [old], []), [], "an older session does not say its screen");
 });
 
 test("studio: a screen shows its approved revision, else the last; without any it is to do", () => {

@@ -1,4 +1,4 @@
-// F166-04: a project's own squad and panel, in ~/.aigentrica/project-settings.json, and the one place that says which
+// F166-04: a project's own squad and panel and, since F172-13, «Agents as subagents», in ~/.aigentrica/project-settings.json, and the one place that says which
 // value is in effect and where it comes from: the project, the option of the registered command, the common settings,
 // the default. A file of its own and not projects.json: a version before F166 refuses a whole registry with a key it does
 // not know. Keyed by the registry's id, without paths, names or owners (PRIV-166-01); nothing is read from the project's
@@ -19,7 +19,7 @@ export const MAX_SETTINGS_BYTES = 100_000;
 export const shownSettingsPath = `~/.aigentrica/${SETTINGS_FILE}`;
 
 /** A missing entry follows the common value; `agents: ""` is every agent, an exception like any other. */
-const EntrySchema = z.strictObject({ agents: z.string().max(MAX_AGENTS).optional(), panel: z.boolean().optional() });
+const EntrySchema = z.strictObject({ agents: z.string().max(MAX_AGENTS).optional(), panel: z.boolean().optional(), subagents: z.boolean().optional() });
 const FileSchema = z.strictObject({
   version: z.literal(1),
   projects: z.record(z.string().regex(KEY), EntrySchema).refine((projects) => Object.keys(projects).length <= MAX_PROJECTS),
@@ -84,6 +84,9 @@ function commonConfig(home: string): Config | null {
   return read && "config" in read ? read.config : null;
 }
 
+/** F172-13: the common value of «Agents as subagents», which a new project's files follow. */
+export const commonSubagents = (home: string) => commonConfig(home)?.subagents ?? DEFAULTS.subagents;
+
 export type Source = "project" | "command" | "common" | "default";
 /** `project`: the id of the registered project that decided, the folder's own or the closest one above it. */
 type InEffect<V> = { value: V; from: Exclude<Source, "project"> } | { value: V; from: "project"; project: string };
@@ -104,7 +107,7 @@ export function effective(home: string, flags: Partial<Config>, root?: string, g
   }
   const inEffect = (key: ConfigKey): InEffect<unknown> => {
     for (const { id, lang } of above) {
-      const value = key === "lang" ? lang : key === "agents" || key === "panel" ? saved[id]?.[key] : undefined;
+      const value = key === "lang" ? lang : key === "agents" || key === "panel" || key === "subagents" ? saved[id]?.[key] : undefined;
       if (value !== undefined && (key !== "agents" || goodSquad(value as string))) return { value, from: "project", project: id };
     }
     if (flags[key] !== undefined) return { value: flags[key], from: "command" };

@@ -2,6 +2,83 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.28.0 — 2026-12-28
+
+### Added
+- **Four states for the findings, the same as a GitHub issue**: open, completed, not planned, duplicate. Accepted, excluded and copied findings no longer look like findings still to fix. Your files do not change: «resolved» and «closed» still count as completed. F172.
+- **The state of a finding comes from its issue**, when the project is linked to GitHub: close it or reopen it there and the panel follows. A finding is matched by its id at the start of the issue's title, or by the issue it cites. F172.
+- **Findings on GitHub with one approval.** In Findings, choose a phase or an audit and bring all its open findings, or one at a time from the inspector. There you can also close an issue, saying why, or reopen it. F172.
+- **Agents as subagents**, a new choice in the Common settings, for every project, or in the settings of one: the specialists work as Claude Code subagents, each with its recommended model, and the director stays in the conversation. It is off until you turn it on. F172.
+- If a project lacks the subagents' files, the panel lists them and adds them after your confirmation. It never changes a file that is already there. F172.
+- `aigentrica-mcp projects subagents <name or id> <on|off|common>`, and `status` and `doctor` say what is in effect and how many files are missing. F172.
+
+### Changed
+- The Findings view opens on the open findings, with a filter for the status and one for the phase or the audit they come from. A finding written in both a phase and an audit is one row. F172.
+- Findings of a phase have an id too, for example `F4-R1`, with their state in the brackets. `check` suggests the first free id, and warns about states outside the list and about findings that differ between the files and GitHub. F172.
+- For a project linked to GitHub the panel also reads the issues without a milestone, up to 2,000: title, state, address and author's role. Beyond that, the states are those of the files, with a notice. F172.
+
+### Fixed
+- An issue closed as a duplicate counted as a task done: it is now cancelled. F172.
+- After an approved write, «Refresh» always reads GitHub again: it could take up to 5 minutes to show. F172.
+- The command to copy with the name or the path of a project no longer runs what is hidden in the name of a folder, for example `$(…)`. F172.
+- On a phone, long lines no longer leave the approval window. F172.
+
+## 2.27.0 — 2026-12-28
+
+### Added
+- **A whole phase on GitHub with one approval.** In the Plan, «Bring the phase to GitHub» creates its milestone, with the goal and the link to the phase file, the missing labels, the issues of the open tasks and their dependencies. Before writing you see every text and every line. F171.
+- **You can resume.** If GitHub stops halfway, the panel says how much was written and how long to wait. «Resume» adds only what is missing. F171.
+- **Every task is visible, on GitHub or not.** A task without its issue is read from the phase file and marked «Only in the file» in the Plan, the Backlog, the Kanban and the inspector. F171.
+- **`check` compares the two copies**: it says when a task has one state in the file and another on GitHub, and which backlog rows can be removed. The agent asks you once per phase whether to remove them. F171.
+- If the write token is missing or expired, the Plan says so and takes you to System › GitHub. F171.
+
+### Changed
+- A milestone created from the panel also has the goal of the phase, and each issue the link to the phase file. They go only to your private repository, after your approval. F171.
+- Dependencies are read with one call every 100 tasks, no longer one for each task: large projects are read sooner. F171.
+
+### Fixed
+- A phase of the plan not yet on GitHub looked empty in the panel. F171.
+- Right after a write, GitHub takes a few seconds to list what was created: the panel no longer offers it again. F171.
+
+## 2.26.0 — 2026-12-27
+
+### Added
+- **One repository or two, you choose.** Tasks and findings can be kept on GitHub in the code's own repository, if it is private, or in a separate one, always private. The choice is the same in «New project», in the Common settings, in System › GitHub and in `projects github`, where `--state` is now optional. F170.
+- **The agents know where to open issues.** With every agent they receive the name of the repository chosen for the project, and the rule not to open issues elsewhere or in a public repository. F170.
+- **You see where tasks and findings go**: in System › GitHub, in the project's settings, in `doctor` and before every write. F170.
+- **Before you change repository**, the panel checks that the new one is private and says how many issues stay open in the previous one. It does not move them. F170.
+- **A project registered twice**, once with the folder of the plan and once with that of the code: `doctor` and the Workspace say so and give the command to keep only one. F170.
+
+### Changed
+- In a single repository, milestones without a phase id, such as `v1.0`, and their issues are ignored: `check` no longer calls them errors. F170.
+- «New project» also links a single private repository to AIgentrica. With a public one it says why it does not: tasks and findings stay in `plan/` and `audit/`, where anyone can read them. F170.
+- «Link the repositories» is now «Link to GitHub». F170.
+
+### Fixed
+- After a change of repository the panel could show the state of the previous one for up to 5 minutes. F170.
+- With a public repository AIgentrica reads only its visibility and stops: before, `doctor` and the writes also read labels, milestones and issues before refusing it. F170.
+
+Projects already linked stay as they are.
+
+## 2.25.0 — 2026-12-27
+
+### Added
+- **Designs are approved in the Design Studio.** A new tab, «To approve», has the design requests of the project's agents. Choose one and its screen and revision are on the canvas, with approve, ask for changes or reject beside it. On a phone the form opens from the bottom, with the screen still in view. F169.
+- **The «Design Studio» button says when there is something to approve**: it changes colour, shows how many requests wait and takes you to the oldest. The notice of a new request has a link that leads there. F169.
+- **Expired requests.** When an agent is no longer waiting for your answer, the studio says so and gives you the sentence to get the request back. F169.
+- **Conversation and Decisions in the Dev Room**, in two tabs beside the agents' questions: the last 10 messages of the live sessions, the decisions to make and your last 5 answers. F169.
+- **Full-view preview.** «Full view», on the Dev Room's canvas, opens your app, the prototype or both at their real size over the whole window. The terminals go on. From 1024 px up. F169.
+- **The `ask_user_design` tool**, with which agents ask for reviews, imports from Stitch, the Stitch notice and the authorisation to develop. `design` still accepts those actions, so your projects' `AGENTS.md` does not need changes. F169.
+
+### Changed
+- **The Dev Room is for development.** Projects and routes are only in the Design Studio; under «View» a line says which screen and revision you are looking at. F169.
+- A design request in Operations, the Dev Room, «Needs you» and an agent's details is a row that opens the studio, no longer a form. F169.
+- «Connect» is an icon on the same line as the port. F169.
+
+### Fixed
+- **A design request answered with only a note was lost**: the panel said it was sent, but the agent got no answer. Now an option is needed, and the panel says so. F169.
+- With a side panel open, the notices can be reached and closed from the keyboard. F169.
+
 ## 2.24.0 — 2026-12-27
 
 ### Added

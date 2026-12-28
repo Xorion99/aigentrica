@@ -1,13 +1,15 @@
 // System › «This project's settings» (F166-07): the language, squad and panel of the open project over the common ones,
-// each with what is in effect and where it comes from, and its Stitch key. Every choice is saved at once; the first one,
+// each with what is in effect and where it comes from, and its Stitch key; since F172-14 also «Agents as subagents». Every choice is saved at once; the first one,
 // «Common value (…)», takes the project's own value away (R3). Design and texts: aigentrica-state docs/f166-design.md §2, §5.
 import { LockIcon, TriangleAlertIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Inline } from "@/components/common";
 import { FieldError, HINT, ids, Reveal } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
+import { focusGitHub } from "@/components/github-token";
 import { usePanelContext } from "@/components/panel-context";
 import { StitchKey } from "@/components/stitch";
+import { SubagentFiles, SubagentsUse } from "@/components/subagents";
 import { toast } from "@/components/toaster";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,7 +24,7 @@ import { currentProject, href } from "@/lib/route";
 import { optionOf } from "@/lib/settings";
 import type { ProjectSettingsView } from "../../../mcp/src/settings-api.ts";
 
-type Entry = "lang" | "agents" | "panel";
+type Entry = "lang" | "agents" | "panel" | "subagents";
 
 /** «In effect: …»: the value and, in words, where it comes from (R4); the lock when an option of the command decides. */
 function InEffect({ id, entry, view, text, mono }: { id: string; entry: Entry; view: ProjectSettingsView[Entry]; text: string; mono: boolean }) {
@@ -38,10 +40,10 @@ function InEffect({ id, entry, view, text, mono }: { id: string; entry: Entry; v
 }
 
 /** One entry: name, help and what is in effect on the left, the choices on the right, what goes with it below. */
-function Row({ entry, view, label, help, text, mono = false, choice, options, onChoose, children }: { entry: Entry; view: ProjectSettingsView[Entry]; label: string; help: string; text: string; mono?: boolean; choice: string; options: readonly (readonly [value: string, label: string])[]; onChoose: (value: string) => void; children?: ReactNode }) {
+function Row({ entry, view, label, help, text, mono = false, choice, options, describedBy, onChoose, children }: { entry: Entry; view: ProjectSettingsView[Entry]; label: string; help: string; text: string; mono?: boolean; choice: string; options: readonly (readonly [value: string, label: string])[]; describedBy?: string | undefined; onChoose: (value: string) => void; children?: ReactNode }) {
   const base = useId();
   return (
-    <div className="grid items-start gap-x-6 gap-y-2 py-3.5 lg:grid-cols-[minmax(0,1fr)_auto]">
+    <div data-entry={entry} className="grid items-start gap-x-6 gap-y-2 py-3.5 lg:grid-cols-[minmax(0,1fr)_auto]">
       <div className="flex min-w-0 flex-col gap-0.5">
         <p id={`${base}-label`} className="text-title-md font-medium">
           {label}
@@ -51,7 +53,7 @@ function Row({ entry, view, label, help, text, mono = false, choice, options, on
         </p>
         <InEffect id={`${base}-now`} entry={entry} view={view} text={text} mono={mono} />
       </div>
-      <ToggleGroup aria-labelledby={`${base}-label`} aria-describedby={`${base}-help ${base}-now`} variant="outline" size="sm" value={[choice]} onValueChange={(v) => v[0] && onChoose(String(v[0]))} className="max-w-full flex-wrap">
+      <ToggleGroup aria-labelledby={`${base}-label`} aria-describedby={ids(`${base}-help`, `${base}-now`, describedBy)} variant="outline" size="sm" value={[choice]} onValueChange={(v) => v[0] && onChoose(String(v[0]))} className="max-w-full flex-wrap">
         {options.map(([value, name]) => (
           <ToggleGroupItem key={value} value={value} className="max-w-full" lang={entry === "lang" && value !== "common" ? value : undefined}>
             <span className="truncate">{name}</span>
@@ -117,7 +119,8 @@ function Entries({ name, view, reload }: { name: string; view: ProjectSettingsVi
   const p = t.projectSettings;
   const s = t.settings;
   const { refresh } = usePanelContext();
-  const { lang, agents, panel } = view;
+  const { lang, agents, panel, subagents } = view;
+  const use = useId();
   // «Only some» is chosen before it is saved: it opens the field.
   const [some, setSome] = useState(false);
 
@@ -135,7 +138,7 @@ function Entries({ name, view, reload }: { name: string; view: ProjectSettingsVi
     toast(p.notSaved(reply.text || t.noResponse));
     return "";
   };
-  const own = (entry: "agents" | "panel", value: string | boolean | null) => save(entry, "/api/projects/settings", { [entry]: value });
+  const own = (entry: "agents" | "panel" | "subagents", value: string | boolean | null) => save(entry, "/api/projects/settings", { [entry]: value });
 
   const squad = (value: string) => value || s.allAgents;
   const onOff = (on: boolean) => (on ? s.on : s.off);
@@ -191,7 +194,48 @@ function Entries({ name, view, reload }: { name: string; view: ProjectSettingsVi
           </Reveal>
         )}
       </Row>
+      <Row
+        entry="subagents"
+        view={subagents}
+        label={s.form.subagents}
+        help={s.form.subagentsHelp}
+        text={onOff(subagents.value)}
+        choice={subagents.own === null ? "common" : subagents.own ? "on" : "off"}
+        options={[["common", p.follow(onOff(subagents.common))], ["on", s.on], ["off", s.off]]}
+        describedBy={subagents.files ? use : undefined}
+        onChoose={(v) => void own("subagents", v === "common" ? null : v === "on")}
+      >
+        {subagents.files && (
+          <Reveal>
+            <div className="flex flex-col gap-2">
+              <p id={use} className="text-body-sm">
+                <SubagentsUse squad={agents.value} />
+              </p>
+              <SubagentFiles name={name} files={subagents.files} reload={reload} />
+            </div>
+          </Reveal>
+        )}
+      </Row>
     </>
+  );
+}
+
+/** F170 (R45): where the tasks and findings go, read only: it is changed in the GitHub card, on the same page. */
+function Destination() {
+  const p = t.projectSettings;
+  const { state } = usePanelContext();
+  if (!state?.source) return null;
+  const { repo, code } = state.source;
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 py-3.5">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="text-title-md font-medium">{p.destination}</p>
+        <p className="text-body-sm wrap-anywhere">{repo && code ? t.ghToken.repos(repo, code) : t.ghToken.notLinked}</p>
+      </div>
+      <Button variant="link" size="sm" className="px-0" onClick={focusGitHub}>
+        {p.toGitHub}
+      </Button>
+    </div>
   );
 }
 
@@ -232,6 +276,7 @@ export function ProjectSettings() {
                 </Alert>
               )}
               <Entries name={project.name} view={view.data} reload={view.reload} />
+              <Destination />
               <StitchKey name={project.name} />
             </div>
           )}

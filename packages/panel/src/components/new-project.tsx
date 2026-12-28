@@ -1,15 +1,14 @@
 // «New project» (F161-06), the second tab of «Add project»: the form, checked by the server, which writes nothing; then the
 // Dev Room with the commands to copy. Design, answers and texts: aigentrica-state docs/f161-design.md §2, §5 and §6.
-import { TriangleAlertIcon } from "lucide-react";
+import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { NewProject } from "../../../mcp/src/new-project.ts";
 import type { Common } from "../../../mcp/src/common-settings.ts";
 import type { SettingsView } from "../../../mcp/src/settings-api.ts";
-import { Choices, FieldError, HINT, ids, OFF, Reveal } from "@/components/form-parts";
+import { Choices, FieldError, HINT, ids, OFF, RepoChoice, Reveal } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import { FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -179,6 +178,8 @@ function GitHubFields({ state }: { state: State }) {
   const { form, set } = state;
   const visibility = fieldId("visibility");
   const stateRepo = fieldId("stateRepo");
+  // F170 (C3): one public repository is not linked, so its issues are not used.
+  const unused = form.visibility === "public" && !form.stateRepo;
   return (
     <FieldSet className="gap-5 pt-1">
       <FieldLegend className="sr-only">GitHub</FieldLegend>
@@ -210,14 +211,16 @@ function GitHubFields({ state }: { state: State }) {
         </div>
       </div>
       <div className="flex flex-col gap-3">
-        <div className="flex items-start gap-2.5">
-          <Checkbox id={stateRepo} aria-describedby={`${stateRepo}-help`} checked={form.stateRepo} onCheckedChange={(on) => set({ stateRepo: on })} className={cn("mt-0.5", CONTROL)} />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <FieldLabel htmlFor={stateRepo}>{s.stateRepo}</FieldLabel>
-            <p id={`${stateRepo}-help`} className={HINT}>
-              {s.stateRepoHelp}
-            </p>
-          </div>
+        <RepoChoice base={stateRepo} separate={form.stateRepo} describedBy={unused ? `${stateRepo}-public` : undefined} onChange={(separate) => set({ stateRepo: separate })} />
+        <div role="status">
+          {unused && (
+            <Reveal>
+              <Alert id={`${stateRepo}-public`} role="none">
+                <InfoIcon aria-hidden />
+                <AlertDescription className="text-foreground">{s.publicOne}</AlertDescription>
+              </Alert>
+            </Reveal>
+          )}
         </div>
         {form.stateRepo && (
           <Reveal>

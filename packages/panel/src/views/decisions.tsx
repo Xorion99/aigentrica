@@ -25,10 +25,10 @@ const TONE: Record<DecisionState, string> = {
 };
 
 /** The log with the project's answers (/api/decisions, F140-06). */
-type Log = DecisionLog & { answered: AnsweredQuestion[] };
+type Log = DecisionLog & { answered: (AnsweredQuestion & { session: string })[] };
 
 /** The log, read when the view opens and again when plan/ changes or a question of the project closes. */
-function useDecisions(at: string | undefined) {
+export function useDecisions(at: string | undefined) {
   const [result, setResult] = useState<{ log: Log | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

@@ -2,6 +2,83 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.28.0 — 2026-12-28
+
+### Nuovo
+- **Quattro stati per i rilievi, gli stessi di una issue di GitHub**: aperto, completato, non pianificato, duplicato. I rilievi accettati, esclusi o copiati non sembrano più da correggere. I tuoi file non cambiano: «risolto» e «chiuso» valgono ancora come completato. F172.
+- **Lo stato di un rilievo viene dalla sua issue**, se il progetto è collegato a GitHub: la chiudi o la riapri lì e il pannello la segue. Un rilievo si riconosce dal suo id all'inizio del titolo della issue, o dalla issue che cita. F172.
+- **I rilievi su GitHub con una sola approvazione.** In Rilievi scegli una fase o un audit e porta tutti i suoi rilievi aperti, oppure uno alla volta dall'ispettore. Lì puoi anche chiudere una issue, dicendo perché, o riaprirla. F172.
+- **Agenti come subagent**, una scelta nuova nelle Impostazioni comuni, per tutti i progetti, o in quelle di uno solo: gli specialisti lavorano come subagent di Claude Code, ognuno con il suo modello consigliato, e il direttore resta nella conversazione. È spenta finché non la accendi. F172.
+- Se a un progetto mancano i file dei subagent, il pannello li elenca e li aggiunge dopo la tua conferma. Non cambia mai un file che c'è già. F172.
+- `aigentrica-mcp projects subagents <nome o id> <on|off|common>`; `status` e `doctor` dicono che cosa vale e quanti file mancano. F172.
+
+### Cambiato
+- La vista Rilievi si apre su quelli aperti, con un filtro per lo stato e uno per la fase o l'audit da cui vengono. Un rilievo scritto sia in una fase sia in un audit è una riga sola. F172.
+- Anche i rilievi di una fase hanno un id, per esempio `F4-R1`, con lo stato fra le parentesi. `check` propone il primo id libero e avvisa degli stati fuori elenco e dei rilievi diversi fra i file e GitHub. F172.
+- Per un progetto collegato a GitHub il pannello legge anche le issue senza milestone, fino a 2.000: titolo, stato, indirizzo e ruolo dell'autore. Oltre, gli stati sono quelli dei file, con un avviso. F172.
+
+### Corretto
+- Una issue chiusa come duplicata contava come attività fatta: ora è annullata. F172.
+- Dopo una scrittura approvata «Aggiorna» rilegge sempre GitHub: prima potevano servire fino a 5 minuti per vederla. F172.
+- Il comando da copiare con il nome o il percorso di un progetto non esegue più ciò che è nascosto nel nome di una cartella, per esempio `$(…)`. F172.
+- Sul telefono le righe lunghe non escono più dalla finestra di approvazione. F172.
+
+## 2.27.0 — 2026-12-28
+
+### Nuovo
+- **Una fase intera su GitHub con una sola approvazione.** In Piano, «Porta la fase su GitHub» crea la milestone, con l'obiettivo e il link al file di fase, le etichette mancanti, le issue delle attività aperte e le loro dipendenze. Prima di scrivere vedi ogni testo e ogni riga. F171.
+- **Si può riprendere.** Se GitHub si ferma a metà, il pannello dice quanto è stato scritto e quanto aspettare. «Riprendi» aggiunge solo ciò che manca. F171.
+- **Si vedono tutte le attività, su GitHub o no.** Un'attività senza issue si legge dal file di fase e ha il segno «Solo nel file» in Piano, Backlog, Kanban e ispettore. F171.
+- **`check` confronta le due copie**: dice quando un'attività ha uno stato nel file e un altro su GitHub, e quali righe del backlog si possono togliere. L'agente ti chiede una volta per fase se toglierle. F171.
+- Se il token di scrittura manca o è scaduto, il Piano lo dice e ti porta a Sistema › GitHub. F171.
+
+### Cambiato
+- Una milestone creata dal pannello ha anche l'obiettivo della fase, e ogni issue il link al file di fase. Vanno solo sul tuo repository privato, dopo la tua approvazione. F171.
+- Le dipendenze si leggono con una chiamata ogni 100 attività, non più una per attività: i progetti grandi si leggono prima. F171.
+
+### Corretto
+- Una fase del piano non ancora su GitHub sembrava vuota nel pannello. F171.
+- Subito dopo una scrittura GitHub impiega qualche secondo a elencare ciò che è stato creato: il pannello non lo ripropone più. F171.
+
+## 2.26.0 — 2026-12-27
+
+### Nuovo
+- **Un repository o due, scegli tu.** Attività e rilievi possono stare su GitHub nel repository del codice, se è privato, o in uno separato, sempre privato. La scelta è la stessa in «Nuovo progetto», nelle Impostazioni comuni, in Sistema › GitHub e in `projects github`, dove `--state` ora è facoltativo. F170.
+- **Gli agenti sanno dove aprire le issue.** Con ogni agente ricevono il nome del repository scelto per il progetto, e la regola di non aprirne altrove né in un repository pubblico. F170.
+- **Si vede dove vanno attività e rilievi**: in Sistema › GitHub, nelle impostazioni del progetto, in `doctor` e prima di ogni scrittura. F170.
+- **Prima di cambiare repository** il pannello controlla che quello nuovo sia privato e dice quante issue restano aperte in quello di prima. Non le sposta. F170.
+- **Un progetto registrato due volte**, una con la cartella del piano e una con quella del codice: `doctor` e il Workspace lo dicono e danno il comando per tenerne uno solo. F170.
+
+### Cambiato
+- In un repository solo, le milestone senza id di fase, come `v1.0`, e le loro issue si ignorano: per `check` non sono più errori. F170.
+- «Nuovo progetto» collega ad AIgentrica anche un repository solo, se è privato. Con uno pubblico dice perché non lo fa: attività e rilievi restano in `plan/` e `audit/`, dove li leggono tutti. F170.
+- «Collega i repository» ora si chiama «Collega a GitHub». F170.
+
+### Corretto
+- Dopo un cambio di repository il pannello poteva mostrare lo stato di quello di prima, fino a 5 minuti. F170.
+- Con un repository pubblico AIgentrica legge solo la visibilità e si ferma: prima `doctor` e le scritture leggevano anche etichette, milestone e issue prima di rifiutarlo. F170.
+
+I progetti già collegati restano come sono.
+
+## 2.25.0 — 2026-12-27
+
+### Nuovo
+- **Il design si approva in Studio Design.** Una scheda nuova, «Da approvare», ha le richieste di design degli agenti del progetto. Ne scegli una e hai la sua schermata e la sua revisione sulla tela, con accanto approva, chiedi modifiche o rifiuta. Sul telefono il modulo si apre dal basso, con la schermata ancora in vista. F169.
+- **Il pulsante «Studio Design» dice quando c'è qualcosa da approvare**: cambia colore, mostra quante richieste aspettano e ti porta alla più vecchia. L'avviso di una richiesta nuova ha un link che porta lì. F169.
+- **Richieste scadute.** Quando un agente non aspetta più la tua risposta, lo studio lo dice e ti dà la frase per riavere la richiesta. F169.
+- **Conversazione e Decisioni nella Dev Room**, in due schede accanto alle domande degli agenti: gli ultimi 10 messaggi delle sessioni accese, le decisioni da prendere e le tue ultime 5 risposte. F169.
+- **Anteprima a tutta vista.** «Tutta vista», sulla tela della Dev Room, apre la tua app, il prototipo o tutti e due a grandezza reale su tutta la finestra. I terminali continuano. Da 1024 px in su. F169.
+- **Il tool `ask_user_design`**, con cui gli agenti chiedono revisioni, import da Stitch, avviso su Stitch e autorizzazione a sviluppare. `design` accetta ancora quelle azioni, quindi gli `AGENTS.md` dei tuoi progetti non vanno cambiati. F169.
+
+### Cambiato
+- **La Dev Room serve a sviluppare.** Progetti e percorsi stanno solo in Studio Design; sotto «Vista» una riga dice quale schermata e revisione stai guardando. F169.
+- Una richiesta di design in Operazioni, nella Dev Room, in «Serve la tua attenzione» e nei dettagli di un agente è una riga che apre lo studio, non più un modulo. F169.
+- «Collega» è un'icona sulla stessa riga della porta. F169.
+
+### Corretto
+- **Una richiesta di design con la sola nota andava persa**: il pannello la dava per inviata, ma l'agente non riceveva la risposta. Ora serve un'opzione, e il pannello lo dice. F169.
+- Con un pannello laterale aperto, gli avvisi si raggiungono e si chiudono da tastiera. F169.
+
 ## 2.24.0 — 2026-12-27
 
 ### Nuovo

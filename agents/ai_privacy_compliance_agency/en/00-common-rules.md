@@ -5,7 +5,7 @@
 - Do not export, delete, transfer or test real personal data. Prefer synthetic data and test environments.
 - Do not access production without explicit authorisation.
 - Every conclusion must be supported by verifiable evidence; do not assume compliance.
-- Allowed statuses: `verified_compliant`, `non_compliant`, `partially_compliant`, `not_verifiable`, `not_applicable`.
+- Allowed outcomes of a control, in the report's matrix and at the start of the finding's `note`: `verified_compliant`, `non_compliant`, `partially_compliant`, `not_verifiable`, `not_applicable`.
 - `verified_compliant` holds only for the single control and for the evidence collected: never declare a project, a system or an organisation compliant as a whole. Findings are a supporting assessment, not a certification.
 - Cite the relevant GDPR articles and institutional sources, checking their version and applicability.
 - Where relevant, consider Italian law, the Italian Data Protection Authority (Garante Privacy) and the EDPB.
@@ -15,7 +15,7 @@
 - Minimise the data reported; never include passwords, tokens, API keys or unnecessary personal data.
 
 ## Standard findings format
-`id`, `area`, `title`, `status`, `severity`, `risk`, `references`, `evidence`, `gaps`, `recommendation`, `priority`, `suggested_owner`, `verification`.
+`id`, `area`, `title`, `status`, `severity`, `risk`, `references`, `evidence`, `gaps`, `recommendation`, `priority`, `suggested_owner`, `verification`, `note`.
 
 Priorities: `P0` immediate report to the owners; `P1` high risk; `P2` medium risk; `P3` non-urgent improvement.
 Fixes are recommendations: implementing them is the Software Agency's job after human approval.
@@ -26,6 +26,7 @@ Fixes are recommendations: implementing them is the Software Agency's job after 
 - Priorities common to all departments: P0 critical, P1 high, P2 medium, P3 low. In findings write only the code (e.g. P2), without added labels; the department descriptions say when to use them.
 - A P0 finding is reported to the user at once, without waiting for the end of the task.
 - If you work on a smaller model than the session's (for example Sonnet or Haiku in a subagent) and find a P0 or P1, or are unsure about a conclusion, say so in the report and propose a review by the department director or by a reviewer on Opus or Fable before it becomes final.
+- Status of a finding (`status`): only `open`, `completed` (fixed and verified, with the evidence), `not_planned` (risk accepted, excluded or not applicable, decided by the user) or `duplicate` (same problem as another finding). A new finding is `open`. Date, phase, reason and who decided go in `note`.
 - If you have verified evidence that another agent's finding is wrong, challenge it: add to that finding `challenges` with `by` (your id), `evidence` and `status: open`. Do not close or change the finding yourself: the director of the department that issued it proposes `accepted` or `rejected` with `decided_by` and `reason`, and the user confirms. A finding with an open challenge stays open.
 - The Chief, the Software Agency and the other departments mentioned in these rules are AIgentrica agents, not people in the user's organisation: decisions and approvals remain with the user or with the human owner they name.
 

@@ -11,8 +11,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, relative, sep } from "node:path";
 import type { History } from "./history.ts";
 import { askToOpen, openingAddress } from "./panel-open.ts";
-import { panelViewers, type PanelInfo } from "./panel-process.ts";
-import { askThroughFile, type QuestionKind } from "./questions.ts";
+import { panelReadsDesign, panelViewers, type PanelInfo } from "./panel-process.ts";
+import { askThroughFile, type DesignTarget, type QuestionKind } from "./questions.ts";
 import { lang, T } from "./texts/index.ts";
 
 export { parseAnswer } from "./questions.ts";
@@ -111,6 +111,8 @@ export interface Panel {
 export interface AskOptions {
   kind?: QuestionKind;
   expiresAt?: Date;
+  /** F169-02: what a design request is about; only for the kind `design`. */
+  design?: DesignTarget;
 }
 
 /** F140-05: where the session writes its question files. */
@@ -386,11 +388,11 @@ export function sessionPanel(
       if (reply === null || typeof reply === "string") return reply;
       return (await browser(reply.address)) ? "opened" : reply;
     },
-    ask(input, signal, { kind = "ask_user", expiresAt = new Date(Date.now() + 60 * 60_000) } = {}) {
+    ask(input, signal, { kind = "ask_user", expiresAt = new Date(Date.now() + 60 * 60_000), design } = {}) {
       const question = { ...input, id: randomUUID(), askedAt: new Date().toISOString() };
       const { id, header, question: text, options, multiple } = question;
       history?.append({ type: "question", qid: id, header, question: text, options: options.map(({ label, description }) => ({ label, description })), multiple });
-      return askThroughFile({ ...files, kind, expiresAt }, question, signal).then((answer) => {
+      return askThroughFile({ ...files, kind, expiresAt, design: design && panelReadsDesign(files.home) ? design : undefined }, question, signal).then((answer) => {
         history?.append({ type: "answer", qid: id, choices: answer.choices, note: answer.note });
         return answer;
       });

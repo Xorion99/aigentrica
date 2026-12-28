@@ -5,8 +5,9 @@ import { LockIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Failed, Inline } from "@/components/common";
 import { lastProject, usePanelContext } from "@/components/panel-context";
-import { Choices, FieldError, HINT, ids, OFF, Reveal } from "@/components/form-parts";
+import { Choices, FieldError, HINT, ids, OFF, RepoChoice, Reveal } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
+import { SubagentsUse } from "@/components/subagents";
 import { RestartButton } from "@/components/upgrade";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -26,7 +27,7 @@ import { discard, editEntry, fileProblem, loadSettings, saveSection, useSettings
 import { cn } from "@/lib/utils";
 
 const WHEN: Record<ConfigKey, "session" | "both" | "check" | "restart"> = {
-  lang: "both", agents: "session", updateCheck: "both", autoUpdate: "check", updateWaitHours: "check", panel: "session", history: "both", terminal: "restart",
+  lang: "both", agents: "session", subagents: "session", updateCheck: "both", autoUpdate: "check", updateWaitHours: "check", panel: "session", history: "both", terminal: "restart",
 };
 const SHOWN_ERRORS = 5;
 
@@ -37,11 +38,13 @@ function labelOf(id: SectionId, key: Key): string {
   const s = t.settings;
   if (id === "config") return s.form[key as ConfigKey];
   if (key === "rules") return s.rulesField;
-  return key === "lang" ? s.projectLang : s[key as Exclude<ProjectKey, "lang">];
+  if (key === "stateRepo") return t.repoChoice.title;
+  return key === "lang" ? s.projectLang : s[key as Exclude<ProjectKey, "lang" | "stateRepo">];
 }
 
 function valueText(id: SectionId, key: Key, value: Value): string {
   const s = t.settings;
+  if (key === "stateRepo") return value === true ? t.repoChoice.two : t.repoChoice.one;
   if (typeof value === "boolean") return value ? s.on : s.off;
   if (key === "lang") return value === "it" ? s.form.langNames[0]! : value === "en" ? s.form.langNames[1]! : s.eachTime;
   return value || (key === "agents" && value === "" ? s.allAgents : "—");
@@ -133,7 +136,9 @@ function ConfigEntry({ k, section, outcome }: { k: ConfigKey } & Omit<EntryProps
   const help = k === "agents" ? "" : k === "terminal" ? s.terminalHelp : s.form[`${k}Help`];
   const warning = noteOf(section, k);
   const radios = k === "lang" || k === "agents";
-  const describedBy = ids(error && `${base}-error`, help && `${base}-help`, `${base}-when`, warning && `${base}-note`);
+  // F172-14: what the subagents use, read before saving too.
+  const use = k === "subagents" && value === true;
+  const describedBy = ids(error && `${base}-error`, help && `${base}-help`, `${base}-when`, (warning || use) && `${base}-note`);
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-1", radios && why === undefined && "max-sm:grid-cols-1 max-sm:gap-y-2")}>
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -187,6 +192,16 @@ function ConfigEntry({ k, section, outcome }: { k: ConfigKey } & Omit<EntryProps
           </Note>
         </Reveal>
       )}
+      {use && (
+        <Reveal>
+          <div className="flex flex-col gap-1.5">
+            <Note id={`${base}-note`}>
+              <SubagentsUse squad={shown(section, "agents")} />
+            </Note>
+            <p className={HINT}>{s.subagentsFiles}</p>
+          </div>
+        </Reveal>
+      )}
     </div>
   );
 }
@@ -210,7 +225,7 @@ function ConfigEntries({ section, outcome, restart }: Omit<EntryProps, "id"> & {
   const entry = (k: ConfigKey) => <ConfigEntry key={k} k={k} section={section} outcome={outcome} />;
   return (
     <>
-      <Group legend={s.groups.agents}>{(["lang", "agents"] as const).map(entry)}</Group>
+      <Group legend={s.groups.agents}>{(["lang", "agents", "subagents"] as const).map(entry)}</Group>
       <Group legend={s.groups.updates}>
         {(["updateCheck", "autoUpdate", "updateWaitHours"] as const).map(entry)}
         <p className="text-body-sm">
@@ -265,7 +280,7 @@ function TextEntry({ k, section, outcome, help, mono = false, maxLength }: { k: 
   );
 }
 
-function CheckEntry({ k, section, help }: { k: "stateRepo" | "subagents" | "reminder" | "stopCheck"; section: Section; help: string }) {
+function CheckEntry({ k, section, help }: { k: "subagents" | "reminder" | "stopCheck"; section: Section; help: string }) {
   const base = fieldId("projects", k);
   const value = shown(section, k);
   if (section.file.state === "locked")
@@ -291,7 +306,7 @@ function CheckEntry({ k, section, help }: { k: "stateRepo" | "subagents" | "remi
   );
 }
 
-function ProjectEntries({ section, outcome }: Omit<EntryProps, "id">) {
+function ProjectEntries({ section, outcome, subagentsOn }: Omit<EntryProps, "id"> & { subagentsOn: boolean }) {
   const s = t.settings;
   const lang = fieldId("projects", "lang");
   return (
@@ -316,10 +331,17 @@ function ProjectEntries({ section, outcome }: Omit<EntryProps, "id">) {
           )}
         </div>
         <TextEntry k="owner" section={section} outcome={outcome} help={s.ownerHelp} maxLength={100} />
-        <CheckEntry k="stateRepo" section={section} help={s.stateRepoHelp} />
+        {section.file.state === "locked" ? (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-sm font-medium">{t.repoChoice.title}</p>
+            <p className="text-sm">{valueText("projects", "stateRepo", shown(section, "stateRepo"))}</p>
+          </div>
+        ) : (
+          <RepoChoice base={fieldId("projects", "stateRepo")} separate={shown(section, "stateRepo") === true} onChange={(separate) => editEntry("projects", "stateRepo", separate)} />
+        )}
       </Group>
       <Group legend={s.inFiles} hint={s.inFilesHint}>
-        <CheckEntry k="subagents" section={section} help={s.subagentsHelp} />
+        <CheckEntry k="subagents" section={section} help={subagentsOn ? s.subagentsHelpOn : s.subagentsHelp} />
         <CheckEntry k="reminder" section={section} help={s.reminderHelp} />
         <CheckEntry k="stopCheck" section={section} help={s.stopCheckHelp} />
       </Group>
@@ -589,7 +611,7 @@ function Footer({ id, section, outcome }: EntryProps) {
   );
 }
 
-function SectionCard({ id, section, outcome, restart }: EntryProps & { restart: boolean }) {
+function SectionCard({ id, section, outcome, restart, subagentsOn }: EntryProps & { restart: boolean; subagentsOn: boolean }) {
   const s = t.settings;
   const { state, values } = section.file;
   const text = id === "projects" ? s.projectsText : id === "rules" ? s.rulesText : "";
@@ -624,7 +646,7 @@ function SectionCard({ id, section, outcome, restart }: EntryProps & { restart: 
               </AlertDescription>
             </Alert>
           )}
-          {values && (id === "config" ? <ConfigEntries section={section} outcome={outcome} restart={restart} /> : id === "projects" ? <ProjectEntries section={section} outcome={outcome} /> : <RulesEntries section={section} outcome={outcome} />)}
+          {values && (id === "config" ? <ConfigEntries section={section} outcome={outcome} restart={restart} /> : id === "projects" ? <ProjectEntries section={section} outcome={outcome} subagentsOn={subagentsOn} /> : <RulesEntries section={section} outcome={outcome} />)}
           {values && state !== "locked" && <Footer id={id} section={section} outcome={outcome} />}
         </form>
       </CardContent>
@@ -666,7 +688,7 @@ export function Settings() {
         </a>
       )}
       {failed && <Failed text={t.stateError} onRetry={() => void loadSettings()} />}
-      {sections ? (["config", "projects", "rules"] as const).map((id) => <SectionCard key={id} id={id} section={sections[id]} outcome={outcome[id]} restart={restart} />) : !failed && <Loading />}
+      {sections ? (["config", "projects", "rules"] as const).map((id) => <SectionCard key={id} id={id} section={sections[id]} outcome={outcome[id]} restart={restart} subagentsOn={sections.config.file.values?.subagents === true} />) : !failed && <Loading />}
     </div>
   );
 }

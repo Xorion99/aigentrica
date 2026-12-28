@@ -2,6 +2,8 @@
 // whatever the source. plan/ in Markdown (project.ts, `readState`) and, since F141-04, GitHub (github.ts, `resolveState`).
 // `check`, the Stop hook and the panel read this model, never the source. Pure: no files and no network here.
 
+import type { FindingState } from "./project.ts";
+
 export interface Phase {
   id: string;
   file: string | null;
@@ -9,6 +11,8 @@ export interface Phase {
   status: string;
   /** F147-03 (#42, #43): false on a phase of plan/ whose milestone is not on the state repository yet; absent elsewhere. */
   milestone?: false;
+  /** F171 (C6): what of a phase not completed is still to bring to GitHub, open tasks and dependencies; absent when nothing is. */
+  missing?: { tasks: number; dependencies: number };
 }
 
 /** The states of a backlog task (F80-01), from the optional «Stato» / «Status» column; the keys are the panel's. */
@@ -57,7 +61,19 @@ export interface Task {
   at: { file: string; line?: number };
   /** F141-02: the state as written when it is not one of TASK_STATES (`state` then falls back to «Fatto»); absent otherwise. */
   unknownState?: string;
+  /** F171 (C7): the project reads GitHub and this task has no issue yet, so it is read from plan/; absent elsewhere. */
+  onlyInFile?: true;
 }
+
+/** A task closed, done or cancelled: it is not brought to GitHub (F142-10). */
+export const isClosedTask = (task: Pick<Task, "state">) => task.state === "done" || task.state === "cancelled";
+
+/**
+ * F171 (C5, C6): the dependencies of a row of plan/ that its issue lacks; `linked` are those the issue has. One that is
+ * not on GitHub, nor about to be, is left out: the panel's offer and the approval count the same ones.
+ */
+export const missingDependencies = (row: Pick<Task, "dependsOn">, linked: readonly string[], onGitHub: (id: string) => boolean) =>
+  [...new Set(row.dependsOn ?? [])].filter((id) => !linked.includes(id) && onGitHub(id));
 
 /** GOV-03 (F96-05): «ready» or «blocked» for a task «to do» in a backlog with the «Dipende da» column, else null. */
 export const readiness = (task: Pick<Task, "state" | "dependsOn" | "blockedBy">) =>
@@ -114,6 +130,22 @@ export interface Issue {
   kind: "error" | "contradiction" | "warning";
 }
 
+/** An issue without a milestone on the state repository (F172, R24): what the state of a finding needs, nothing more. */
+export interface FindingIssue {
+  number: number;
+  /** Only compared with the ids of the files, never shown. */
+  title: string;
+  url: string;
+  state: FindingState;
+}
+
+export interface FindingIssues {
+  repository: string;
+  /** The files are in this repository, so their «#12» is one of its issues. */
+  own: boolean;
+  issues: FindingIssue[];
+}
+
 /** The state of a project as read from one source (F141-02). `notice` is information, not an error (F35). */
 export interface State {
   source: "plan" | "github";
@@ -125,6 +157,8 @@ export interface State {
   problems?: Issue[];
   /** F141-05: the registry gives the project GitHub repositories, read or not: its phase files then need no backlog. */
   github?: boolean;
+  /** F172 (R24): the findings' issues, GitHub only; a `notice` when they could not be read whole: the files count then. */
+  findings?: FindingIssues | { notice: string };
   /** F155-05 (#69): false when GitHub is configured but this computer has no keychain (Windows, Linux without secret-tool). */
   keychain?: false;
 }

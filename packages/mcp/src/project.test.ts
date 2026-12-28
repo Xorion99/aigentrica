@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, test } from "node:test";
+import { DEPARTMENTS } from "../../catalog/src/departments.ts";
 import { checkProject } from "./check.ts";
-import { pickOpenPhase, readAllPhases, readCodeLink, readDecisions, readFullPlan, readGit, readGitHubRepo, readiness, readPlan, readProject, type Task } from "./project.ts";
+import { FINDING_STATES, findingState, phaseFinding, pickOpenPhase, readAllPhases, readAuditFinding, readCodeLink, readDecisions, readFullPlan, readGit, readGitHubRepo, readiness, readPlan, readProject, type Task } from "./project.ts";
 import { noFileLinks } from "../test-support.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "aigentrica-project-")));
@@ -117,9 +118,12 @@ test("phases, open phase with backlog and criteria, findings from phases and aud
     criteria: ["Funziona."],
   });
   assert.deepEqual(plan.findings, [
-    { id: "", title: "P3: un dettaglio di AISA.", priority: "P3", department: "AISA", source: "F0", status: null },
-    { id: "", title: "P3: non risolto, va ripreso.", priority: "P3", department: null, source: "F0", status: null },
-    { id: "S-1", title: "Uno", priority: "P2", department: "AICA", source: "2026-01-01/sec.json", status: "Accettata" },
+    { id: "", title: "P3: un dettaglio di AISA.", priority: "P3", department: "AISA", source: "F0", status: null, state: "open" },
+    { id: "", title: "P2: la CI. Risolto in F6.", priority: "P2", department: null, source: "F0", status: null, state: "completed" },
+    { id: "", title: "P3: i rilievi chiusi senza azione.", priority: "P3", department: null, source: "F0", status: null, state: "completed" },
+    { id: "", title: "P3: non risolto, va ripreso.", priority: "P3", department: null, source: "F0", status: null, state: "open" },
+    { id: "S-1", title: "Uno", priority: "P2", department: "AICA", source: "2026-01-01/sec.json", status: "Accettata", state: "open" },
+    { id: "S-2", title: "Due", priority: "P1", department: "AICA", source: "2026-01-01/sec.json", status: "Risolta in F10", state: "completed" },
   ]);
 });
 
@@ -301,4 +305,41 @@ test("issue (F74): «#12» links to the GitHub origin of the code repository, wi
   assert.deepEqual((await readProject(dir)).openPhase!.issue, { label: "other/place#3", url: "https://github.com/other/place/issues/3" });
   phase("**Issue**: 12");
   assert.equal((await readProject(dir)).openPhase!.issue, null, "an invalid value is not shown (check reports it)");
+});
+
+test("finding states (F172): the four of GitHub, the words of before and the rest", () => {
+  const read = (text: string | null) => { const { state, problem } = findingState(text); return problem ? `${state} ${problem}` : state; };
+  assert.deepEqual([null, "", " Open ", "completed", "not_planned", "DUPLICATE"].map(read), ["open", "open", "open", "completed", "not_planned", "duplicate"]);
+  assert.deepEqual(["Risolto in F6", "Chiusa", "resolved", "Closed (F2)"].map(read), ["completed", "completed", "completed", "completed"]);
+  assert.deepEqual(["completed (F161-24)", "open: resolved in part"].map(read), ["completed extra", "open extra"]);
+  assert.deepEqual(["non risolto", "not closed", "Verificato", "opened", "completed_late"].map(read), Array(5).fill("open unknown"));
+});
+
+test("phase findings (F172): id in bold, state in the brackets over the words of the text", () => {
+  assert.deepEqual(phaseFinding("**F164-R1** (P3, AISA): il pannello chiuso non risponde."), { id: "F164-R1", title: "il pannello chiuso non risponde.", state: "completed" });
+  assert.deepEqual(phaseFinding("**F164-R1** (P3, AISA, open): il pannello chiuso non risponde."), { id: "F164-R1", title: "il pannello chiuso non risponde.", state: "open" });
+  assert.deepEqual(phaseFinding("**CR-158-01** (P3, AISA-12, not_planned): testo"), { id: "CR-158-01", title: "testo", state: "not_planned" });
+  // Brackets with something else stay in the title; a task's id or a bold word is not the finding's id.
+  assert.deepEqual(phaseFinding("**QA-154-04** (P2, precedente a F154): testo"), { id: "QA-154-04", title: "(P2, precedente a F154): testo", state: "open" });
+  assert.deepEqual(phaseFinding("**F12-07** Rilascio"), { id: "", title: "**F12-07** Rilascio", state: "open" });
+  assert.deepEqual(phaseFinding("**P2**: testo"), { id: "", title: "**P2**: testo", state: "open" });
+});
+
+test("finding states (F172): every department's rules, in both languages, give the list of the code", () => {
+  for (const department of DEPARTMENTS) {
+    for (const lang of ["it", "en"] as const) {
+      const rules = readFileSync(join(import.meta.dirname, "../../../agents", department.folder, lang, "00-common-rules.md"), "utf8");
+      const lines = rules.split("\n").filter((l) => /^- (Stato di un rilievo|Status of a finding) /.test(l));
+      assert.equal(lines.length, 1, `${department.code} ${lang}`);
+      const states = [...lines[0]!.split(". ")[0]!.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]!).filter((v) => !["stato", "status"].includes(v));
+      assert.deepEqual(states, [...FINDING_STATES], `${department.code} ${lang}`);
+    }
+  }
+});
+
+test("finding detail (F172, R19): the note is read with the detail, in either language, and is not in the list", async () => {
+  write("audit/2026-02-01/note.json", JSON.stringify({ agente: "AISA-04", rilievi: [{ id: "N-1", titolo: "Uno", priorita: "P2", stato: "not_planned", nota: " Accettato in F12. " }, { id: "N-2", title: "Two", priority: "P2", status: "open", note: "Seen in F3." }] }));
+  assert.equal((await readAuditFinding(root, "2026-02-01/note.json", "N-1"))?.note, "Accettato in F12.");
+  assert.equal((await readAuditFinding(root, "2026-02-01/note.json", "N-2"))?.note, "Seen in F3.");
+  assert.ok(readPlan(root).findings.every((f) => !("note" in f)));
 });

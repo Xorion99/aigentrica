@@ -12,7 +12,7 @@ import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { newSessionId, projectKey } from "./history.ts";
 import { takeLock } from "./local-files.ts";
-import { ensurePanel, installedVersion, otherPanel, PANEL_PORT, PANEL_PORTS, panelJsonPath, panelViewers, readLivePanel, servePanel, type Handover } from "./panel-process.ts";
+import { ensurePanel, installedVersion, otherPanel, PANEL_PORT, PANEL_PORTS, panelJsonPath, panelReadsDesign, panelViewers, readLivePanel, servePanel, type Handover } from "./panel-process.ts";
 import { askToOpen, openingAddress, renewPanel } from "./panel-open.ts";
 import { VERSION } from "./prompt.ts";
 import { launcherPaths } from "./launcher/files.ts";
@@ -64,7 +64,7 @@ test("servePanel writes a valid panel.json 0600 that readLivePanel accepts, and 
   const path = panelJsonPath(h);
   const file = JSON.parse(readFileSync(path, "utf8"));
   assert.deepEqual(Object.keys(file).sort(), ["contracts", "packageVersion", "pid", "port", "startedAt", "url", "version", "viewers"]);
-  assert.deepEqual(file.contracts, { session: [1], question: [1] });
+  assert.deepEqual(file.contracts, { session: [1], question: [1, 2] });
   assert.equal(file.url, `http://127.0.0.1:${first.info.port}/?t=${file.url.slice(-64)}`);
   if (posix) assert.equal(statSync(path).mode & 0o777, 0o600);
   assert.deepEqual(await readLivePanel(h), first.info);
@@ -256,12 +256,19 @@ test("ensurePanel gives the live panel without starting another, else starts one
 test("F140-07: otherPanel names a live panel this session cannot use, and ensurePanel does not start another next to it", async () => {
   const h = home();
   assert.equal(otherPanel(h), null, "no panel.json");
+  assert.equal(panelReadsDesign(h), true, "no panel.json");
   mkdirSync(dataDir(h), { mode: 0o700 });
   const port = await freePort();
   const base = { version: 1, packageVersion: "2.8.0", contracts: { session: [1], question: [1] }, url: `http://127.0.0.1:${port}/?t=${"a".repeat(64)}`, port, pid: process.pid, startedAt: new Date().toISOString(), viewers: 0 };
   const write = (file: Record<string, unknown>) => writeFileSync(panelJsonPath(h), JSON.stringify(file), { mode: 0o600 });
   write(base);
-  assert.equal(otherPanel(h), null, "a panel that reads this package's files");
+  assert.equal(otherPanel(h), null, "a panel that reads the files this package needs");
+  // F169-02: a panel up to 2.24.0 is usable, but does not read what a design request is about.
+  assert.equal(panelReadsDesign(h), false);
+  write({ ...base, contracts: { session: [1], question: [1, 2] } });
+  assert.equal(panelReadsDesign(h), true);
+  write({ ...base, pid: deadPid() });
+  assert.equal(panelReadsDesign(h), true, "an ended panel does not count: the next one is of this version or newer");
   write({ ...base, contracts: { session: [2], question: [1] } });
   assert.equal(otherPanel(h), "2.8.0", "a panel that does not read this session's files");
   write({ ...base, contracts: { session: [1], question: [2, 3] } });
@@ -408,7 +415,7 @@ test("F145-07: every route answers only after Host and cookie, every write only 
   const origin = `http://127.0.0.1:${port}`;
   const json = { cookie, origin, "content-type": "application/json" };
   // With every defence passed, an empty body and no project: what each route answers on its own.
-  const writes = { "/api/app/check": 400, "/api/panel/code": 200, "/api/panel/open": 400, "/api/panel/seen": 400, "/api/client/stitch": 404, "/api/update/auto": 400, "/api/projects/lang": 400, "/api/projects/settings": 400, "/api/github/prepare": 404, "/api/github/approve": 409, "/api/github/token": 400, "/api/github/link": 400, "/api/github/token/remove": 400, "/api/plan/pull": 404, "/api/projects/add": 404, "/api/projects/check": 422, "/api/new-project": 400, "/api/settings/config": 400, "/api/settings/new-projects": 400, "/api/projects/register": 400, "/api/answer": 404, "/api/panel/restart": 409, "/api/nothing": 404 };
+  const writes = { "/api/app/check": 400, "/api/panel/code": 200, "/api/panel/open": 400, "/api/panel/seen": 400, "/api/client/stitch": 404, "/api/update/auto": 400, "/api/projects/lang": 400, "/api/projects/settings": 400, "/api/projects/subagents": 400, "/api/github/prepare": 404, "/api/github/approve": 409, "/api/github/token": 400, "/api/github/link": 400, "/api/github/link/check": 400, "/api/github/token/remove": 400, "/api/plan/pull": 404, "/api/projects/add": 404, "/api/projects/check": 422, "/api/new-project": 400, "/api/settings/config": 400, "/api/settings/new-projects": 400, "/api/projects/register": 400, "/api/answer": 404, "/api/panel/restart": 409, "/api/nothing": 404 };
   const reads = { "/": 200, "/api/state": 200, "/api/workspace": 200, "/api/catalog": 200, "/api/github/token": 200, "/api/github/check": 404, "/api/update": 200, "/api/settings": 200, "/api/projects/settings": 404, "/api/changelog": 200, "/api/agent": 404, "/api/agent?id=AISA-02": 200, "/api/agent?id=AISA-02&project=0123456789ab": 404, "/api/plan": 404, "/api/nothing": 404 };
   try {
     for (const [method, routes] of [["GET", reads], ["POST", writes]] as const) {
@@ -651,14 +658,14 @@ test("SEC-122-04: no GET route changes state; the only writes are the POSTs afte
   const checks = panel.slice(panel.indexOf("export function admit("), panel.indexOf("\n}\n", panel.indexOf("export function admit(")));
   assert.match(checks, /if \(!sameSecret\(given, token\)\) return refused[^]*if \(req\.method === "POST"\) \{/);
   const writes = part("async function writeRoute(", "\n}\n");
-  assert.deepEqual([...writes!.matchAll(/url\.pathname === "([^"]+)"|"(\/api\/(?:github|settings|new-project|projects\/settings)[a-z/-]*)": /g)].map((m) => m[1] ?? m[2]).sort(), ["/api/answer", "/api/app/check", "/api/client/stitch", "/api/github/approve", "/api/github/link", "/api/github/prepare", "/api/github/token", "/api/github/token/remove", "/api/migrate", "/api/new-project", "/api/panel/code", "/api/panel/open", "/api/panel/restart", "/api/panel/seen", "/api/plan/pull", "/api/projects/add", "/api/projects/check", "/api/projects/lang", "/api/projects/register", "/api/projects/settings", "/api/settings/config", "/api/settings/new-projects", "/api/update/auto"]);
+  assert.deepEqual([...writes!.matchAll(/url\.pathname === "([^"]+)"|"(\/api\/(?:github|settings|new-project|projects\/s(?:ettings|ubagents))[a-z/-]*)": /g)].map((m) => m[1] ?? m[2]).sort(), ["/api/answer", "/api/app/check", "/api/client/stitch", "/api/github/approve", "/api/github/link", "/api/github/link/check", "/api/github/prepare", "/api/github/token", "/api/github/token/remove", "/api/migrate", "/api/new-project", "/api/panel/code", "/api/panel/open", "/api/panel/restart", "/api/panel/seen", "/api/plan/pull", "/api/projects/add", "/api/projects/check", "/api/projects/lang", "/api/projects/register", "/api/projects/settings", "/api/projects/subagents", "/api/settings/config", "/api/settings/new-projects", "/api/update/auto"]);
   assert.ok(checks.indexOf("badOrigin") > 0 && checks.indexOf("badOrigin") < checks.indexOf("needJson"));
-  assert.doesNotMatch(reads!, /writeAnswer|registerSession|clientWrite|prepare\(|approve\(|tokenSave|githubLink|tokenRemove|migrateProject|setAutoUpdate|projectLang|saveConfig|saveCommon|saveProjectSettings/);
+  assert.doesNotMatch(reads!, /writeAnswer|registerSession|clientWrite|prepare\(|approve(?:Write)?\(|stateWritten|tokenSave|githubLink|tokenRemove|migrateProject|setAutoUpdate|projectLang|saveConfig|saveCommon|saveProjectSettings|addProjectSubagents/);
   assert.doesNotMatch(source, /req\.method === "(PUT|DELETE|PATCH)"/);
 });
 
 test("Windows: the processes the panel starts have no window, because the panel itself has no console", () => {
-  for (const [file, launches] of [["project.ts", 2], ["client-config.ts", 1], ["credentials.ts", 1]] as const) {
+  for (const [file, launches] of [["project.ts", 3], ["client-config.ts", 1], ["credentials.ts", 1]] as const) {
     const lines = readFileSync(join(import.meta.dirname, file), "utf8").split("\n").filter((l) => /\b(run\("git"|spawn\(command|execFile\(file)/.test(l) && !l.trimStart().startsWith("//"));
     assert.equal(lines.length, launches, file);
     // readGit passes its arguments in a variable: the options are on the same line all the same.
