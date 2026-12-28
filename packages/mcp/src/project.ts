@@ -1,5 +1,5 @@
 // Reading the user's project for the panel: phases and backlog from plan/, findings from plan/ and audit/, git status.
-// The format is the one `init` creates (init.ts), described in the package README. Reading happens only inside plan/ and
+// The format is the one `init` creates (init.ts), described in guides/en/reference/plan-format.md. Reading happens only inside plan/ and
 // audit/ of the project folder: symbolic links leading out are refused and every file has a size limit.
 // A missing or malformed file is skipped, never an error that stops the panel: since F42 the validator reports it (check.ts).
 // Since F35 a plan that is missing or has no phases yet (project under way, `init --existing`) is information in `notice`, not a problem.
