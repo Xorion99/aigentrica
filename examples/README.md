@@ -186,7 +186,7 @@ Since F62 two more measurements:
 - **Department task.** The cards of the five cases have a «Department task» for the director (two since F62, all since F144). With the director as agent, `start` gives the director's text with that task and a report format that lists the agents loaded and the agent of each finding; `submit` and `judge` match and count on the union of all the tables of the card, and the evaluator is told that every table is expected. The result adds the team and, per agent, its findings, the defects it found and its false findings. The threshold is the same as for an agent, against the director's entry in `references.json`: the measured base of the team the director chooses (F62-03).
 - **Orchestration.** [orchestration-newsletter](cases/orchestration-newsletter.md) is in `eval` too, only in the arm `with`: `start` gives the steps, `judge` reads the main Claude Code session file (only a `.jsonl` in `~/.claude/projects/`, only the tool calls) and counts C1–C6; C7 is declared. The result counts criteria instead of defects and holds when C1–C7 pass.
 
-The card in Markdown stays the only source: `eval` reads the tasks, the defect tables and the «Where» column from it. A change to a card changes the measurement; a change to the number of an agent's defects needs a new reference (a test checks they match). The package's README describes the use ([Measuring an agent](../packages/mcp/README.md#measuring-an-agent)).
+The card in Markdown stays the only source: `eval` reads the tasks, the defect tables and the «Where» column from it. A change to a card changes the measurement; a change to the number of an agent's defects needs a new reference (a test checks they match). The package's README describes the use ([Measuring an agent](../guides/en/reference/models-and-measurements.md#measuring-an-agent)).
 
 ## How to count
 
@@ -320,7 +320,7 @@ All 56 roles, with the rules of [Five configurations](#five-configurations-f144)
 | Haiku 5.5, medium | 21 of 56 | $3.11–4.48 | 41 of 137 | 47 |
 | **Chosen, role by role** | 56 of 56 | $27.30–29.98 | – | – |
 
-The choice: Sonnet medium for 29 roles, Haiku medium for 21, Fable high for AISA-01, AIWDA-01, 02 and 05, Opus medium for AIBPD-01, Opus low for AISA-05; the table is in the [package README](../packages/mcp/README.md#recommended-models). No role is left without a measurement.
+The choice: Sonnet medium for 29 roles, Haiku medium for 21, Fable high for AISA-01, AIWDA-01, 02 and 05, Opus medium for AIBPD-01, Opus low for AISA-05; the table is in [Models and measurements](../guides/en/reference/models-and-measurements.md#recommended-models). No role is left without a measurement.
 
 - **The cards saturate.** In 52 roles out of 56 Fable, Opus and Sonnet find every expected defect in every run: there the cost decides, and the measurement tells only Haiku apart.
 - **The format weighs.** Only Haiku forgets the signature: with the signature only noted it would hold in 38 roles. In AIWDA Opus leaves out the JSON in 36 reports out of 41: that, with one false finding of Sonnet, is why AIWDA-02 and 05 go to Fable.

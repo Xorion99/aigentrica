@@ -209,7 +209,7 @@ export function commandState(e: FindEnv): { foreign: boolean; inPath: boolean } 
   return { foreign: elsewhere || notOurs, inPath: folders.some((folder) => path.isAbsolute(folder) && same(folder, dir)) };
 }
 
-/** SEC-161-27: one line, at the end of the PATH; the README says how to remove it. */
+/** SEC-161-27: one line, at the end of the PATH; guides/en/reference/installation.md says how to remove it. */
 export const PATH_LINE = 'export PATH="$PATH:$HOME/.local/bin" # AIgentrica';
 
 /**

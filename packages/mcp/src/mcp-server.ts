@@ -135,7 +135,7 @@ if (withUpdateCheck) {
 }
 
 // The panel needs local network and git (child process). With the permission model without these permissions, unless a
-// flag asked for it, it is skipped silently: the README's minimum-permission mode stays as it is. With --panel an error
+// flag asked for it, it is skipped silently: the minimum-permission mode of guides/en/reference/installation.md stays as it is. With --panel an error
 // stops the server as before; turned on by the file or the default, one line on stderr and the server goes on.
 const permission = (process as { permission?: { has(scope: string): boolean } }).permission;
 const panelAllowed = !permission || (permission.has("net") && permission.has("child"));
