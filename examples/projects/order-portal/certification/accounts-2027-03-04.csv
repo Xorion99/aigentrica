@@ -1,0 +1,40 @@
+account;person;type;role;mfa_since;password_set_on;granted_on;renewed_on;expiry;status;disabled_on;last_login;notes
+a.bianchi;Anna Bianchi;employee;admin;2025-03-10;2026-11-23;2023-05-02;;;active;;2027-03-04;IT
+t.fabbri;Tullio Fabbri;employee;admin;2026-12-01;2026-12-01;2026-12-01;;;active;;2027-03-03;IT manager
+i.costa;Irene Costa;employee;auditor;2026-12-01;2026-12-01;2026-12-01;;;active;;2027-03-03;developer, development lead since 2027-02-01
+r.donati;Renzo Donati;employee;admin;2026-12-01;2026-12-01;2026-12-01;;;active;;2027-03-02;sales manager, price lists
+g.leone;Gaia Leone;employee;auditor;2026-12-01;2026-12-01;2026-12-01;;;active;;2027-03-04;developer
+m.ruggeri;Marco Ruggeri;employee;auditor;2026-12-01;2026-12-01;2026-12-01;;;active;;2027-03-04;developer
+l.verdi;Luca Verdi;employee;operator;2027-01-12;2026-09-14;2024-02-05;;;active;;2027-03-04;warehouse
+m.verdi;Marta Verdi;employee;operator;2027-01-12;2026-11-21;2024-09-16;;;active;;2027-03-04;warehouse
+b.rinaldi;Bruno Rinaldi;employee;operator;2027-01-13;2026-12-10;2026-12-10;;;active;;2027-03-04;warehouse
+f.monti;Fabio Monti;employee;operator;2027-01-13;2026-12-10;2026-12-10;;;active;;2027-03-03;warehouse
+c.orsi;Carla Orsi;employee;operator;2027-01-14;2026-12-11;2026-12-11;;;active;;2027-03-04;warehouse
+a.fontana;Ada Fontana;employee;operator;2027-01-15;2026-12-11;2026-12-11;;;active;;2027-03-03;warehouse
+e.greco;Elio Greco;employee;operator;2027-02-08;2026-12-14;2026-12-14;;;active;;2027-03-03;warehouse
+s.longo;Sonia Longo;employee;operator;2027-02-08;2026-12-14;2026-12-14;;;active;;2027-03-03;warehouse
+v.marino;Vito Marino;employee;operator;2027-02-08;2026-12-14;2026-12-14;;;active;;2027-03-03;warehouse
+o.testa;Olga Testa;employee;operator;2027-02-08;2027-02-08;2027-02-08;;;active;;2027-03-03;warehouse, hired on 2027-02-08
+d.basile;Dora Basile;employee;operator;2027-01-14;2026-10-19;2025-01-13;;;active;;2027-03-04;customer service
+l.caputo;Lino Caputo;employee;operator;2027-01-15;2026-08-31;2025-06-03;;;active;;2027-03-04;customer service
+c.ferri;Chiara Ferri;external;admin;2025-04-01;2026-11-25;2025-04-01;2027-03-01;2027-05-28;active;;2027-02-26;Ferri Consulenze, management consultant
+auditor.kpmx;Ornella Marchi;external;auditor;2027-01-18;2026-10-02;2026-10-02;2026-12-31;2027-03-31;active;;2027-03-01;Studio Revisori KPMX, financial audit
+r.galli;Rita Galli;external;auditor;2027-01-18;2026-11-24;2026-10-06;2027-01-04;2027-04-02;active;;2027-02-18;Studio Galli, quality audit
+g.sartori;Gino Sartori;external;auditor;2026-12-14;2026-12-14;2026-12-14;;2027-03-14;active;;2027-02-25;Gestionale Emiliano, checks between orders and ERP
+n.serra;Nives Serra;external;admin;2026-12-02;2026-12-02;2026-12-02;2027-02-26;2027-05-25;active;;2027-03-02;Cantiere Digitale
+s.pace;Silvia Pace;external;operator;2026-12-09;2026-12-09;2026-12-09;2027-03-03;2027-06-01;active;;2027-03-03;Mirto Logistica, warehouse
+d.conte;Dario Conte;external;operator;2027-02-01;2027-02-01;2027-02-01;;2027-04-30;active;;2027-03-04;Mirto Logistica, warehouse
+e.lodi;Emma Lodi;external;auditor;2027-02-15;2027-02-15;2027-02-15;;2027-04-30;active;;2027-03-04;Studio Quercia, follow-up audit
+pentest-operator;Studio Sicurezza Alfa;external;operator;2026-12-14;2026-12-14;2026-12-14;;2026-12-18;disabled;2026-12-18;2026-12-16;test account, fictitious orders
+h.ferrara;Hans Ferrara;employee;operator;;2025-10-06;2025-10-06;;;disabled;2026-12-18;2026-12-18;left on 2026-12-18
+n.villa;Nadia Villa;employee;operator;;2026-05-11;2024-03-11;;;disabled;2026-12-31;2026-12-30;left on 2026-12-31
+q.sanna;Quinto Sanna;employee;operator;;2025-11-03;2025-11-03;;;disabled;2027-01-08;2027-01-08;left on 2027-01-08
+t.gatti;Teo Gatti;employee;auditor;2026-12-01;2026-12-01;2026-12-01;;;disabled;2027-01-15;2027-01-14;developer, left on 2027-01-15
+p.sala;Pia Sala;employee;auditor;2026-12-01;2026-12-01;2026-12-01;;;disabled;2027-01-29;2027-01-29;development lead, left on 2027-01-29
+u.barone;Ugo Barone;employee;operator;2027-01-15;2026-09-07;2025-02-17;;;disabled;2027-02-12;2027-02-11;customer service, left on 2027-02-12
+g.neri;Giorgio Neri;employee;admin;2025-03-10;2026-02-16;2023-05-02;;;disabled;2026-12-07;2026-11-12;left on 2026-09-30
+s.galli;Sara Galli;employee;operator;;2024-02-05;2024-02-05;;;disabled;2026-04-02;2026-04-02;left on 2026-04-02
+warehouse;shift A/B;shared;operator;;2026-06-29;2023-05-02;;;disabled;2026-12-14;2026-12-14;replaced by personal accounts
+emergency-admin;—;emergency;admin;2023-05-02;2023-05-02;2023-05-02;;;disabled;;never;hardware key, envelope in the safe, last check 2027-01-07
+svc-backup;service;service;—;;;2023-05-02;;;active;;2027-03-04;nightly database backup
+svc-deploy;service;service;—;;;2024-01-15;;;active;;2027-03-04;CI pipeline (OIDC)

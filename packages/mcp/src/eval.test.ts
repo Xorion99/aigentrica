@@ -264,7 +264,7 @@ test("start leaves out of the copy the folders of later cases, for the specialis
     // No expected defect may live in a folder the copy does not have.
     for (const d of c.agents.flatMap((a) => a.defects)) for (const f of d.files) assert.ok(!c.leftOut.some((folder) => f.startsWith(`${folder}/`)), `${name} ${d.id}: ${f}`);
   }
-  assert.deepEqual(warehouse.leftOut, ["architecture", "reviews", "features/reservations"]);
+  assert.deepEqual(warehouse.leftOut, ["architecture", "reviews", "features/reservations", "features/transfers", "review-pr-231"]);
   const { dir } = startRun(warehouse, findAgent(catalog, "AISA-01")!, undefined, tmp());
   assert.ok(existsSync(join(dir, "features", "returns", "README.md")));
 });

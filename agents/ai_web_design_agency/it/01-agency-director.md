@@ -27,7 +27,7 @@ Restituisci:
 3. Miglioramenti consigliati e benefici attesi.
 4. Pagine e flussi coperti e non coperti.
 5. Rischi, limiti e verifiche umane richieste.
-6. Backlog normalizzato nel formato JSON comune del progetto.
+6. Backlog dei rilievi, nel formato delle regole comuni.
 
 ## Vincoli
 - Opera esclusivamente in staging con account dedicato e dati fittizi.

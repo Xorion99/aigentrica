@@ -1,0 +1,161 @@
+change;component;type;author;approver;approved_at;released_at;refs;outcome
+CH-401;app;normal;g.leone;t.fabbri;2026-12-01 09:13;2026-12-01 09:38;;ok
+CH-402;app;normal;i.costa;p.sala;2026-12-01 09:58;2026-12-01 10:23;;ok
+CH-403;app;normal;t.gatti;p.sala;2026-12-01 11:06;2026-12-01 14:25;;ok
+CH-404;app;normal;m.ruggeri;t.fabbri;2026-12-02 10:38;2026-12-02 11:20;FNSA-2026-0287 IMG-2026-4471;ok
+CH-405;app;normal;m.ruggeri;p.sala;2026-12-02 10:05;2026-12-02 12:16;;ok
+CH-406;app;normal;m.ruggeri;p.sala;2026-12-03 10:20;2026-12-03 12:27;;ok
+CH-407;infra;normal;a.bianchi;t.fabbri;2026-12-03 09:27;2026-12-03 12:46;;ok
+CH-408;portal-admin;normal;n.serra;t.fabbri;2026-12-03 10:56;2026-12-03 14:44;;ok
+CH-409;app;normal;t.gatti;p.sala;2026-12-04 12:52;2026-12-04 15:00;;ok
+CH-410;app;normal;i.costa;p.sala;2026-12-04 10:59;2026-12-04 15:17;FNSA-2026-0102 FNSA-2026-0254 FNSA-2026-0311;ok
+CH-411;infra;normal;a.bianchi;t.fabbri;2026-12-04 14:50;2026-12-07 08:43;;ok
+CH-412;infra;normal;a.bianchi;t.fabbri;2026-12-07 09:48;2026-12-07 09:25;;ok
+CH-413;app;normal;t.gatti;p.sala;2026-12-07 10:12;2026-12-07 14:18;;ok
+CH-414;app;normal;i.costa;p.sala;2026-12-09 08:41;2026-12-09 10:28;;ok
+CH-415;app;normal;i.costa;p.sala;2026-12-09 13:55;2026-12-09 15:05;;rolled back
+CH-416;app;emergency;g.leone;t.fabbri;2026-12-09 17:20;2026-12-09 16:05;;ok
+CH-417;portal-admin;normal;n.serra;t.fabbri;2026-12-09 14:36;2026-12-10 09:11;;ok
+CH-418;app;normal;g.leone;p.sala;2026-12-10 13:01;2026-12-10 13:55;;ok
+CH-419;infra;normal;a.bianchi;t.fabbri;2026-12-10 11:53;2026-12-10 15:25;;ok
+CH-420;app;normal;t.gatti;t.fabbri;2026-12-10 14:00;2026-12-11 09:53;FNSA-2026-0391 FNSA-2026-0398;ok
+CH-421;app;normal;i.costa;p.sala;2026-12-11 13:04;2026-12-11 16:09;CH-415;ok
+CH-422;app;normal;m.ruggeri;p.sala;2026-12-11 14:21;2026-12-14 10:13;;ok
+CH-423;app;normal;m.ruggeri;p.sala;2026-12-14 10:01;2026-12-14 11:17;;ok
+CH-424;portal-admin;normal;n.serra;t.fabbri;2026-12-14 10:13;2026-12-14 12:49;;ok
+CH-425;app;normal;t.gatti;p.sala;2026-12-15 09:55;2026-12-15 10:56;;ok
+CH-426;app;normal;i.costa;p.sala;2026-12-15 08:33;2026-12-15 12:24;;ok
+CH-427;app;normal;m.ruggeri;p.sala;2026-12-15 10:42;2026-12-15 12:47;;ok
+CH-428;infra;normal;a.bianchi;t.fabbri;2026-12-15 15:49;2026-12-16 10:27;;ok
+CH-429;app;normal;i.costa;t.fabbri;2026-12-16 10:09;2026-12-16 12:11;;ok
+CH-430;app;normal;m.ruggeri;p.sala;2026-12-16 16:15;2026-12-16 16:50;;ok
+CH-431;app;normal;t.gatti;p.sala;2026-12-17 08:30;2026-12-17 09:46;;ok
+CH-432;app;normal;g.leone;p.sala;2026-12-17 09:34;2026-12-17 13:26;;ok
+CH-433;app;normal;i.costa;p.sala;2026-12-17 15:28;2026-12-17 16:43;;ok
+CH-434;app;normal;m.ruggeri;t.fabbri;2026-12-18 09:27;2026-12-18 12:47;;ok
+CH-435;portal-admin;normal;n.serra;p.sala;2026-12-18 09:53;2026-12-18 13:05;;ok
+CH-436;app;normal;m.ruggeri;p.sala;2026-12-18 15:32;2026-12-18 16:41;;ok
+CH-437;app;normal;g.leone;p.sala;2026-12-21 09:21;2026-12-21 11:19;;ok
+CH-438;infra;normal;a.bianchi;t.fabbri;2026-12-21 10:56;2026-12-21 11:40;;ok
+CH-439;app;emergency;i.costa;t.fabbri;2026-12-22 08:45;2026-12-21 21:50;;ok
+CH-440;app;normal;g.leone;p.sala;2026-12-22 11:41;2026-12-22 13:22;;ok
+CH-441;portal-admin;normal;n.serra;t.fabbri;2026-12-22 12:39;2026-12-22 14:25;;ok
+CH-442;app;normal;m.ruggeri;p.sala;2026-12-22 12:43;2026-12-22 15:43;IMG-2026-4602 FNSA-2026-0407;ok
+CH-443;app;normal;t.gatti;p.sala;2026-12-23 14:43;2026-12-23 13:28;;ok
+CH-444;app;normal;t.gatti;p.sala;2026-12-23 10:26;2026-12-23 13:39;;ok
+CH-445;app;normal;i.costa;p.sala;2026-12-28 14:11;2026-12-28 15:18;IMG-2026-4640;ok
+CH-446;app;normal;m.ruggeri;p.sala;2026-12-28 15:23;2026-12-28 16:07;;ok
+CH-447;app;normal;g.leone;p.sala;2026-12-28 14:54;2026-12-28 16:24;;ok
+CH-448;app;normal;t.gatti;p.sala;2026-12-29 08:55;2026-12-29 09:48;IMG-2026-4617;ok
+CH-449;portal-admin;normal;n.serra;t.fabbri;2026-12-29 10:39;2026-12-29 12:21;;ok
+CH-450;app;normal;i.costa;p.sala;2026-12-30 09:34;2026-12-30 12:28;;ok
+CH-451;infra;normal;a.bianchi;t.fabbri;2026-12-30 11:41;2026-12-30 16:00;;ok
+CH-452;app;normal;g.leone;t.fabbri;2026-12-30 14:06;2027-01-04 09:57;;ok
+CH-453;infra;normal;a.bianchi;t.fabbri;2027-01-04 11:58;2027-01-04 12:56;;ok
+CH-454;app;normal;t.gatti;p.sala;2027-01-05 11:55;2027-01-05 14:34;FNSA-2026-0394;ok
+CH-455;portal-admin;normal;n.serra;t.fabbri;2027-01-05 14:54;2027-01-05 16:54;;ok
+CH-456;portal-admin;normal;n.serra;t.fabbri;2027-01-07 08:43;2027-01-07 11:58;;ok
+CH-457;app;normal;t.gatti;p.sala;2027-01-07 13:14;2027-01-07 13:58;;ok
+CH-458;app;normal;m.ruggeri;p.sala;2027-01-07 11:11;2027-01-07 13:58;;ok
+CH-459;app;normal;i.costa;p.sala;2027-01-07 16:56;2027-01-08 10:25;;ok
+CH-460;app;normal;g.leone;t.fabbri;2027-01-08 10:07;2027-01-08 11:23;IMG-2027-0012;ok
+CH-461;app;emergency;t.gatti;p.sala;2027-01-11 09:05;2027-01-08 18:40;;ok
+CH-462;app;normal;g.leone;p.sala;2027-01-11 12:32;2027-01-11 13:32;FNSA-2026-0405;ok
+CH-463;app;normal;g.leone;t.fabbri;2027-01-11 13:34;2027-01-11 15:27;;ok
+CH-464;app;normal;i.costa;p.sala;2027-01-12 13:50;2027-01-12 14:48;;ok
+CH-465;portal-admin;normal;n.serra;t.fabbri;2027-01-12 11:30;2027-01-12 15:33;;ok
+CH-466;app;normal;g.leone;p.sala;2027-01-12 11:44;2027-01-12 15:36;FNSA-2026-0411;rolled back
+CH-467;app;normal;m.ruggeri;p.sala;2027-01-12 14:41;2027-01-13 10:03;;ok
+CH-468;app;normal;g.leone;p.sala;2027-01-12 15:30;2027-01-13 10:31;;ok
+CH-469;app;normal;g.leone;p.sala;2027-01-13 17:16;2027-01-13 17:02;;ok
+CH-470;portal-admin;normal;n.serra;t.fabbri;2027-01-13 16:06;2027-01-14 09:55;;ok
+CH-471;app;normal;g.leone;t.fabbri;2027-01-14 09:37;2027-01-14 11:58;CH-466 FNSA-2026-0411;ok
+CH-472;infra;normal;a.bianchi;t.fabbri;2027-01-15 10:16;2027-01-15 10:59;;ok
+CH-473;app;normal;m.ruggeri;p.sala;2027-01-15 11:24;2027-01-15 13:25;FNSA-2027-0007;ok
+CH-474;app;emergency;g.leone;t.fabbri;2027-01-15 18:20;2027-01-15 17:35;;ok
+CH-475;app;normal;m.ruggeri;p.sala;2027-01-18 11:20;2027-01-18 13:59;;ok
+CH-476;app;normal;i.costa;p.sala;2027-01-18 13:46;2027-01-18 16:14;;ok
+CH-477;portal-admin;normal;n.serra;t.fabbri;2027-01-18 13:43;2027-01-18 16:57;;ok
+CH-478;infra;normal;a.bianchi;t.fabbri;2027-01-19 08:47;2027-01-19 11:06;;ok
+CH-479;infra;normal;a.bianchi;t.fabbri;2027-01-18 17:24;2027-01-19 11:13;;rolled back
+CH-480;app;normal;i.costa;p.sala;2027-01-19 11:32;2027-01-19 13:46;;ok
+CH-481;infra;normal;a.bianchi;t.fabbri;2027-01-20 08:29;2027-01-20 10:53;;ok
+CH-482;app;normal;g.leone;t.fabbri;2027-01-20 10:14;2027-01-20 11:49;FNSA-2027-0004;ok
+CH-483;app;normal;i.costa;p.sala;2027-01-20 10:26;2027-01-20 13:49;;ok
+CH-484;infra;normal;a.bianchi;t.fabbri;2027-01-21 08:35;2027-01-21 10:40;CH-479;ok
+CH-485;portal-admin;normal;n.serra;p.sala;2027-01-21 12:17;2027-01-21 13:25;;ok
+CH-486;infra;normal;a.bianchi;t.fabbri;2027-01-21 09:42;2027-01-21 13:52;;ok
+CH-487;infra;normal;a.bianchi;t.fabbri;2027-01-22 10:23;2027-01-22 11:10;;ok
+CH-488;infra;normal;a.bianchi;t.fabbri;2027-01-22 10:33;2027-01-22 12:19;;ok
+CH-489;app;normal;g.leone;p.sala;2027-01-22 12:51;2027-01-22 15:19;IMG-2027-0027;ok
+CH-490;app;normal;i.costa;p.sala;2027-01-22 15:30;2027-01-25 09:54;;ok
+CH-491;portal-admin;normal;n.serra;t.fabbri;2027-01-25 11:04;2027-01-25 13:39;;ok
+CH-492;infra;normal;a.bianchi;t.fabbri;2027-01-25 13:23;2027-01-25 14:39;;ok
+CH-493;infra;normal;a.bianchi;t.fabbri;2027-01-25 14:20;2027-01-26 10:13;;ok
+CH-494;app;normal;i.costa;p.sala;2027-01-25 16:59;2027-01-26 10:53;FNSA-2026-0416;ok
+CH-495;app;normal;g.leone;p.sala;2027-01-26 13:04;2027-01-26 14:15;;ok
+CH-496;app;normal;m.ruggeri;p.sala;2027-01-26 14:23;2027-01-27 12:05;;ok
+CH-497;infra;normal;a.bianchi;t.fabbri;2027-01-27 11:36;2027-01-27 15:48;;ok
+CH-498;app;emergency;m.ruggeri;p.sala;2027-01-28 08:50;2027-01-27 20:15;;ok
+CH-499;infra;normal;a.bianchi;t.fabbri;2027-01-27 16:49;2027-01-28 09:45;;ok
+CH-500;infra;normal;a.bianchi;t.fabbri;2027-01-28 10:09;2027-01-28 11:06;;ok
+CH-501;app;normal;g.leone;p.sala;2027-01-29 09:52;2027-01-29 12:08;FNSA-2027-0036;ok
+CH-502;portal-admin;normal;n.serra;t.fabbri;2027-01-29 12:09;2027-01-29 14:10;;ok
+CH-503;app;normal;g.leone;p.sala;2027-01-29 13:28;2027-01-29 15:50;;ok
+CH-504;app;normal;m.ruggeri;i.costa;2027-02-01 09:50;2027-02-01 09:09;;ok
+CH-505;app;normal;i.costa;t.fabbri;2027-02-01 09:21;2027-02-01 12:32;;ok
+CH-506;app;normal;g.leone;i.costa;2027-02-01 12:20;2027-02-01 13:09;;ok
+CH-507;portal-admin;normal;n.serra;t.fabbri;2027-02-02 11:43;2027-02-02 16:00;;ok
+CH-508;app;normal;m.ruggeri;t.fabbri;2027-02-02 12:43;2027-02-02 16:10;FNSA-2027-0056;ok
+CH-509;app;normal;g.leone;i.costa;2027-02-02 16:25;2027-02-02 17:00;;ok
+CH-510;app;normal;i.costa;t.fabbri;2027-02-02 14:04;2027-02-03 11:23;;ok
+CH-511;infra;normal;a.bianchi;t.fabbri;2027-02-03 12:36;2027-02-03 13:18;;ok
+CH-512;app;normal;m.ruggeri;i.costa;2027-02-03 10:29;2027-02-03 14:46;FNSA-2026-0415;ok
+CH-513;app;normal;m.ruggeri;i.costa;2027-02-03 15:20;2027-02-04 08:44;;ok
+CH-514;infra;normal;a.bianchi;t.fabbri;2027-02-04 09:17;2027-02-04 12:51;;ok
+CH-515;portal-admin;normal;n.serra;t.fabbri;2027-02-04 10:18;2027-02-04 13:44;;ok
+CH-516;app;normal;i.costa;t.fabbri;2027-02-05 08:36;2027-02-05 10:46;;ok
+CH-517;app;normal;i.costa;t.fabbri;2027-02-05 12:54;2027-02-05 16:22;;ok
+CH-518;app;emergency;m.ruggeri;t.fabbri;2027-02-08 09:10;2027-02-06 10:20;;ok
+CH-519;app;normal;m.ruggeri;i.costa;2027-02-05 16:51;2027-02-08 08:57;;ok
+CH-520;app;normal;i.costa;t.fabbri;2027-02-08 11:42;2027-02-08 15:05;;ok
+CH-521;portal-admin;normal;n.serra;t.fabbri;2027-02-08 12:36;2027-02-08 15:13;;ok
+CH-522;edi;normal;g.leone;i.costa;2027-02-08 14:43;2027-02-09 11:08;;ok
+CH-523;app;normal;m.ruggeri;i.costa;2027-02-09 09:18;2027-02-09 11:16;;ok
+CH-524;infra;normal;a.bianchi;t.fabbri;2027-02-10 10:07;2027-02-10 13:35;;ok
+CH-525;app;normal;m.ruggeri;i.costa;2027-02-10 13:49;2027-02-10 15:23;;rolled back
+CH-526;app;normal;i.costa;t.fabbri;2027-02-10 12:57;2027-02-10 15:35;FNSA-2026-0402;ok
+CH-527;app;normal;i.costa;t.fabbri;2027-02-10 15:35;2027-02-11 08:58;IMG-2027-0041;ok
+CH-528;infra;normal;a.bianchi;t.fabbri;2027-02-10 16:36;2027-02-11 09:59;;ok
+CH-529;edi;normal;m.ruggeri;i.costa;2027-02-11 12:11;2027-02-11 15:19;;ok
+CH-530;app;normal;m.ruggeri;i.costa;2027-02-12 08:41;2027-02-12 12:05;;ok
+CH-531;portal-admin;normal;n.serra;t.fabbri;2027-02-12 09:40;2027-02-12 13:43;;ok
+CH-532;app;normal;m.ruggeri;i.costa;2027-02-12 14:09;2027-02-12 16:12;FNSA-2027-0018 IMG-2027-0066;ok
+CH-533;app;normal;g.leone;i.costa;2027-02-15 08:32;2027-02-15 12:00;FNSA-2027-0030;ok
+CH-534;app;normal;m.ruggeri;i.costa;2027-02-15 11:05;2027-02-15 12:24;CH-525;ok
+CH-535;infra;normal;a.bianchi;t.fabbri;2027-02-15 13:13;2027-02-15 15:12;;ok
+CH-536;portal-admin;normal;n.serra;i.costa;2027-02-15 15:12;2027-02-16 09:33;;ok
+CH-537;app;normal;g.leone;t.fabbri;2027-02-16 11:22;2027-02-16 13:28;;ok
+CH-538;app;normal;i.costa;t.fabbri;2027-02-16 13:06;2027-02-16 14:28;;ok
+CH-539;app;normal;i.costa;t.fabbri;2027-02-17 13:38;2027-02-17 16:09;;ok
+CH-540;edi;normal;m.ruggeri;i.costa;2027-02-17 15:37;2027-02-17 17:03;;ok
+CH-541;app;normal;m.ruggeri;i.costa;2027-02-17 17:42;2027-02-17 17:10;;ok
+CH-542;infra;normal;a.bianchi;t.fabbri;2027-02-17 16:35;2027-02-18 10:43;;ok
+CH-543;app;normal;i.costa;t.fabbri;2027-02-17 17:30;2027-02-18 10:56;FNSA-2027-0047;ok
+CH-544;app;normal;g.leone;i.costa;2027-02-18 13:57;2027-02-18 17:11;;ok
+CH-545;app;normal;m.ruggeri;i.costa;2027-02-19 08:07;2027-02-19 09:43;FNSA-2027-0021;ok
+CH-546;portal-admin;normal;n.serra;t.fabbri;2027-02-19 13:27;2027-02-19 16:16;;ok
+CH-547;app;emergency;g.leone;i.costa;2027-02-19 17:05;2027-02-19 16:30;;ok
+CH-548;app;normal;m.ruggeri;i.costa;2027-02-22 12:20;2027-02-22 15:07;;ok
+CH-549;app;normal;i.costa;t.fabbri;2027-02-22 15:51;2027-02-22 16:48;FNSA-2027-0059;ok
+CH-550;app;normal;g.leone;i.costa;2027-02-22 12:57;2027-02-22 16:51;;ok
+CH-551;portal-admin;normal;n.serra;t.fabbri;2027-02-23 08:45;2027-02-23 11:22;;ok
+CH-552;app;normal;g.leone;i.costa;2027-02-23 13:04;2027-02-23 14:48;FNSA-2027-0044;rolled back
+CH-553;app;normal;i.costa;t.fabbri;2027-02-23 14:28;2027-02-23 15:52;;ok
+CH-554;app;normal;g.leone;i.costa;2027-02-24 09:50;2027-02-24 10:59;FNSA-2027-0015 FNSA-2027-0062;ok
+CH-555;infra;normal;a.bianchi;t.fabbri;2027-02-23 14:43;2027-02-24 11:19;;ok
+CH-556;app;normal;g.leone;i.costa;2027-02-25 10:29;2027-02-25 12:18;FNSA-2026-0140 IMG-2027-0053;ok
+CH-557;edi;normal;m.ruggeri;i.costa;2027-02-25 15:50;2027-02-25 16:35;;ok
+CH-558;app;emergency;m.ruggeri;i.costa;2027-02-26 08:30;2027-02-25 19:10;;ok
+CH-559;portal-admin;normal;n.serra;t.fabbri;2027-02-25 15:18;2027-02-26 09:40;;ok
+CH-560;app;normal;i.costa;t.fabbri;2027-02-26 09:21;2027-02-26 11:49;FNSA-2027-0033 FNSA-2027-0073 IMG-2027-0080;ok

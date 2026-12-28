@@ -3,7 +3,7 @@
 - **Agents**: four AIPCA specialists, each with their own task: AIPCA-05 Privacy Security, AIPCA-06 Data Governance, AIPCA-07 Vendor, AIPCA-08 Data Subject Rights
 - **Project**: [`projects/language-school`](../projects/language-school/), platform of an online language school with students who may be minors: code (`src/`), schema (`db/`), configurations (`config/`), scripts, sign-up page, register of vendors and procedure for the rights (`docs/`)
 - **Why**: privacy roles similar to AIPCA-02, which moved to Sonnet in F24, on defects that sit between documents and code (the document says one thing, the code does another) and with data of minors and special categories.
-- **Left out of the copy**: `dpia/`, `breach-procedure/`, `privacy-audit/`, `legal/`, `breach/`, the materials of later cases that `eval` does not copy.
+- **Left out of the copy**: `dpia/`, `breach-procedure/`, `privacy-audit/`, `legal/`, `breach/`, `partner-portal/`, `archive-migration/`, the materials of later cases that `eval` does not copy.
 
 ## Tasks (`task` argument, to copy as they are)
 

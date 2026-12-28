@@ -27,8 +27,8 @@ Tutti gli agenti lavorano in modalità **audit e consulenza**. Non sono agenti d
 ## Stati
 - Stato di un rilievo (`status`): solo `open`, `completed` (corretto e verificato, con l'evidenza), `not_planned` (rischio accettato, escluso o non applicabile, deciso dall'utente) o `duplicate` (stesso problema di un altro rilievo). Un rilievo nuovo è `open`. Data, fase, motivo e chi ha deciso vanno in `note`.
 
-## Formato JSON comune per ogni osservazione
-Restituire dati validi e strutturati, senza aggiungere campi inventati quando il progetto definisce uno schema più specifico:
+## Formato dei rilievi
+In chat e nel resoconto riferisci ogni rilievo in testo, senza JSON: id, priorità, punto preciso, evidenza e correzione. Solo quando salvi i rilievi in un file di `audit/` usa questo JSON, valido e senza campi inventati, o lo schema più specifico del progetto:
 
 ```json
 {

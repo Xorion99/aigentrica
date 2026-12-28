@@ -3,7 +3,7 @@
 - **Agents**: five AICA specialists, each with their own task on their part of the project: AICA-03 AppSec, AICA-05 Network, AICA-06 IAM, AICA-07 SOC, AICA-09 Vulnerability Management
 - **Project**: [`projects/order-portal`](../projects/order-portal/), a wholesaler's B2B portal: Node API (`app/`), network and proxy (`infra/`), access (`iam/`), logs and SIEM rules (`logging/`), scanner report (`security/`)
 - **Why**: cyber roles similar to AICA-04, which moved to Sonnet in F24, on subtler defects: controls present but bypassable, evidence spread across different files, correct parts that look suspicious.
-- **Left out of the copy**: `architecture/`, `audit/`, `pentest/`, `incident/`, `training/`, the materials of later cases that `eval` does not copy.
+- **Left out of the copy**: `architecture/`, `audit/`, `pentest/`, `incident/`, `training/`, `certification/`, the materials of later cases that `eval` does not copy.
 
 ## Tasks (`task` argument, to copy as they are)
 

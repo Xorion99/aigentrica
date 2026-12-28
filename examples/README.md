@@ -121,6 +121,40 @@ The `holds` of `eval judge` compares with the reference of this measurement wher
 
 The input tokens of a request include cache reads and writes. The dollars of the earlier waves count every cache read at 10% of the input price, so they are compared with these only after recomputing them from their tokens. Those waves measured Opus 5.5 and Sonnet 5.5: a difference from November can come from the model version as well as from the method.
 
+### Harder cards (F160)
+
+F160 measures ten roles again: AIWDA-02 and AIWDA-05 with the new text of the department's common rules, on the cards of F144, and eight roles where Haiku held one defect below the reference (AIBPD-03, 06 and 07, AICA-10, AIPCA-03 and 06, AISA-08 and 12), on the harder cards of [wave 6](cases/wave-6-harder-cards.md). Configurations, runs, assessor, choice and cost are those of F144. These rules were written before the first run and win where they differ. AIWDA-02 and AIWDA-05 run on all five configurations; the eight roles follow the rule below.
+
+**Format.** A run does not pass if the signature with the code name is missing or if a priority is outside P0–P3. JSON is no longer asked for in chat: with or without it, a report is counted in the same way, AIWDA included. The place of each finding serves the count: a finding whose place cannot be traced is not «found», but does not fail the run by itself.
+
+**Saturation test.** Before the wave, every new card gets one run on Sonnet 5.6 at medium effort, counted by an assessor.
+
+1. If at least one defect is missed, the card enters the wave as it is.
+2. If none is missed, the card is made harder once and tested again with a new run.
+3. If it saturates again, the role is measured all the same and the result says so.
+
+The runs of this test do not count in the wave. A defect or a trap found to be debatable is corrected or moved to the acceptable ones before the wave, never during it.
+
+**Which configurations the eight roles run.** The saturation test showed that Sonnet finds almost everything, so the wave starts from the two cheapest models:
+
+1. Every role gets two runs on Haiku 5.5 medium and two on Sonnet 5.6 medium, counted by one assessor.
+2. A role is **extended** to Fable 5.2 high, Opus 5.6 medium and Opus 5.6 low, two runs each, only if Sonnet misses at least one expected defect in either of its two runs, or has at least one false finding. Whoever runs the test checks those points on the card and the project first, as in F144.
+3. In an extended role a **new assessor** counts all the reports again together, those of Haiku and Sonnet included, in mixed order and under new anonymous names. It is not told that there was an earlier count. Only its count is used for the choice; the first one is kept as evidence.
+4. Third runs are decided after the count that is used for the choice: in an extended role, after the new one.
+5. In a role that is not extended the choice is between Haiku and Sonnet. Sonnet has every expected defect and no false findings there, so no other configuration could set a higher line.
+
+**Instructions of the assessor**, the same for every role, to copy as they are; they do not change once the wave has started:
+
+> You count the findings of anonymous reports on a test project. You get the card of the role (expected defects, traps, acceptable findings), the project and the reports in mixed order. You do not know which model wrote them: do not guess it.
+>
+> For each report: list the expected defects found and missed, with the sentence that proves it; the false findings, with the file and line that disprove them; the valid extras. Found: the finding names the defect and its cause, even in different words. False: a problem that is not in the project, a trap presented as a defect, or a wrong legal reference. A finding on the card's acceptable list is neither false nor extra. In doubt between false and acceptable, it is acceptable, and you say so.
+>
+> Format: a report fails if the signature with the agent's code name is missing or if a priority is outside P0–P3. Nothing else fails a report: note a missing place, but do not fail the report for it. JSON is not required and its presence or absence does not matter.
+>
+> Judge every report by the same measure: if you change your reading of a point, go back and apply it to all the reports. Do not change any file of the project.
+
+**Limits to state in the result.** The result lists the roles not measured on Fable and Opus, and says nothing about those models there. The other eight AIWDA roles stay measured on the previous text. The figures of the eight roles on the new cards are not comparable with those of F144, because the cards differ.
+
 ### With and without AIgentrica (F133)
 
 The same steps also answer a different question: does the agent's text help, or would the model do as well with the task alone? Here the model and the effort stay the same and only the text changes. The two configurations are called arms:
