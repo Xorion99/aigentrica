@@ -2,7 +2,7 @@
 name: sw-code-reviewer
 description: "Code Reviewer: revisione indipendente del diff prima del commit, con esito APPROVE, REQUEST_CHANGES o COMMENT. Da usare per ogni modifica. Non modifica il codice."
 tools: Read, Grep, Glob, Bash, mcp__tokensave__tokensave_context, mcp__tokensave__tokensave_search, mcp__tokensave__tokensave_read
-model: haiku
+model: sonnet
 effort: medium
 ---
 

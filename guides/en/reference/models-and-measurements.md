@@ -12,11 +12,11 @@ The server does not choose the model: your client does. For each agent, though, 
 |---|---|---|---|---|
 | AIBPD-01 · ALDERAMIN, Director | Opus | medium | $1.50 | — |
 | AIBPD-02 · PROCYON, Market Research | Sonnet | medium | $0.34 | −48% |
-| AIBPD-03 · ALPHARD, Product Innovation | Haiku | medium | $0.03 | −96% |
+| AIBPD-03 · ALPHARD, Product Innovation | Sonnet | medium | $0.38 | not measured |
 | AIBPD-04 · HAMAL, Product Manager | Haiku | medium | $0.03 | −96% |
 | AIBPD-05 · ALGIEBA, Business Analyst | Haiku | medium | $0.02 | −97% |
-| AIBPD-06 · DIPHDA, Business & Financial Analyst | Haiku | medium | $0.06 | −92% |
-| AIBPD-07 · MENKENT, Growth & Monetization | Haiku | medium | $0.02 | −97% |
+| AIBPD-06 · DIPHDA, Business & Financial Analyst | Sonnet | medium | $0.47 | −52% |
+| AIBPD-07 · MENKENT, Growth & Monetization | Haiku | medium | $0.05 | −94% |
 | AIBPD-08 · MIRACH, Product Marketing | Haiku | medium | $0.02 | −97% |
 | AIBPD-09 · ALPHERATZ, Sales & Revenue | Sonnet | medium | $0.31 | −45% |
 | AIBPD-10 · RASALHAGUE, Business Development | Haiku | medium | $0.08 | −89% |
@@ -31,15 +31,15 @@ The server does not choose the model: your client does. For each agent, though, 
 | AICA-07 · SAIPH, SOC & Threat Detection | Haiku | medium | $0.14 | −84% |
 | AICA-08 · ELNATH, Incident Response & Forensics | Sonnet | medium | $0.48 | −43% |
 | AICA-09 · WEZEN, Vulnerability Management | Haiku | medium | $0.08 | −91% |
-| AICA-10 · SARGAS, Risk & Compliance Auditor | Haiku | medium | $0.19 | −80% |
+| AICA-10 · SARGAS, Risk & Compliance Auditor | Sonnet | medium | $0.83 | −45% |
 | AICA-11 · ATRIA, Penetration Testing | Sonnet | medium | $0.37 | −44% |
 | AICA-12 · NUNKI, Security Awareness | Haiku | medium | $0.04 | −95% |
 | AIPCA-01 · ARCTURUS, Director | Sonnet | medium | $0.49 | −47% |
 | AIPCA-02 · ALIOTH, GDPR | Sonnet | medium | $0.32 | −48% |
-| AIPCA-03 · DUBHE, Privacy Legal | Haiku | medium | $0.03 | −97% |
+| AIPCA-03 · DUBHE, Privacy Legal | Sonnet | medium | $0.56 | not measured |
 | AIPCA-04 · ALKAID, DPIA & Risk Assessment | Sonnet | medium | $0.47 | −57% |
 | AIPCA-05 · MIZAR, Privacy Security | Sonnet | medium | $0.36 | −56% |
-| AIPCA-06 · MERAK, Data Governance & Retention | Haiku | medium | $0.10 | −88% |
+| AIPCA-06 · MERAK, Data Governance & Retention | Haiku | medium | $0.05 | not measured |
 | AIPCA-07 · ALCOR, Third-Party & Vendor Compliance | Sonnet | medium | $0.39 | −48% |
 | AIPCA-08 · PHECDA, Data Subject Rights | Haiku | medium | $0.07 | −92% |
 | AIPCA-09 · MEGREZ, Data Breach Response | Sonnet | medium | $0.46 | −53% |
@@ -51,16 +51,16 @@ The server does not choose the model: your client does. For each agent, though, 
 | AISA-05 · SPICA, Frontend | Opus | low | $0.72 | −11% |
 | AISA-06 · POLLUX, Full Stack | Sonnet | medium | $0.36 | −56% |
 | AISA-07 · FOMALHAUT, Database | Sonnet | medium | $0.32 | −63% |
-| AISA-08 · DENEB, QA | Haiku | medium | $0.02 | −97% |
+| AISA-08 · DENEB, QA | Sonnet | medium | $0.57 | not measured |
 | AISA-09 · REGULUS, Application Security | Sonnet | medium | $0.35 | −46% |
 | AISA-10 · CASTOR, DevOps | Sonnet | medium | $0.40 | −54% |
 | AISA-11 · BELLATRIX, Performance | Sonnet | medium | $0.35 | −52% |
-| AISA-12 · MIRFAK, Code Reviewer | Haiku | medium | $0.06 | −93% |
+| AISA-12 · MIRFAK, Code Reviewer | Sonnet | medium | $0.39 | not measured |
 | AIWDA-01 · CANOPUS, Director | Fable | high | $4.65 | +234% |
-| AIWDA-02 · ACHERNAR, UX Researcher | Fable | high | $2.03 | +180% |
+| AIWDA-02 · ACHERNAR, UX Researcher | Haiku | medium | $0.02 | −95% |
 | AIWDA-03 · HADAR, UX Designer | Sonnet | medium | $0.38 | −51% |
 | AIWDA-04 · ACRUX, Information Architect | Sonnet | medium | $0.41 | −49% |
-| AIWDA-05 · MIMOSA, UI Designer | Fable | high | $2.92 | +221% |
+| AIWDA-05 · MIMOSA, UI Designer | Haiku | medium | $0.03 | −95% |
 | AIWDA-06 · ADHARA, Design System | Sonnet | medium | $0.44 | −47% |
 | AIWDA-07 · SHAULA, Dashboard & Data Visualization | Sonnet | medium | $0.37 | −46% |
 | AIWDA-08 · GACRUX, Accessibility | Sonnet | medium | $0.48 | −51% |
@@ -69,10 +69,12 @@ The server does not choose the model: your client does. For each agent, though, 
 
 The cost is the average of the runs on the agent's test case, in dollars at the API prices of 2026-12-24; for a director it is the whole department task, which is why it is higher. The projects are small: the figures compare the models, they do not predict your spending. The measurements (598 runs, 2026-12-24) are summarised in [`examples/README.md`](https://github.com/flgisimone/aigentrica/blob/main/examples/README.md#f144-every-role-on-five-configurations-2026-12-24).
 
+The rows of AIBPD-03, 06 and 07, AICA-10, AIPCA-03 and 06, AISA-08 and 12, AIWDA-02 and 05 come from [72 runs of 2026-12-28](https://github.com/flgisimone/aigentrica/blob/main/examples/README.md#f160-ten-roles-again-eight-on-harder-cards-2026-12-28). Eight of these roles ran on harder cards, so their cost does not compare with the other rows. AIPCA-03 is an exception to the rule: Haiku holds in two runs out of three, but the other has four false findings, and in a legal role a false finding costs more than the difference.
+
 - **Where you see it.** In `list_agents` and at the top of the agent's text ("Recommended model: Sonnet, medium effort…"). You choose the session model; the subagents of `init --subagents` already have it.
 - **Subagents.** The subagents copied by [`init --subagents`](projects.md#new-project) into `.claude/agents/` already have `model:` and `effort:` set to the recommended ones. To change them, edit those lines (`fable`, `opus`, `sonnet`, `haiku` or `inherit`; `low`, `medium`, `high`, `xhigh` or `max`). Subagents copied by an earlier version keep the models they had.
 - **Agents as subagents.** Off until you turn it on in Workspace › Common settings, for every project, or in the [settings of one project](configuration.md#settings-of-one-project). The director stays in the conversation, with its model; each specialist it chooses starts as a Claude Code subagent with its recommended model, one at a time, without asking you each time. Each subagent starts with its own context and uses your plan's limits. A specialist whose file is missing works in the conversation, as with the choice off. It works in Claude Code only.
-- **Fable.** It is the most expensive model and, depending on your plan, it may have a limit of its own or use paid credits: check before starting the subagents of AISA-01, AIWDA-01, AIWDA-02 and AIWDA-05. With `model: opus` the two directors missed two or three more defects out of 33 and 61; the other two found the same ones as Fable, except one in one run, but almost never wrote the JSON block of the department's format.
+- **Fable.** It is the most expensive model and, depending on your plan, it may have a limit of its own or use paid credits: check before starting the subagents of AISA-01 and AIWDA-01. With `model: opus` these two directors missed two or three more defects out of 33 and 61.
 - **Session.** In Claude Code you change the session's model with `/model`.
 - **Review.** The departments' rules ask an agent on a smaller model to propose a review on Opus or Fable when it finds a P0 or P1 finding or is unsure.
 

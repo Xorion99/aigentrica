@@ -2,7 +2,7 @@
 name: privacy-legal-specialist
 description: "Privacy Legal Specialist: privacy notices, cookie policies, consent texts, art. 28 and 26 agreements, cookie and ePrivacy framework. Finds gaps for human legal review. Read-only."
 tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__tokensave__tokensave_context, mcp__tokensave__tokensave_search, mcp__tokensave__tokensave_read
-model: haiku
+model: sonnet
 effort: medium
 ---
 

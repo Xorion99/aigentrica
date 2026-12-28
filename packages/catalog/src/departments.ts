@@ -25,7 +25,7 @@ export interface DepartmentInfo {
   stars: readonly string[];
   /**
    * Recommended model and effort per role file number: the cheapest configuration that held against the best one
-   * measured for the role (F144, summarised in examples/README.md). A role without an entry stays «inherit»: a new role
+   * measured for the role (F144 and F160, summarised in examples/README.md). A role without an entry stays «inherit»: a new role
    * enters only after a measurement.
    */
   models?: Readonly<Record<number, readonly [Exclude<Model, "inherit">, Effort]>>;
@@ -45,10 +45,10 @@ export const DEPARTMENTS: readonly DepartmentInfo[] = [
     models: {
       1: ["opus", "medium"],
       2: ["sonnet", "medium"],
-      3: ["haiku", "medium"],
+      3: ["sonnet", "medium"],
       4: ["haiku", "medium"],
       5: ["haiku", "medium"],
-      6: ["haiku", "medium"],
+      6: ["sonnet", "medium"],
       7: ["haiku", "medium"],
       8: ["haiku", "medium"],
       9: ["sonnet", "medium"],
@@ -77,7 +77,7 @@ export const DEPARTMENTS: readonly DepartmentInfo[] = [
       7: ["haiku", "medium"],
       8: ["sonnet", "medium"],
       9: ["haiku", "medium"],
-      10: ["haiku", "medium"],
+      10: ["sonnet", "medium"],
       11: ["sonnet", "medium"],
       12: ["haiku", "medium"],
     },
@@ -95,7 +95,7 @@ export const DEPARTMENTS: readonly DepartmentInfo[] = [
     models: {
       1: ["sonnet", "medium"],
       2: ["sonnet", "medium"],
-      3: ["haiku", "medium"],
+      3: ["sonnet", "medium"],
       4: ["sonnet", "medium"],
       5: ["sonnet", "medium"],
       6: ["haiku", "medium"],
@@ -123,11 +123,11 @@ export const DEPARTMENTS: readonly DepartmentInfo[] = [
       5: ["opus", "low"],
       6: ["sonnet", "medium"],
       7: ["sonnet", "medium"],
-      8: ["haiku", "medium"],
+      8: ["sonnet", "medium"],
       9: ["sonnet", "medium"],
       10: ["sonnet", "medium"],
       11: ["sonnet", "medium"],
-      12: ["haiku", "medium"],
+      12: ["sonnet", "medium"],
     },
   },
   {
@@ -142,10 +142,10 @@ export const DEPARTMENTS: readonly DepartmentInfo[] = [
     stars: ["CANOPUS", "ACHERNAR", "HADAR", "ACRUX", "MIMOSA", "ADHARA", "SHAULA", "GACRUX", "ALNAIR", "AVIOR"],
     models: {
       1: ["fable", "high"],
-      2: ["fable", "high"],
+      2: ["haiku", "medium"],
       3: ["sonnet", "medium"],
       4: ["sonnet", "medium"],
-      5: ["fable", "high"],
+      5: ["haiku", "medium"],
       6: ["sonnet", "medium"],
       7: ["sonnet", "medium"],
       8: ["sonnet", "medium"],

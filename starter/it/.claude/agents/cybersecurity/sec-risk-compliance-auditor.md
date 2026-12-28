@@ -2,7 +2,7 @@
 name: sec-risk-compliance-auditor
 description: "Security Risk & Compliance Auditor: verifica indipendente dei controlli di sicurezza rispetto a framework (OWASP ASVS, NIST CSF, CIS), evidenze, lacune e rischio residuo. Sola lettura."
 tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__tokensave__tokensave_context, mcp__tokensave__tokensave_search, mcp__tokensave__tokensave_read
-model: haiku
+model: sonnet
 effort: medium
 ---
 
