@@ -6,8 +6,7 @@
 // the history off (PRIV-165-02); `history --clear` deletes it.
 // The path comes only from os.homedir(), as for config.json (SEC-CFG-01).
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, type Stats } from "node:fs";
-import { appendFile, mkdir } from "node:fs/promises";
+import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -110,7 +109,10 @@ export function taskCalls(sessions: readonly PastSession[], taskId: string): Tas
 }
 
 export interface History {
-  /** Appends an event to this session's file, in order; a failed write is ignored (PRIV-HIST-08). */
+  /**
+   * Appends an event to this session's file; a failed write is ignored (PRIV-HIST-08). Written before the tool answers:
+   * the client may close the session right after, and a line still waiting was lost (#90).
+   */
   append(event: NewEvent): void;
   /** The earlier sessions of this project, the most recent first. */
   sessions(): SessionSummary[];
@@ -118,8 +120,6 @@ export interface History {
   session(id: string): PastSession | null;
   /** The calls for a backlog task in every session of the project, this one included (F80-07). */
   task(taskId: string): TaskCall[];
-  /** Resolves when the queued writes are done (tests). */
-  flush(): Promise<void>;
 }
 
 /** A session's id (SESSION), also the name of its history file; since F140-04 made by the server, with the history off too. */
@@ -297,7 +297,6 @@ export function projectHistory(key: string, home = homedir()): Pick<History, "se
 export function openHistory(root: string, home = homedir(), now = new Date(), id = newSessionId(now)): History {
   const dir = join(historyDir(home), projectKey(root));
   const path = join(dir, `${id}.jsonl`);
-  let queue = Promise.resolve();
   let written = 0;
   const earlier = () => sessionFiles(dir).filter((f) => f.id !== id);
 
@@ -307,12 +306,12 @@ export function openHistory(root: string, home = homedir(), now = new Date(), id
       const size = Buffer.byteLength(line);
       if (written + size > MAX_SESSION_BYTES) return;
       written += size;
-      queue = queue
-        .then(async () => {
-          await mkdir(dir, { recursive: true, mode: 0o700 });
-          await appendFile(path, line, { mode: 0o600 });
-        })
-        .catch(() => {});
+      try {
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        appendFileSync(path, line, { mode: 0o600 });
+      } catch {
+        // PRIV-HIST-08: the tool works without the history.
+      }
     },
     sessions: () => summaries(earlier()),
     session(wanted) {
@@ -325,7 +324,6 @@ export function openHistory(root: string, home = homedir(), now = new Date(), id
         taskId,
       );
     },
-    flush: () => queue,
   };
 }
 

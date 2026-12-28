@@ -347,15 +347,33 @@ export function changedAt(root: string, folder: "plan" | "design"): number {
   }
 }
 /** F165: what the session records. Without `history` nothing is written, but report still accepts only loaded agents. */
-export function agentSession(history: History | undefined): Session {
+export function agentSession(history: History | undefined, resumed: () => boolean = () => false): Session {
   const loaded = new Set<string>();
+  /**
+   * #90: this server took over an open session, and the agents loaded before are known only to the one it replaced. The
+   * call is taken from the project's most recent session that has it and written here too, or the report would have
+   * nothing to go under. ponytail: a parallel session of the same project counts as well. Without history nothing is kept.
+   */
+  const loadedBefore = (id: string): boolean => {
+    if (!resumed()) return false;
+    if (!history) return true;
+    for (const session of history.sessions()) {
+      const call = history.session(session.id)?.activity.find((a) => a.id === id);
+      if (!call) continue;
+      const { codeName, role, department, director, task, taskId } = call;
+      history.append({ type: "call", agent: { id, codeName, role, department, director }, task, ...(taskId ? { taskId } : {}) });
+      loaded.add(id);
+      return true;
+    }
+    return false;
+  };
   return {
     record({ id, codeName, role, department, director, task, taskId }) {
       loaded.add(id);
       history?.append({ type: "call", agent: { id, codeName, role, department, director }, task, ...(taskId ? { taskId } : {}) });
     },
     report(id, summary) {
-      if (!loaded.has(id)) return "unknown";
+      if (!loaded.has(id) && !loadedBefore(id)) return "unknown";
       history?.append({ type: "report", id, report: summary });
       return history ? "saved" : "unsaved";
     },

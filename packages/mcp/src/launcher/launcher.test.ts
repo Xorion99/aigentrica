@@ -2,11 +2,15 @@
 // folders and the version it runs are checked before use (SEC-150-04, SEC-150-12); the settings it reads from config.json.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { LAUNCHER_CONTRACT, REGISTRY } from "./contract.ts";
 import { copyLauncherCode, launcherPaths, packageDir, parseState, privateDir, prune, serverScript, treeProblem, versionDir, versionProblem, writeState } from "./files.ts";
 import { readSettings } from "./main.ts";
@@ -261,5 +265,47 @@ test("CR-150-01: sessions that start together with a launcher waiting in app.nex
     code(join(h.paths.launcher, "app.next"), String(round));
     for (const answer of await Promise.all([start(), start(), start()])) assert.match(answer, new RegExp(`^0:(${round - 1}|${round})$`));
     assert.equal(await start(), `0:${round}`);
+  }
+});
+
+test("#120: update --help explains and wrong arguments are refused, without the registry nor a file; the known options start the check", async () => {
+  using h = home();
+  rmSync(h.paths.root, { recursive: true, force: true });
+  let requests = 0;
+  const server = createServer((_, response) => {
+    requests += 1;
+    response.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const script = `await (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, "main.ts")).href)})).main(process.argv.slice(1))`;
+  const run = async (...args: string[]) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script, "--", "update", ...args], {
+      env: { ...process.env, HOME: h.dir, USERPROFILE: h.dir, AIGENTRICA_REGISTRY_URL: `http://127.0.0.1:${port}/` },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const [stdout, stderr, [code]] = await Promise.all([text(child.stdout), text(child.stderr), once(child, "close")]);
+    return { stdout, stderr, code: code as number };
+  };
+  try {
+    for (const flag of ["--help", "-h"]) {
+      const help = await run(flag);
+      assert.equal(help.code, 0, help.stderr);
+      assert.match(help.stdout, /^Usage: aigentrica-mcp update/);
+    }
+    for (const args of [["--hepl"], ["2.27.0"], ["--no-update-check", "now"], ["--help=1"]]) {
+      const wrong = await run(...args);
+      assert.equal(wrong.code, 1, args.join(" "));
+      assert.match(wrong.stderr, /Usage: aigentrica-mcp update/);
+      assert.equal(wrong.stdout, "");
+    }
+    assert.equal(requests, 0, "no request to the registry");
+    assert.equal(existsSync(h.paths.root), false, "nothing written");
+    assert.match((await run("--no-update-check")).stdout, /update check off/);
+    assert.equal(requests, 0);
+    assert.match((await run("--no-auto-update", "--lang", "it")).stdout, /registry not reachable/);
+    assert.equal(requests, 1, "the options it already accepted still start the check");
+  } finally {
+    server.close();
   }
 });

@@ -2,16 +2,16 @@
 // start proof, only then rename), nothing downloaded as root or with the automatic update off (SEC-150-08), no request
 // at all within the 6 hours (PRIV-150-04), the npm tarball cache emptied after an install (PRIV-150-06).
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 import { clearStarts, launcherPaths, packageDir, readState, serverScript, slowStart, takeLock, versionDir, writeState, type UpdateState } from "./files.ts";
-import { oldNpmReason } from "./contract.ts";
+import { LAUNCHER_CONTRACT, LINKED_HOME_REFUSAL, oldNpmReason } from "./contract.ts";
 import { startVersion } from "./main.ts";
 import type { RunNpm } from "./npm.ts";
 import { modulesOf, pickVersion, previousVersion, updateCycle, type CycleOptions } from "./updater.ts";
-import type { Verdict } from "./verify.ts";
+import { checkTree, type Verdict } from "./verify.ts";
 
 const INTEGRITY = `sha512-${"D".repeat(86)}==`;
 const PUBLISHED = Date.parse("2027-01-10T10:00:00.000Z");
@@ -25,7 +25,7 @@ const packument = (latest = "2.14.0") => ({
 });
 
 /** npm that "installs" a version into the --prefix folder, as the real one leaves it; `cache` to see the cleanup. */
-function fakeNpm(calls: string[][], options: { installCode?: number; unsafe?: boolean; launcherContract?: number } = {}): RunNpm {
+function fakeNpm(calls: string[][], options: { installCode?: number; unsafe?: boolean; launcherContract?: number; integrity?: string } = {}): RunNpm {
   return async (args) => {
     calls.push(args);
     const staging = args[args.indexOf("--prefix") + 1]!;
@@ -37,7 +37,10 @@ function fakeNpm(calls: string[][], options: { installCode?: number; unsafe?: bo
     writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "@aigentrica/mcp", version, aigentrica: { launcher: { contract: options.launcherContract ?? 1, requires: 1 } } }));
     writeFileSync(serverScript(staging), "", { mode: 0o644 });
     writeFileSync(join(pkg, "dist", "mcp", "src", "launcher", "main.js"), "", { mode: 0o644 });
-    writeFileSync(join(staging, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { "node_modules/@aigentrica/mcp": { version, integrity: INTEGRITY } } }));
+    // As npm 12.2.3: with --prefix through a symbolic link the keys are relative to the real folder (#89).
+    const real = realpathSync(staging);
+    const key = `${real === staging ? "" : `${relative(staging, real).replaceAll("\\", "/")}/`}node_modules/@aigentrica/mcp`;
+    writeFileSync(join(staging, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { [key]: { version, integrity: options.integrity ?? INTEGRITY, resolved: "https://registry.npmjs.org/@aigentrica/mcp/-/mcp.tgz" } } }));
     if (options.unsafe) chmodSync(serverScript(staging), 0o666);
     return { code: 0, stdout: "" };
   };
@@ -89,6 +92,76 @@ test("a verified newer version is installed into versions/<x.y.z>, with its prov
   assert.deepEqual(state.installed["2.14.0"], { integrity: INTEGRITY, commit: "c".repeat(40), logIndex: "42", installedAt: new Date(NOW).toISOString(), requires: 1 });
   assert.equal(state.lastUpdate?.version, "2.14.0");
   assert.equal(pickVersion(state), "2.14.0");
+});
+
+/** A setup whose home folder goes through a symbolic link, with the real check of what npm installed. */
+function linkedSetup(over: Partial<CycleOptions> = {}) {
+  const real = realpathSync(mkdtempSync(join(tmpdir(), "aigentrica-real-")));
+  const home = `${real}-link`;
+  symlinkSync(real, home, "junction");
+  const t = setup({
+    home,
+    verify: (input) => {
+      try {
+        checkTree(input);
+        return OK;
+      } catch (error) {
+        return { ok: false, retry: false, reason: (error as Error).message };
+      }
+    },
+    ...over,
+  });
+  rmSync(t.home, { recursive: true, force: true });
+  const clean = () => {
+    rmSync(home, { force: true, recursive: true });
+    rmSync(real, { recursive: true, force: true });
+  };
+  return { ...t, home, paths: launcherPaths(home), [Symbol.dispose]: clean };
+}
+
+test("#89: with the home folder behind a symbolic link the update succeeds, and an altered package stays refused", async () => {
+  {
+    using t = linkedSetup();
+    assert.equal((await updateCycle(t.options)).installed, "2.14.0");
+    assert.equal(pickVersion(readState(t.paths)), "2.14.0");
+  }
+  using t = linkedSetup();
+  t.options.runNpm = fakeNpm(t.calls, { integrity: INTEGRITY.replace("DDD=", "DDA=") });
+  assert.match((await updateCycle(t.options)).message, /not the one with the registry's integrity/);
+  assert.equal(existsSync(versionDir(t.paths, "2.14.0")), false);
+  t.options.force = true;
+  assert.match((await updateCycle(t.options)).message, /failed verification before/, "never tried again");
+});
+
+test("#89: a version refused only for the link is tried again, once if it is altered; the other refusals stay", async () => {
+  {
+    using t = linkedSetup();
+    seed(t.paths, { invalid: { "2.14.0": LINKED_HOME_REFUSAL } });
+    assert.equal((await updateCycle(t.options)).installed, "2.14.0");
+    assert.deepEqual(readState(t.paths).invalid, {});
+  }
+  {
+    using t = linkedSetup({ force: true });
+    t.options.runNpm = fakeNpm(t.calls, { integrity: INTEGRITY.replace("DDD=", "DDA=") });
+    seed(t.paths, { invalid: { "2.14.0": LINKED_HOME_REFUSAL } });
+    assert.match((await updateCycle(t.options)).message, /registry's integrity/);
+    assert.match((await updateCycle(t.options)).message, /failed verification before/);
+  }
+  {
+    using t = linkedSetup();
+    seed(t.paths, { invalid: { "2.14.0": "certificate issued to someone else" } });
+    assert.match((await updateCycle(t.options)).message, /failed verification before/);
+  }
+  // Without a link those words can only mean a package that differs.
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "aigentrica-real-")));
+  using t = setup({ home });
+  const paths = launcherPaths(home);
+  try {
+    seed(paths, { invalid: { "2.14.0": LINKED_HOME_REFUSAL } });
+    assert.match((await updateCycle(t.options)).message, /failed verification before/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test("PRIV-150-06: the npm tarball cache goes after an install, the TUF metadata stays", async () => {
@@ -257,16 +330,16 @@ test("registry unreachable: the error is in update.json, the next cycle tries ag
 
 test("ADR D7: a package with a newer launcher contract leaves it in launcher/app.next for the next session", async () => {
   using t = setup();
-  t.options.runNpm = fakeNpm(t.calls, { launcherContract: 2 });
+  t.options.runNpm = fakeNpm(t.calls, { launcherContract: LAUNCHER_CONTRACT + 1 });
   await updateCycle(t.options);
   assert.deepEqual(readdirSync(join(t.paths.launcher, "app.next")).sort(), ["main.js", "package.json"]);
 });
 
 test("pickVersion and previousVersion: newest runnable, never invalid, only versions already verified", () => {
   const info = (requires = 1) => ({ integrity: INTEGRITY, commit: "c".repeat(40), logIndex: "1", installedAt: new Date(NOW).toISOString(), requires });
-  const state: UpdateState = { invalid: { "2.15.0": "does not start" }, installed: { "2.13.0": info(), "2.14.0": info(), "2.15.0": info(), "2.16.0": info(2) } };
+  const state: UpdateState = { invalid: { "2.15.0": "does not start" }, installed: { "2.13.0": info(), "2.14.0": info(), "2.15.0": info(), "2.16.0": info(LAUNCHER_CONTRACT + 1) } };
   assert.equal(pickVersion(state), "2.14.0", "2.15.0 invalid, 2.16.0 needs a newer launcher");
-  assert.equal(pickVersion(state, 2), "2.16.0");
+  assert.equal(pickVersion(state, LAUNCHER_CONTRACT + 1), "2.16.0");
   assert.equal(previousVersion(state, "2.14.0"), "2.13.0");
   assert.equal(previousVersion(state, "2.13.0"), undefined);
 });

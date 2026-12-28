@@ -4,7 +4,7 @@
 // history (history.ts) are other files.
 // The path comes only from os.homedir(): no AIgentrica environment variable moves it (SEC-CFG-01).
 import { createHash } from "node:crypto";
-import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -44,24 +44,6 @@ export const MAX_WAIT_HOURS = 720;
 export const configPath = (home = homedir()) => join(home, ".aigentrica", "config.json");
 /** The path to show the user, with ~ in place of the home folder. */
 export const shownPath = "~/.aigentrica/config.json";
-
-/**
- * The rename (F54): if there is only ~/.agentrica/config.json it copies it to ~/.aigentrica, with the same permissions
- * as writeConfig; the old file stays. The content is not looked at here: readConfig checks it as for any file.
- * ponytail: an error (permissions, disk) is ignored and counts as a missing file; to remove after 1.x.
- */
-export function migrateLegacyConfig(home = homedir()): void {
-  const path = configPath(home);
-  const legacy = join(home, ".agentrica", "config.json");
-  if (!canUseConfig(path) || !canUseConfig(legacy) || existsSync(path) || !existsSync(legacy)) return;
-  try {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    copyFileSync(legacy, path, constants.COPYFILE_EXCL);
-    chmodSync(path, 0o600);
-  } catch {
-    // vedi sopra
-  }
-}
 
 /**
  * With the Node permission model (--permission) the server reads and writes the file only if allowed: without

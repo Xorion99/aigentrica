@@ -3,11 +3,11 @@
 // into versions/<x.y.z>. Every other launcher finds it in update.json. Nothing here switches the running server: the
 // bridge does, at a quiet moment.
 import { spawn } from "node:child_process";
-import { readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { CHECK_EVERY_MS, LAUNCHER_CONTRACT, LAUNCHER_ENV, PACKAGE, PREPARE_TIMEOUT_MS } from "./contract.ts";
+import { CHECK_EVERY_MS, LAUNCHER_CONTRACT, LAUNCHER_ENV, LINKED_HOME_REFUSAL, PACKAGE, PREPARE_TIMEOUT_MS } from "./contract.ts";
 import { clearStarts, copyLauncherCode, launcherPaths, logLine, packageDir, privateDir, prune, readState, serverScript, slowStart, takeLock, treeProblem, updateState, versionDir, type LauncherPaths, type UpdateState } from "./files.ts";
 import { auditArgs, installArgs, prepareNpm, registry, type RunNpm } from "./npm.ts";
 import { chooseCandidate, compareVersions, deprecated, type Candidate } from "./versions.ts";
@@ -142,7 +142,10 @@ export async function updateCycle(options: CycleOptions): Promise<CycleResult> {
     const packument = await (options.fetchPackument ?? fetchPackument)(`${registry(options.env)}${PACKAGE.replace("/", "%2f")}`);
     if (packument === undefined) return finish(paths, state, "registry not reachable");
     state.lastCheckOk = state.lastCheck;
-    const choice = chooseCandidate({ packument, current: state.current, installed: Object.keys(state.installed), invalid: Object.keys(state.invalid), now: now(), waitHours: options.waitHours, force: options.force ?? false });
+    // #89: refused only because of the link, now that npm gets the real path: tried again, and verified like any other.
+    const linked = realpathSync(paths.versions) !== paths.versions;
+    const invalid = Object.keys(state.invalid).filter((v) => !(linked && state.invalid[v] === LINKED_HOME_REFUSAL));
+    const choice = chooseCandidate({ packument, current: state.current, installed: Object.keys(state.installed), invalid, now: now(), waitHours: options.waitHours, force: options.force ?? false });
     if (choice.latest) state.latestSeen = choice.latest;
     if (state.current && deprecated(packument, state.current)) state.lastError = { at: state.lastCheck, message: `${state.current} is deprecated on the registry` };
     const inactive = inactiveReason(options);
@@ -194,7 +197,7 @@ function drop(staging: string): void {
 
 async function install(paths: LauncherPaths, state: UpdateState, candidate: Candidate, options: CycleOptions, now: () => number): Promise<CycleResult> {
   const { version } = candidate;
-  const staging = stagingDir(paths, version);
+  let staging = stagingDir(paths, version);
   const fail = (reason: string, retry: boolean) => {
     drop(staging);
     if (!retry) state.invalid[version] = reason;
@@ -203,6 +206,8 @@ async function install(paths: LauncherPaths, state: UpdateState, candidate: Cand
   };
   rmSync(staging, { recursive: true, force: true });
   if (!privateDir(staging)) return fail("staging folder not private", true);
+  // #89: with a symbolic link on the way to the home folder npm writes a lockfile with relative keys, which checkTree refuses.
+  staging = realpathSync(staging);
   prepareNpm(paths);
   const runNpm = options.runNpm!;
   const installed = await runNpm(installArgs(staging, version));

@@ -69,7 +69,6 @@ test("panelState: projects in name order with their signals, the project's quest
   const session = newSessionId();
   const history = openHistory(shop, home, new Date(), session);
   history.append({ type: "call", agent, task: "Build the API", taskId: "F1-01" });
-  await history.flush();
   const stops = [startSession(shop, session, home)!, startSession(loose, newSessionId(), home)!];
   const controller = new AbortController();
   const qid = randomUUID();
@@ -183,7 +182,6 @@ test("projectAnswers and workspace: answers of every session with their session;
   const q1 = randomUUID();
   history.append({ type: "question", qid: q1, header: "", question: "?", options: [{ label: "A", description: "" }, { label: "B", description: "" }], multiple: false });
   history.append({ type: "answer", qid: q1, choices: ["A"], note: "" });
-  await history.flush();
   assert.deepEqual(projectAnswers(home, projectKey(shop)).map((q) => [q.id, q.session, q.answer?.choices]), [[q1, first, ["A"]]]);
   const cards = workspace(home);
   assert.deepEqual(cards.map((c) => [c.id, c.missing, c.questions, c.sessions, c.phase]), [[projectKey(shop), false, 0, 0, null]]);
@@ -337,7 +335,6 @@ test("signature moves with a new live session and with its history", async () =>
     assert.notEqual(started, before);
     const history = openHistory(shop, home, new Date(), session);
     history.append({ type: "call", agent, task: "x" });
-    await history.flush();
     assert.notEqual(signature(home), started);
   } finally {
     stop();

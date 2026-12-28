@@ -171,7 +171,7 @@ export function checkTree(input: VerifyInput): void {
   const packages = record(at(lock, "packages"));
   if (!packages) throw invalid("lockfile has no packages");
   const ownEntry = packages[OWN];
-  if (at(ownEntry, "version") !== input.version || at(ownEntry, "integrity") !== input.integrity) throw invalid("installed package differs from the registry's integrity");
+  if (at(ownEntry, "version") !== input.version || at(ownEntry, "integrity") !== input.integrity) throw invalid("installed package is not the one with the registry's integrity");
   const resolved = at(ownEntry, "resolved");
   if (at(ownEntry, "link") === true || typeof resolved !== "string" || !resolved.startsWith(REGISTRY)) throw invalid(`${PACKAGE} not from the registry`);
   const outside: string[] = [];

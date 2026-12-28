@@ -134,13 +134,20 @@ test("F153-08: under the launcher the panel marks its version as in use while it
 
 test("F151-05: a connected page keeps the panel open with no session; after the last one, the idle time", async () => {
   const h = home();
+  const root = join(temp, `project${n}`);
+  mkdirSync(root);
+  // #80: a live session keeps the panel open until the page is connected, however slow the computer is.
+  const stop = startSession(root, newSessionId(), h)!;
   const served = (await servePanel(h, { updateCheck: false, catalog: [], idleMs: 60, checkMs: 20, firstPort: await freePort() }))!;
   const { port, url } = served.info;
   let closed = false;
   void served.closed.then(() => (closed = true));
   const page = request({ host: "127.0.0.1", port, path: "/api/events", headers: { host: `127.0.0.1:${port}`, cookie: `aigentrica_panel_${port}=${url.slice(-64)}` } });
+  const connected = new Promise((resolve, reject) => page.once("response", resolve).once("error", reject));
   page.on("error", () => {});
   page.end();
+  await connected;
+  stop();
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal(closed, false, "open with a page and no session, past the idle time");
   page.destroy();

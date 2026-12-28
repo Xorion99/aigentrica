@@ -30,8 +30,6 @@ import { isLang, lang, T } from "./texts/index.ts";
 import { installKind } from "./update.ts";
 
 const NAME = "aigentrica";
-// The name before F54: its entry in the same scope is removed, in another scope it is reported.
-const LEGACY = "agentrica";
 const PACKAGE = `@aigentrica/mcp@${VERSION}`;
 const SERVER_IN_PACKAGE = ["@aigentrica", "mcp", "dist", "mcp", "src", "server.js"];
 
@@ -58,7 +56,7 @@ export interface SetupDeps {
   exists(path: string): boolean;
   out(text: string): void;
   /** The scopes in which a server with that name is already registered in Claude Code; absent in the tests that do not use it. */
-  registered?(name: string): Scope[];
+  registered?(): Scope[];
   /** The user-scope entry of AIgentrica in Claude Code, to keep one from a clone (ADR D10). */
   userEntry?(): unknown;
   /** F150-07: places the launcher from the package installed in `packageRoot` and gives what to register; absent: no launcher. */
@@ -165,9 +163,9 @@ export function realRun(platform: NodeJS.Platform) {
  * folder in `projects` of the same file (local) and of ./.mcp.json (project). An unreadable file does not count.
  * ponytail: it does not follow CLAUDE_CONFIG_DIR or a change of Claude Code's format: the warning is a help, not a check.
  */
-export function registeredScopes(home: string, cwd: string, read = (path: string) => readFileSync(path, "utf8"), name = NAME): Scope[] {
+export function registeredScopes(home: string, cwd: string, read = (path: string) => readFileSync(path, "utf8")): Scope[] {
   const servers = clientServers(home, cwd, read);
-  return (["user", "project", "local"] as const).filter((scope) => Object.hasOwn(servers[scope], name));
+  return (["user", "project", "local"] as const).filter((scope) => Object.hasOwn(servers[scope], NAME));
 }
 
 /** The `mcpServers` of each scope of Claude Code (empty if the file is missing or unreadable); same limits as above. */
@@ -237,7 +235,7 @@ const REAL: SetupDeps = {
   run,
   exists: existsSync,
   out: (text) => process.stdout.write(text),
-  registered: (name) => registeredScopes(homedir(), process.cwd(), undefined, name),
+  registered: () => registeredScopes(homedir(), process.cwd()),
   userEntry: () => clientServers(homedir(), process.cwd()).user[NAME],
   launcher: async (packageRoot) => {
     const { firstVersion, placeLauncher, registeredNode, stableNode, startScript } = await import("./launcher-install.ts");
@@ -486,13 +484,9 @@ function register(deps: SetupDeps, scope: Scope, command: string[], version: str
   return true;
 }
 
-/** The entries in the other scopes are reported; one with the name before F54 in the same scope is removed. */
-export function otherEntries(deps: Pick<SetupDeps, "registered" | "run">, scope: Scope, say: Say): void {
-  for (const other of deps.registered?.(NAME).filter((s) => s !== scope) ?? []) say(T.setup.otherScope(T.setup.scope[other], NAME, other));
-  for (const old of deps.registered?.(LEGACY) ?? []) {
-    if (old !== scope) say(T.setup.otherScope(T.setup.scope[old], LEGACY, old));
-    else if (deps.run("claude", ["mcp", "remove", LEGACY, "--scope", scope]).status === 0) say(T.setup.legacyRemoved(T.setup.scope[scope]));
-  }
+/** The entries in the other scopes are reported. */
+export function otherEntries(deps: Pick<SetupDeps, "registered">, scope: Scope, say: Say): void {
+  for (const other of deps.registered?.().filter((s) => s !== scope) ?? []) say(T.setup.otherScope(T.setup.scope[other], NAME, other));
 }
 
 /**

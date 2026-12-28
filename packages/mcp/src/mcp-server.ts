@@ -37,6 +37,7 @@ import { ensurePanel, otherPanel } from "./panel-process.ts";
 import { startSession } from "./sessions.ts";
 import { readCodeLink } from "./project.ts";
 import { effective, settingsProblem, shownSettingsPath } from "./project-settings.ts";
+import { INIT_ID } from "./launcher/contract.ts";
 import { issueRepo } from "./projects.ts";
 import { agentList, agentSummary, agentText, codeName, findAgent, libraryRead, promptName, selectSquad, today, VERSION, type Found, type SquadDepartment } from "./prompt.ts";
 import { lang, T } from "./texts/index.ts";
@@ -190,7 +191,9 @@ if (withPanel && (panelAllowed || panelAsked)) {
 /** F165: off by the user's choice, not for a missing permission or an error, when the panel's tools and the history stay out as before (R10). */
 const panelOff = !withPanel;
 if (!panel) history = panelOff ? sessionHistory(false) : undefined;
-const agents = agentSession(history);
+/** #90: the launcher moved an open session to this process. */
+let resumed = false;
+const agents = agentSession(history, () => resumed);
 
 /** An agent was loaded: it records it in the session (id, code name, role, department and the start of the task). */
 function used({ department, agent }: Found, task: string | undefined, taskId?: string): void {
@@ -707,6 +710,12 @@ function registerPanelTools(panel: Panel | undefined) {
   registerDesign(server, { panel, panelOn, wait: WAIT_WITHOUT_PROGRESS_MS, panelMismatch, toldMismatch, showPanel, remind });
 }
 
-await server.connect(new StdioServerTransport());
+const transport = new StdioServerTransport();
+await server.connect(transport);
+const receive = transport.onmessage;
+transport.onmessage = (message) => {
+  if ("method" in message && message.method === "initialize" && "id" in message) resumed = message.id === INIT_ID;
+  receive?.(message);
+};
 // With the panel, an open page keeps the process alive: when the client closes stdio, the server exits.
 if (panel) process.stdin.on("close", () => process.exit(0));

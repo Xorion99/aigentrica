@@ -66,7 +66,7 @@ export interface StepsEnv {
   claude(): FoundClaude | undefined;
   run(command: string, args: string[], options?: RunOptions): RunResult;
   entry(): unknown;
-  registered(name: string): Scope[];
+  registered(): Scope[];
   /** The launcher's version that would run, if the launcher is in place. */
   version(): string | undefined;
   /** Places the launcher and installs its first verified version, or this one over an older one. */
@@ -109,7 +109,7 @@ export function realSteps(home = homedir()): StepsEnv {
       }
     },
     entry: () => clientServers(home, home).user.aigentrica,
-    registered: (name) => registeredScopes(home, home, undefined, name),
+    registered: () => registeredScopes(home, home),
     version: () => (launcherStart(home) ? startVersion(paths) : undefined),
     async install() {
       placeLauncher(PACKAGE_ROOT, paths);
