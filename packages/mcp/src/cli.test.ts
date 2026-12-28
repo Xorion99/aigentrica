@@ -32,9 +32,9 @@ test("agent: the same text as the tool, with full rules, task at the end and wit
   const found = findAgent(selectSquad(loadCatalog("it")), "AISA-12")!;
   const plain = run("agent", "aisa-12");
   assert.equal(plain.status, 0, plain.stderr);
-  assert.equal(plain.stdout, agentText(found));
+  assert.equal(plain.stdout, agentText(found, undefined, { issues: null }));
   const withTask = run("agent", "AISA-12", "--task", "rivedi il diff");
-  assert.equal(withTask.stdout, agentText(found, "rivedi il diff"));
+  assert.equal(withTask.stdout, agentText(found, "rivedi il diff", { issues: null }));
   assert.doesNotMatch(withTask.stdout, /rate_agent|report/);
   const missing = run("agent", "aisa-99");
   assert.equal(missing.status, 1);

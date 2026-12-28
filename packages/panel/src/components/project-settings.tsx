@@ -6,6 +6,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Inline } from "@/components/common";
 import { FieldError, HINT, ids, Reveal } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
+import { focusGitHub } from "@/components/github-token";
 import { usePanelContext } from "@/components/panel-context";
 import { StitchKey } from "@/components/stitch";
 import { toast } from "@/components/toaster";
@@ -195,6 +196,25 @@ function Entries({ name, view, reload }: { name: string; view: ProjectSettingsVi
   );
 }
 
+/** F170 (R45): where the tasks and findings go, read only: it is changed in the GitHub card, on the same page. */
+function Destination() {
+  const p = t.projectSettings;
+  const { state } = usePanelContext();
+  if (!state?.source) return null;
+  const { repo, code } = state.source;
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 py-3.5">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="text-title-md font-medium">{p.destination}</p>
+        <p className="text-body-sm wrap-anywhere">{repo && code ? t.ghToken.repos(repo, code) : t.ghToken.notLinked}</p>
+      </div>
+      <Button variant="link" size="sm" className="px-0" onClick={focusGitHub}>
+        {p.toGitHub}
+      </Button>
+    </div>
+  );
+}
+
 /** The card: the project's settings, or how to register it when it is not in the registry. */
 export function ProjectSettings() {
   const p = t.projectSettings;
@@ -232,6 +252,7 @@ export function ProjectSettings() {
                 </Alert>
               )}
               <Entries name={project.name} view={view.data} reload={view.reload} />
+              <Destination />
               <StitchKey name={project.name} />
             </div>
           )}

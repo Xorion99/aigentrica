@@ -2,6 +2,26 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.26.0 — 2026-12-27
+
+### Nuovo
+- **Un repository o due, scegli tu.** Attività e rilievi possono stare su GitHub nel repository del codice, se è privato, o in uno separato, sempre privato. La scelta è la stessa in «Nuovo progetto», nelle Impostazioni comuni, in Sistema › GitHub e in `projects github`, dove `--state` ora è facoltativo. F170.
+- **Gli agenti sanno dove aprire le issue.** Con ogni agente ricevono il nome del repository scelto per il progetto, e la regola di non aprirne altrove né in un repository pubblico. F170.
+- **Si vede dove vanno attività e rilievi**: in Sistema › GitHub, nelle impostazioni del progetto, in `doctor` e prima di ogni scrittura. F170.
+- **Prima di cambiare repository** il pannello controlla che quello nuovo sia privato e dice quante issue restano aperte in quello di prima. Non le sposta. F170.
+- **Un progetto registrato due volte**, una con la cartella del piano e una con quella del codice: `doctor` e il Workspace lo dicono e danno il comando per tenerne uno solo. F170.
+
+### Cambiato
+- In un repository solo, le milestone senza id di fase, come `v1.0`, e le loro issue si ignorano: per `check` non sono più errori. F170.
+- «Nuovo progetto» collega ad AIgentrica anche un repository solo, se è privato. Con uno pubblico dice perché non lo fa: attività e rilievi restano in `plan/` e `audit/`, dove li leggono tutti. F170.
+- «Collega i repository» ora si chiama «Collega a GitHub». F170.
+
+### Corretto
+- Dopo un cambio di repository il pannello poteva mostrare lo stato di quello di prima, fino a 5 minuti. F170.
+- Con un repository pubblico AIgentrica legge solo la visibilità e si ferma: prima `doctor` e le scritture leggevano anche etichette, milestone e issue prima di rifiutarlo. F170.
+
+I progetti già collegati restano come sono.
+
 ## 2.25.0 — 2026-12-27
 
 ### Nuovo

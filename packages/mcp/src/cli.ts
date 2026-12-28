@@ -5,6 +5,7 @@
 import { parseArgs } from "node:util";
 import { loadCatalog } from "./catalog.ts";
 import { agentList, agentText, findAgent, libraryRead, selectSquad, today } from "./prompt.ts";
+import { issueRepo } from "./projects.ts";
 import { lang, T } from "./texts/index.ts";
 
 export const CLI_COMMANDS = ["list", "agent", "library"] as const;
@@ -43,7 +44,7 @@ export function runCli(command: CliCommand, args: string[]): number {
   if (!found) return (err(T.cli.agentNotFound), 1);
 
   if (command === "agent") {
-    out(agentText(found, task));
+    out(agentText(found, task, { issues: issueRepo() ?? null }));
     return 0;
   }
 

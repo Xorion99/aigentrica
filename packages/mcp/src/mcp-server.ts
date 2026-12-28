@@ -37,6 +37,7 @@ import { ensurePanel, otherPanel } from "./panel-process.ts";
 import { startSession } from "./sessions.ts";
 import { readCodeLink } from "./project.ts";
 import { effective, settingsProblem, shownSettingsPath } from "./project-settings.ts";
+import { issueRepo } from "./projects.ts";
 import { agentList, agentSummary, agentText, codeName, findAgent, libraryRead, promptName, selectSquad, today, VERSION, type Found, type SquadDepartment } from "./prompt.ts";
 import { lang, T } from "./texts/index.ts";
 import { fetchLatest, installKind, isNewer, launcherLatest, registryUrl, updateMessage } from "./update.ts";
@@ -398,7 +399,8 @@ function remind<T extends ToolResult>(result: T, ...extra: (string | undefined)[
 }
 
 // F165: the report is asked for only when it is kept.
-const textOptions = () => ({ report: Boolean(history) });
+// F170 (R42): read from the registry at every call, so a change of repository applies to the session already open.
+const textOptions = () => ({ report: Boolean(history), issues: issueRepo() ?? null });
 
 // F41-01: the departments for which this session already received whole common rules and library index. A stdio
 // server lives as long as the session; subagents and contexts after /compact ask for them with full_rules.

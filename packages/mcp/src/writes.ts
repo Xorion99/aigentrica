@@ -20,7 +20,7 @@ import { agentIds } from "./catalog.ts";
 import { daysLeft, expiryOf, keychain, ownerName, saveToken, slotFor, slotOf, TOKEN, tokenFor, verifyRegistry, WRITE_READ_MS, type Keychain, type Slot, type Tool } from "./credentials.ts";
 import { allowed, API, client, configured, EVIDENCE, HEADERS, MAX_CALLS, pages, PHASE_ID, PRIORITIES, TASK_ID, title, Unavailable } from "./github.ts";
 import { readAuditFinding, readGitHubRepo, readState } from "./project.ts";
-import { linkGitHub, ownerOf, readRegistry, tokenExpiry, tokenLink, TOKEN_DAYS, WRITE_TOKEN_DAYS } from "./projects.ts";
+import { isRepo, linkGitHub, ownerOf, readRegistry, tokenExpiry, tokenLink, TOKEN_DAYS, WRITE_TOKEN_DAYS } from "./projects.ts";
 import { TASK_STATES, taskState, type Task, type TaskState } from "./state.ts";
 import { lang, T } from "./texts/index.ts";
 
@@ -70,7 +70,6 @@ interface WriteCall {
 }
 
 interface Snapshot {
-  private: boolean;
   labels: string[];
   /** The prio:, rep: and stato: labels still grey (#40): O6 gives them their colour. */
   grey: string[];
@@ -123,13 +122,12 @@ type Json = Record<string, unknown>;
 const obj = (value: unknown): Json => (value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {});
 const list = (value: unknown): Json[] => (Array.isArray(value) ? value.map(obj) : []);
 
-/** The state repository as the panel writes on it: private, labels, milestones and issues of allowed authors. */
+/** The state repository as the panel writes on it: labels, milestones and issues of allowed authors; a public one is refused before reading them (F170, SEC-170-03). */
 async function snapshot(state: string, secret: string, get: typeof fetch): Promise<Snapshot> {
   const call = client(secret, get);
-  const repository = obj(await call(state));
+  if (obj(await call(state)).private !== true) throw new Unavailable("public");
   const [labels, milestones, issues] = await Promise.all([pages(call, `${state}/labels?`), pages(call, `${state}/milestones?state=all`), pages(call, `${state}/issues?state=all`)]);
   return {
-    private: repository.private === true,
     labels: labels.map((l) => title(l.name)),
     grey: labels.filter((l) => l.color === GREY && /^(prio|rep|stato):/.test(title(l.name))).map((l) => title(l.name)),
     milestones: milestones.flatMap((m) => {
@@ -451,9 +449,9 @@ export async function prepare(ctx: WriteContext, projectId: unknown, raw: unknow
     s = await snapshot(repos.state, read.secret, ctx.get ?? fetch);
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    return { status: 503, text: error.reason === "public" ? T.github.unavailable.public(repos.state) : error.reason === "budget" ? T.github.unavailable.budget(MAX_CALLS) : T.github.unavailable[error.reason] };
+    if (error.reason === "public") return { status: 422, text: T.github.unavailable.public(repos.state) };
+    return { status: 503, text: error.reason === "budget" ? T.github.unavailable.budget(MAX_CALLS) : T.github.unavailable[error.reason] };
   }
-  if (!s.private) return { status: 422, text: T.github.unavailable.public(repos.state) };
   const built = await build(project.root, s, parsed.data);
   if (isRefusal(built)) return built;
   const now = ctx.now?.() ?? Date.now();
@@ -695,6 +693,55 @@ export async function githubLink(ctx: WriteContext, body: { project?: unknown; s
   if (found === "badRepo" || found === "otherOwner") return no(422, found);
   if (!found || found === "ambiguous") return no(404, "unknownProject"); // ponytail: an id is never ambiguous
   return { status: 200, result: { ok: true, repos: registered(ctx.home, body.project)?.github ?? null } };
+}
+
+/** The open issues of AIgentrica in the repository left behind, as the panel showed them; null if they cannot be counted (C10). */
+async function leftIn(state: string, secret: string, get: typeof fetch | undefined): Promise<number | null> {
+  const call = client(secret, get ?? fetch);
+  try {
+    // A public one was never read: neither are its issues now (C8).
+    if (obj(await call(state)).private !== true) return null;
+    const issues = await pages(call, `${state}/issues?state=open`);
+    return issues.filter((i) => !("pull_request" in i) && allowed(i) && (TASK_ID.test(title(i.title)) || list(i.labels).some((l) => title(l.name).startsWith("prio:")))).length;
+  } catch (error) {
+    if (!(error instanceof Unavailable)) throw error;
+    return null;
+  }
+}
+
+/**
+ * F170 (C3, C10): before «Link», whether the new destination is private and how many issues stay in the one before;
+ * `left` only when the destination changes. Read only, each repository with the read token of its own owner; without a
+ * token or an answer it says so, and the page lets the user go on.
+ */
+export async function githubLinkCheck(ctx: WriteContext, body: { project?: unknown; state?: unknown; code?: unknown }): Promise<{ status: number; result: Record<string, unknown> }> {
+  const no = (status: number, reason: TokenRefusal) => ({ status, result: { ok: false, reason } });
+  const { state, code } = body;
+  if (typeof body.project !== "string" || typeof state !== "string" || typeof code !== "string") return no(400, "badRequest");
+  const p = registered(ctx.home, body.project);
+  if (!p) return no(404, "unknownProject");
+  if (!isRepo(state) || !isRepo(code)) return no(422, "badRepo");
+  const owner = ownerOf({ state, code });
+  if (!owner) return no(422, "otherOwner");
+  const chain = "chain" in ctx ? ctx.chain : keychain();
+  const secretOf = async (name: string | undefined) => {
+    const found = chain && name ? await tokenFor(chain, name) : "none";
+    return typeof found === "string" ? undefined : found.secret;
+  };
+  const secret = await secretOf(owner);
+  const visibility = async () => {
+    if (!secret) return "unknown";
+    try {
+      return obj(await client(secret, ctx.get ?? fetch)(state)).private === true ? "private" : "public";
+    } catch (error) {
+      if (!(error instanceof Unavailable)) throw error;
+      return "unknown";
+    }
+  };
+  const before = p.github && p.github.state.toLowerCase() !== state.toLowerCase() ? p.github : undefined;
+  const beforeSecret = before && (await secretOf(ownerOf(before)));
+  const [seen, left] = await Promise.all([visibility(), before && beforeSecret ? leftIn(before.state, beforeSecret, ctx.get) : null]);
+  return { status: 200, result: { ok: true, visibility: seen, ...(before ? { before: before.state, left } : {}) } };
 }
 
 /**

@@ -2,6 +2,26 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.26.0 — 2026-12-27
+
+### Added
+- **One repository or two, you choose.** Tasks and findings can be kept on GitHub in the code's own repository, if it is private, or in a separate one, always private. The choice is the same in «New project», in the Common settings, in System › GitHub and in `projects github`, where `--state` is now optional. F170.
+- **The agents know where to open issues.** With every agent they receive the name of the repository chosen for the project, and the rule not to open issues elsewhere or in a public repository. F170.
+- **You see where tasks and findings go**: in System › GitHub, in the project's settings, in `doctor` and before every write. F170.
+- **Before you change repository**, the panel checks that the new one is private and says how many issues stay open in the previous one. It does not move them. F170.
+- **A project registered twice**, once with the folder of the plan and once with that of the code: `doctor` and the Workspace say so and give the command to keep only one. F170.
+
+### Changed
+- In a single repository, milestones without a phase id, such as `v1.0`, and their issues are ignored: `check` no longer calls them errors. F170.
+- «New project» also links a single private repository to AIgentrica. With a public one it says why it does not: tasks and findings stay in `plan/` and `audit/`, where anyone can read them. F170.
+- «Link the repositories» is now «Link to GitHub». F170.
+
+### Fixed
+- After a change of repository the panel could show the state of the previous one for up to 5 minutes. F170.
+- With a public repository AIgentrica reads only its visibility and stops: before, `doctor` and the writes also read labels, milestones and issues before refusing it. F170.
+
+Projects already linked stay as they are.
+
 ## 2.25.0 — 2026-12-27
 
 ### Added

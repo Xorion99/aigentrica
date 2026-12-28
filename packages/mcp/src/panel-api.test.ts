@@ -187,6 +187,13 @@ test("projectAnswers and workspace: answers of every session with their session;
   assert.deepEqual(projectAnswers(home, projectKey(shop)).map((q) => [q.id, q.session, q.answer?.choices]), [[q1, first, ["A"]]]);
   const cards = workspace(home);
   assert.deepEqual(cards.map((c) => [c.id, c.missing, c.questions, c.sessions, c.phase]), [[projectKey(shop), false, 0, 0, null]]);
+
+  // F170 (R46): its code registered too, as another project.
+  const code = folder("shop-code");
+  addProject(code, undefined, home);
+  assert.deepEqual(workspace(home).map((c) => c.double), [null, null]);
+  writeFileSync(join(shop, "aigentrica.json"), JSON.stringify({ code }));
+  assert.deepEqual(workspace(home).find((c) => c.id === projectKey(shop))?.double, { plan: shop, code, id: projectKey(code) });
 });
 
 test("F141-06: /api/state says the source; the state is read once per plan/ change, GitHub at most every 15 s and again after 5 minutes", async () => {
@@ -209,6 +216,17 @@ test("F141-06: /api/state says the source; the state is read once per plan/ chan
   writeFileSync(join(local, "plan", "README.md"), "# Plan\n");
   cachedState(home, local, false, now + 61_000, read);
   assert.equal(reads, 1);
+
+  // SEC-170-04: another repository in the registry is read at once, and the state of the one before is never served.
+  const moved = folder("moved");
+  const link = (state: string) => updateRegistry(() => [{ id: projectKey(moved), name: "moved", root: moved, addedAt: "2026-12-20T10:00:00Z", github: { state, code: "owner/code" } }], home);
+  link("owner/one");
+  const old = cachedState(home, moved, false, now, read);
+  await old.state;
+  link("owner/two");
+  const renewed = cachedState(home, moved, false, now + 1_000, () => new Promise<State>(() => {}));
+  assert.notEqual(renewed, old);
+  assert.equal(renewed.previous, undefined);
 
   const remote = folder("remote");
   mkdirSync(join(remote, "plan"));

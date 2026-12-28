@@ -229,7 +229,13 @@ test("UX-161-02: the command shown creates the project; then the same form gives
   });
   assert.equal(spawnSync("/bin/bash", ["-c", link!], { cwd: home, env, encoding: "utf8" }).status, 0);
   assert.match(readFileSync(join(home, ".aigentrica", "projects.json"), "utf8"), /"state": "anna\/sito-state",\s+"code": "anna\/sito"/);
-  assert.deepEqual(Object.keys((await answer(home, form(parent, name, { github }))).commands), ["repo", "main", "develop"], "no state repository asked");
+  // F170 (C3): one repository is linked only if private.
+  const one = (await answer(home, form(parent, name, { github: { ...github, visibility: "private" } }))).commands;
+  assert.deepEqual(Object.keys(one), ["repo", "main", "develop", "link"]);
+  assert.match(one.link!, / --code anna\/sito$/);
+  assert.equal(spawnSync("/bin/bash", ["-c", one.link!], { cwd: home, env, encoding: "utf8" }).status, 0);
+  assert.match(readFileSync(join(home, ".aigentrica", "projects.json"), "utf8"), /"state": "anna\/sito",\s+"code": "anna\/sito"/);
+  assert.deepEqual(Object.keys((await answer(home, form(parent, name, { github: { ...github, visibility: "public" } }))).commands), ["repo", "main", "develop"], "a public one is not linked");
 });
 
 test("the launcher's start.mjs is used when it has a version, the panel's script otherwise", async () => {

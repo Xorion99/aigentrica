@@ -5,17 +5,17 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { after, test } from "node:test";
 import { installCommand } from "./auto-update.ts";
 import type { Account, Keychain } from "./credentials.ts";
-import { diagnose, doctorText, launcherChecks, githubChecks, npxCommand, runDoctor, runPanel, runStatus, type Check, type DoctorDeps } from "./doctor.ts";
-import { historyDir, projectKey } from "./history.ts";
+import { diagnose, doctorText, doubleChecks, launcherChecks, githubChecks, npxCommand, runDoctor, runPanel, runStatus, type Check, type DoctorDeps } from "./doctor.ts";
+import { historyDir, projectKey, realRoot } from "./history.ts";
 import { projectFiles, STOP_COMMAND } from "./init.ts";
 import { oldNpmReason } from "./launcher/contract.ts";
 import { servePanel } from "./panel-process.ts";
 import { readPlan } from "./project.ts";
-import { addProject, updateRegistry } from "./projects.ts";
+import { addProject, linkGitHub, updateRegistry } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
 import { privateNode, SAFE_NODE } from "./safe-node.ts";
 import { T } from "./texts/index.ts";
@@ -379,12 +379,15 @@ test("F143-03: no GitHub registered means no GitHub check and no request", async
   assert.deepEqual(seen, []);
 });
 
+/** F170 (R43): the first line, where tasks and findings go. */
+const apart = { level: "ok", text: T.doctor.github.apart("acme/state", "acme/code") };
+
 test("F155-05 (#69): no keychain says it, asks for no token and makes no request; a keychain without the token asks for it", async () => {
   const { home, root } = registered();
   const seen: string[] = [];
-  assert.deepEqual(await githubChecks(root, home, { chain: undefined, get: fakeGitHub({}, seen) }), [{ level: "warn", text: T.token.noKeychain }]);
+  assert.deepEqual(await githubChecks(root, home, { chain: undefined, get: fakeGitHub({}, seen) }), [apart, { level: "warn", text: T.token.noKeychain }]);
   assert.deepEqual(seen, []);
-  const [empty] = await githubChecks(root, home, { chain: chainOf({}), get: fakeGitHub({}, seen) });
+  const [, empty] = await githubChecks(root, home, { chain: chainOf({}), get: fakeGitHub({}, seen) });
   assert.equal(empty!.text, T.doctor.github.noToken("acme/state"));
   assert.match(empty!.fix!, /token set|projects github/);
 });
@@ -417,22 +420,21 @@ test("F142-03 W5, W6: the write token by presence and expiry, its secret never r
 test("F143-03: missing token, expired token: a warning whose fix prints the steps again, and no request", async () => {
   const { home, root } = registered();
   const seen: string[] = [];
-  const [none] = await githubChecks(root, home, { chain: chainOf({}), get: fakeGitHub({}, seen) });
+  const [, none] = await githubChecks(root, home, { chain: chainOf({}), get: fakeGitHub({}, seen) });
   assert.equal(none!.level, "warn");
   assert.match(none!.fix!, /projects github demo --state acme\/state --code acme\/code/);
-  const [expired] = await githubChecks(root, home, { chain: chainOf({ github: SECRET, "github.expires": "2020-01-01" }), get: fakeGitHub({}, seen) });
+  const [, expired] = await githubChecks(root, home, { chain: chainOf({ github: SECRET, "github.expires": "2020-01-01" }), get: fakeGitHub({}, seen) });
   assert.equal(expired!.level, "warn");
   assert.match(expired!.text, /2020-01-01/);
   assert.deepEqual(seen, []);
 });
 
-test("F143-03: public state repository is a problem; missing permissions, labels and milestone are warnings with a fix", async () => {
+test("F143-03: missing permissions, labels and milestone are warnings with a fix", async () => {
   const { home, root, open } = registered();
-  const routes: Record<string, unknown> = { ...healthy(undefined), "acme/state": { private: false }, "acme/state/labels": [{ name: "prio:P0" }], "acme/code/actions/runs": 403 };
+  const routes: Record<string, unknown> = { ...healthy(undefined), "acme/state/labels": [{ name: "prio:P0" }], "acme/code/actions/runs": 403 };
   const checks = await githubChecks(root, home, { chain: chainOf({ github: SECRET }), get: fakeGitHub(routes) });
   const by = (level: string) => checks.filter((c) => c.level === level);
-  assert.equal(by("fail").length, 1);
-  assert.match(by("fail")[0]!.fix!, /github\.com\/acme\/state\/settings/);
+  assert.deepEqual(by("fail"), []);
   const warns = by("warn").map((c) => c.text).join("\n");
   assert.match(warns, /Actions/);
   assert.match(warns, /prio:P1, prio:P2, prio:P3, rep:, stato:/);
@@ -446,8 +448,8 @@ test("F147-02 (#38): a token GitHub refuses with 401 is invalid, not missing per
   const chain = (write: boolean) => chainOf({ github: SECRET, "github.expires": later, ...(write ? { "github.write": SECRET, "github.write.expires": later } : {}) });
   const revoked = Object.fromEntries(Object.keys(healthy(open)).map((path) => [path, 401]));
   const checks = await githubChecks(root, home, { chain: chain(true), get: fakeGitHub(revoked) });
-  assert.deepEqual(checks.map((c) => c.text), [T.doctor.github.invalid, T.doctor.github.writeOk(later)]);
-  assert.match(checks[0]!.fix!, /projects github demo/);
+  assert.deepEqual(checks.map((c) => c.text), [apart.text, T.doctor.github.invalid, T.doctor.github.writeOk(later)]);
+  assert.match(checks[1]!.fix!, /projects github demo/);
   assert.ok(!doctorText(checks).includes(SECRET));
   const denied = await githubChecks(root, home, { chain: chain(false), get: fakeGitHub({ ...healthy(open), "acme/state/issues": 403 }) });
   assert.ok(denied.some((c) => c.text === T.doctor.github.permissionsMissing(T.doctor.github.permission.issues)), JSON.stringify(denied));
@@ -460,7 +462,49 @@ test("F143-03: without network a single warning, no false problems", async () =>
     throw new TypeError("fetch failed");
   }) as typeof fetch;
   const checks = await githubChecks(root, home, { chain: chainOf({ github: SECRET }), get: offline });
-  assert.deepEqual(checks.map((c) => c.level), ["ok", "warn"]);
+  assert.deepEqual(checks.map((c) => c.level), ["ok", "ok", "warn"]);
+});
+
+test("F170 (SEC-170-03, R45): a public repository is asked only its visibility; a problem if it is the state's own, a choice if it is the only one", async () => {
+  const { home, root, open } = registered();
+  const g = T.doctor.github;
+  const seen: string[] = [];
+  const chain = chainOf({ github: SECRET });
+  const separate = await githubChecks(root, home, { chain, get: fakeGitHub({ ...healthy(open), "acme/state": { private: false } }, seen) });
+  assert.deepEqual(separate.slice(1), [{ level: "fail", text: g.public("acme/state"), fix: g.fixPublic("acme/state") }]);
+  assert.deepEqual(seen.splice(0), ["acme/state"]);
+  linkGitHub(home, "demo", { state: "Acme/App", code: "acme/app" });
+  const single = await githubChecks(root, home, { chain, get: fakeGitHub({ "acme/app": { private: false } }, seen) });
+  assert.deepEqual(single.slice(1), [{ level: "warn", text: g.publicOne("acme/app"), fix: g.fixPublicOne("aigentrica-mcp projects github demo", "acme/app") }]);
+  assert.deepEqual(seen, ["acme/app"]);
+});
+
+test("F170 (R43): with a single repository doctor names it once", async () => {
+  const { home, root, open } = registered();
+  linkGitHub(home, "demo", { state: "acme/app", code: "acme/app" });
+  const routes = Object.fromEntries(Object.entries(healthy(open)).map(([path, body]) => [path.replace(/^acme\/(state|code)/, "acme/app"), body]));
+  const checks = await githubChecks(root, home, { chain: chainOf({ github: SECRET }), get: fakeGitHub({ ...routes, "acme/app/pulls": 403 }) });
+  assert.equal(checks[0]!.text, T.doctor.github.together("acme/app"));
+  const permissions = checks.find((c) => c.level === "warn")!;
+  assert.equal(permissions.fix, T.doctor.github.fixPermissions(["acme/app"]));
+  assert.equal(permissions.fix!.match(/acme\/app/g)!.length, 1);
+});
+
+test("F170: a support folder and its code registered as two projects are a warning in both, with the command that removes the code", () => {
+  const { home, root } = place();
+  chmodSync(join(home, ".aigentrica"), 0o700);
+  const code = mkdtempSync(join(dirname(root), "code-"));
+  const command = (args: string) => `aigentrica-mcp ${args}`;
+  addProject(root, "shop", home);
+  write(join(root, "aigentrica.json"), JSON.stringify({ code: relative(root, code) }));
+  assert.deepEqual(doubleChecks(root, home, command), [], "the code is not registered");
+  const added = addProject(code, "shop", home) as { added: { id: string; root: string } };
+  for (const folder of [realRoot(root), added.added.root]) {
+    const [found, ...others] = doubleChecks(folder, home, command);
+    assert.deepEqual([found!.level, found!.fix, others], ["warn", `aigentrica-mcp projects remove ${added.added.id}`, []]);
+    assert.ok(found!.text.includes(added.added.root));
+  }
+  assert.deepEqual(doubleChecks(dirname(root), home, command), [], "another folder");
 });
 
 test("doctor (F159): tokensave is always ok: connected, not connected with the command, silent, missing or another program", () => {
