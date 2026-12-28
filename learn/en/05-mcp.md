@@ -30,7 +30,7 @@ A server can also change while a session is open and tell the client that its li
 
 A tool can stay in the list even when the feature it uses is off. Since phase F165 the panel is optional: if you turn it off, `ask_user` answers the model to ask you the question in the chat. So the instructions already written in your projects keep working.
 
-The package README, [packages/mcp/README.md](../../packages/mcp/README.md), has the table of what stays on the computer and what leaves, tool by tool.
+The page [Data and network](../../guides/en/reference/privacy-and-network.md#what-stays-on-your-computer) has the table of what stays on the computer and what leaves, tool by tool.
 
 The software department's library keeps the notion on the specification up to date: [agents/ai_software_agency/it/library/01-mcp-2026-07-28.md](../../agents/ai_software_agency/it/library/01-mcp-2026-07-28.md), with verification date and expiry. In phase F23 the server used for the first time a request for user data during a call, to suggest rating an agent: exactly the mechanism the 2026-07-28 revision replaces.
 

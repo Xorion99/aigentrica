@@ -1,75 +1,163 @@
-# AIgentrica
+![AIgentrica, the agent orchestrator for Claude Code: departments of AI specialists linked to a centre. The decisions stay yours.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-en.png)
+
+# AIgentrica: the agent orchestrator for Claude Code
 
 [![AIgentrica MCP on mcprush](https://mcprush.com/badge/aigentrica-mcp/compact.svg)](https://mcprush.com/to/aigentrica-mcp?ref=badge)
 
-[Italiano](README.it.md)
+[Italiano](https://github.com/flgisimone/aigentrica/blob/main/README.it.md) · [Website](https://aigentrica.it/en) · [Download](https://aigentrica.it/en/download)
 
-**AIgentrica is an MCP server with AI agents organised in departments, for use in your projects.** Each department covers one area of expertise and each agent has a precise role, a working method and declared limits.
+**Departments of AI specialists, each led by a director, with a local panel, a Dev Room and a Design Studio. The decisions stay yours.**
 
-This repository contains:
+Ask Claude Code for a feature and AIgentrica takes it through the specialists it needs: one to clarify the goal, one to design the screen, one to look at personal data, one to write the code and one to review it. Each has a written role, method and limits, and stops when the decision is yours.
 
-1. **The MCP server** `@aigentrica/mcp`: the agents, usable as tools in any project (Claude Code or another MCP client), without copying their prompts by hand. It is installed once per computer with `npx -y @aigentrica/mcp@2.28.1 install` and from 2.13.0 updates by itself (see [packages/mcp/README.md](packages/mcp/README.md)). Whoever does not use the terminal downloads the installer for Mac or Windows from [aigentrica.it/en/download](https://aigentrica.it/en/download).
-2. **The catalogue**: the role files in [`agents/`](agents/) and the `packages/catalog` package that reads them. The website https://aigentrica.it presents the agents from this catalogue.
+It is a free, open source MCP server that runs on your computer.
 
-The website and the MCP server read the **same source**: the Markdown files in [`agents/`](agents/). A role is edited in one place and changes in both. Since F17 the website code lives in a private repository that reads the catalogue from `@aigentrica/mcp/catalog`: an edited role reaches the website with the next package version.
+![The panel, Operations view: the project status, a question from an agent with two options, one of them recommended, and the recent activity.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/panel-en.png)
 
-## Departments
+*The screenshots on this page show a sample project, with made-up data.*
 
-| Code | Department | What it does | Folder |
-|---|---|---|---|
-| **AIBPD** | AI Business & Product Development | goals, requirements, priorities, roadmap, business case, market | [`agents/ai_business_product_development_agency/`](agents/ai_business_product_development_agency/) |
-| **AICA** | AI Cybersecurity | threat model, configuration, access, vulnerabilities, incident response | [`agents/ai_cybersecurity_agency/`](agents/ai_cybersecurity_agency/) |
-| **AIPCA** | AI Privacy & Compliance | GDPR, legal bases, retention, vendors, DPIA | [`agents/ai_privacy_compliance_agency/`](agents/ai_privacy_compliance_agency/) |
-| **AISA** | AI Software | analysis, architecture, development, testing, application security, code review | [`agents/ai_software_agency/`](agents/ai_software_agency/) |
-| **AIWDA** | AI Web Design | UX research, UI, information architecture, design system, accessibility, copy | [`agents/ai_web_design_agency/`](agents/ai_web_design_agency/) |
+## Install
 
-Every agent has a **star code name**: the department code, the number of its role file and a star, for example `AISA-02 · ALTAIR` for the Senior Software Architect. Number 01 of each department is the director.
+**Without a terminal, on Mac and Windows.** Download the installer from [aigentrica.it/en/download](https://aigentrica.it/en/download), open it and press “Install” in the page that appears. If Node is missing, it adds it. The files are not signed with a paid certificate, so your system warns you before opening them: the page explains what to do and gives the fingerprint to check them.
 
-AIgentrica has no people, clients or success stories, and the website does not make any up.
-
-The role files, the libraries and the MCP server exist in English and in Italian (F32; English files in each agency's `en/` folder); the website is bilingual too (F33).
-
-## Structure
-
-```
-aigentrica/
-├── agents/              # the roles: the single source of content (one .md per agent, 00-common-rules.md per department, biblioteca/ and sources.json)
-├── packages/catalog/    # TypeScript: reads agents/ and returns typed departments and agents, with code names
-├── packages/mcp/        # the agents' MCP server (stdio), npm package @aigentrica/mcp with the ./catalog export: see packages/mcp/README.md
-├── learn/               # the «Impara» lessons and glossary, in Italian and English
-├── starter/             # the project template init copies
-├── scripts/             # what builds the npm package and the installer, the library watcher (study), checks run by verify
-├── .claude/agents/      # the same roles as Claude Code subagents, for working on this repository
-└── AGENTS.md, CONVENTIONS.md, CLAUDE.md, LIBRARY.md   # working rules and library format (in Italian)
-```
-
-The plan (`plan/`), audits (`audit/`) and working documents (`docs/`) moved to a private repository in F56 (the website's, then from F149 a repository of their own); up to F55 they remain in this repository's history.
-
-The departments serve twice: they are the **content** of the product and also the **team** the project is developed with in Claude Code (the active departments are listed in [AGENTS.md](AGENTS.md)).
-
-## Status
-
-Phases F0–F48 are complete (F44: small and medium open findings of F37–F42, with the `reminder` command, goes out with 0.16.0); the full list, with what each one did, is in [README.it.md](README.it.md#stato). F34 (agents orchestrated from the MCP server one at a time, director first, subagents only with `init --subagents` and shown in the panel) is complete and released with 0.10.0. F35 (projects already under way with `init --existing`, the panel without an error when the plan is missing, one phase per session) is complete and released with 0.11.0. F36 (animated hero on the website, the library and `report` on the website, README and documents aligned with the positioning) is complete and released with 0.11.1. F37 (model measurement, first wave: 14 cyber, privacy and software specialists, a smaller recommended model for 12 of them) is complete and goes out with 0.12.0. F38 (website only: agent ratings in a circle with comments at the bottom, usage charts in tabs, the install page laid out like documentation) is complete. F39 (a reminder to load an agent on every request, a panel notice when `plan/` changes without agents, what stays on your computer) is complete and goes out with 0.13.0. F40 (a context baseline: bytes per component of every agent's text with `agent-text --sizes`, the orchestration flow, the quality threshold for F41; what the server does without a model and what stays with the client) is complete. F41 (common rules and library index once per department, `full_rules` to get them back, short handovers; about 55% less for each specialist of a department already loaded, same quality on the test cases) is complete and goes out with 0.14.0. F42 (deterministic validation: `check`, as a tool, a command for CI and in the panel, checks the format of `plan/` and `audit/` and reports three kinds of contradiction with both locations, without models; `report` warns when a handover is incomplete) is complete and goes out with 0.15.0. F45 (a measurement before Code Mode: `npm run tool-chains` counts chains of AIgentrica tool calls and intermediate bytes in Claude Code sessions; below the threshold, so Code Mode stays deferred and an OpenAI package is out) is complete. F46 (local panel UI and UX: notices in one area with an action, the Session with what needs attention at the top, plan progress, a priority filter, usage in tabs, accessibility; the right open phase with «completed (…)») is complete and goes out with 0.17.0. F54 (the new name AIgentrica and the domain https://aigentrica.it; the package is `@aigentrica/mcp` from 1.0.0, formerly `@agentrica/mcp`, now deprecated) is complete and released with 1.0.0. F55 (the website's interface for the AIgentrica brand, same palette: the tagline «AI agents with a method. The decisions stay yours.», the wordmark with a cyan I and the «AI» mark, a constellation hero whose text fills as you scroll, a reordered home page) is complete. F56 (the plan, audits and working documents moved with their history to the website's private repository; the library format in `LIBRARY.md`; mcprush badges on `aigentrica-mcp`) is complete. F58 (findings of F54 and F55, website touch-ups, shorter server instructions and a read-only CLI: `list`, `agent`, `library`) is complete and released with 1.1.0. F59 (the public repository in English: code, documents, test cases and CI, one folder per language for the localized content, the measurement archive moved to the private repository with an English summary in `examples/README.md`, a language check in `verify`) is complete and released with 1.2.0. F60 (the `eval` tool and command: an agent measured on five test cases of the package, one per department, with matching without a model, a blind evaluator on the client's model and the F24 threshold, results in the panel) is complete and released with 1.3.0. F61 (a comparison between models from the community: `share_usage` with `what: "measurements"` sends the eval results, with closed lists for model, effort and client, after the preview and confirmation; the website shows them in `/measurements` and on the agent pages, from 10 sends and 3 results per configuration; the `@aigentrica/mcp/eval` export) is complete and released with 1.4.0. F62 (measuring a department's team with `eval`: the director's single task on two cases, coverage on the union of the defect tables, the orchestration case from the Claude Code session file; the base showed no specialist that is not needed, so the team proposed by the server stays deferred) is complete and goes out with 1.5.0. F63 (challenges between agents: an agent challenges another agent's finding with evidence, inside the finding, by a common rule of the five departments; the director proposes the outcome and the user confirms; `check` reports a closed finding with an open challenge) is complete and goes out with 1.6.0. F65 (a support folder: `init <folder> --for <code>` creates a folder next to the code with only the method, a git repository of its own, writing nothing in the code; `aigentrica.json` with the code path, server instructions and a panel with the git of both repositories) is complete and goes out with 1.7.0.
-
-## Getting started
-
-Requirements: Node (version in `.nvmrc`) and npm.
+**From the terminal, on Mac, Windows and Linux.** You need Node 22 or later:
 
 ```sh
-npm ci
-npm run verify    # typecheck, lint, tests: before every commit
+npx -y @aigentrica/mcp@2.28.1 install
 ```
 
-## How we work
+Restart Claude Code once. From then on AIgentrica is in all your projects and, with Node 24.15 or later, it updates by itself.
 
-The working method is the same one `aigentrica-mcp init` brings to new projects (see [packages/mcp/README.md](packages/mcp/README.md)):
+**Try it now.** Open a project and write to Claude, for example:
 
-- **one phase at a time**: a file in `plan/` with a backlog (tasks `FN-NN` with priority `P0`–`P3`) and acceptance criteria confirmed by the user, a `fase/fN-name` branch from `develop`, closed with the procedure in [CONVENTIONS §13.7](CONVENTIONS.md); the method is in [CONVENTIONS §2.6](CONVENTIONS.md);
-- **departments on demand**: roles are a way of working, subagents start only for audits;
-- **every final decision is confirmed by the user**, commits and pushes included.
+> I want customers to be able to download their invoices as PDF. Start from the AIgentrica agents.
 
-To resume work in Claude Code: open the website's repository, read `plan/README.md` and the file of the current phase.
+Do you use another MCP client, or want to choose the options? See [Installation](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/installation.md).
+
+## How the agent orchestrator works
+
+A request does not land on a generic agent. It follows a path:
+
+![The path of a request: it reaches the director, who picks the specialists; they work one at a time and send their report; the director puts the results together; you decide.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/orchestrator-en.png)
+
+1. **It reaches the right director.** Every department has a director, who reads the request and decides which specialists are needed and in what order.
+2. **The specialists work one at a time.** Each one gets a short handoff from the one before: what they concluded, on what evidence, what is still open.
+3. **The director brings the results together** and presents them to you.
+4. **You decide.** Priorities, requirements, screens, technical choices, commits and releases are proposals until you confirm them.
+
+When a request involves more than one department, this is the order:
+
+**business → design → privacy → your confirmation → software → design and privacy review → code review → your confirmation**
+
+![The order between departments: business, design, privacy, your confirmation, software, design and privacy review, code review, your confirmation.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/order-en.png)
+
+Steps that are not needed are skipped: fixing a bug in the code does not call for market analysis.
+
+**Who does what.** AIgentrica gives Claude the roles, the order, the rules and the checks. Reasoning, reading the project and writing the code are done by the model you use in Claude Code, on your subscription or your key. AIgentrica does not call models and does not launch agents in parallel. If you prefer, a setting lets the specialists work as Claude Code subagents, each with its recommended model, while the director stays in the conversation.
+
+An example from start to finish: [How the agent orchestrator works](https://github.com/flgisimone/aigentrica/blob/main/guides/en/agent-orchestrator.md).
+
+## Departments and specialists
+
+| Department | What it covers | Call it when |
+|---|---|---|
+| **AIBPD**, business and product | goals, requirements, priorities, roadmap, market, costs | you have an idea and need to know what to do first |
+| **AIWDA**, web design | UX research, interfaces, navigation, accessibility, copy | a screen is new, is changing or is hard to understand |
+| **AIPCA**, privacy and compliance | GDPR, legal bases, data retention, vendors, DPIA | the feature touches people's data |
+| **AISA**, software | analysis, architecture, development, testing, performance, code review | there is code to write, fix or check |
+| **AICA**, cybersecurity | threats, configurations, access, vulnerabilities, incidents | you want to check the whole application or prepare a response |
+
+Every agent has a department code, a number and the name of a star: `AISA-02 · ALTAIR` is the software architect. Number 01 is always the director. While it works, the agent says who it is, so you always know who you are talking to.
+
+You can leave the choice to the director, or call a specialist yourself:
+
+```
+/mcp__aigentrica__aisa-02-software "Review the boundaries between the modules in src/"
+```
+
+Each agent's instructions are text files in [`agents/`](https://github.com/flgisimone/aigentrica/tree/main/agents): you can read them before using them. Who does what, department by department: [Departments and specialists](https://github.com/flgisimone/aigentrica/blob/main/guides/en/departments-and-specialists.md).
+
+## The panel
+
+A page on your computer with all your projects. It answers three questions:
+
+- **What is waiting for me?** The agents' questions, with the options and the reasons, and the decisions already made.
+- **Where are we?** Plan, roadmap, tasks and findings, read from the project's files or, if you connect it, from your GitHub repository.
+- **Who is working?** The current agent, the ones before it, their reports and the tokens used by Claude Code.
+
+![The panel, graph of the agents: one row per department and arrows from one agent to the next; the last one waits for an answer.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/agents-en.png)
+
+The panel is optional: without it, the agents ask you in the chat. Every view: [The local panel](https://github.com/flgisimone/aigentrica/blob/main/guides/en/local-panel.md).
+
+## Dev Room
+
+The place for development, inside the panel. One view holds:
+
+- the **terminal** in the project folder, where you start `claude` or anything else;
+- **your app** on `localhost`, at phone, tablet or computer size, also side by side with the approved prototype;
+- the **agents' questions**, which you answer without changing window.
+
+![The Dev Room: the app on localhost, the terminal in the project folder and, on the right, a question from an agent.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/dev-room-en.png)
+
+Only you write in the terminal: AIgentrica does not write in it and does not save what appears there. The terminal works on macOS and Windows, not on Linux yet. How to connect your app, and the risks that remain: [Dev Room](https://github.com/flgisimone/aigentrica/blob/main/guides/en/dev-room.md).
+
+## Design Studio
+
+First the screen is approved, then the code is written. The business and design agents prepare the brief and the screens; you look at them at the device's real size, compare two revisions and choose to approve, ask for changes or reject. The go-ahead for development is a separate question.
+
+![The Design Studio: revision 2 of a screen, with the choices Approve, Ask for changes and Reject.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/design-studio-en.png)
+
+The screens are written by the model or, if you set it up, by [Google Stitch](https://stitch.google.com/): in that case prompts and screens go to Google, and we tell you before the first one. Everything stays in the project, in `design/`. The whole path: [Design Studio](https://github.com/flgisimone/aigentrica/blob/main/guides/en/design-studio.md).
+
+## What stays on your computer
+
+The server, the panel, the plan and the history are on your computer. Nothing reaches AIgentrica: no telemetry, no account.
+
+What leaves your computer:
+
+- **the text and files Claude reads**, to the model provider, as in every Claude Code session;
+- **the update check**, to npm and to Sigstore, which verifies the signatures: they see your IP address, not your projects. You can turn it off;
+- **reads and writes on GitHub**, only if you connect a project and only with your tokens; you approve every write;
+- **the preview of the screens**, which loads styles and fonts from Tailwind and Google Fonts in your browser.
+
+The full list, command by command: [Privacy and network](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/privacy-and-network.md).
+
+## Limits
+
+- The agents are AI and can be wrong: check their conclusions before you use them.
+- The privacy and security agents do not replace a DPO, a lawyer or a security officer, and their findings do not certify compliance.
+- AIgentrica gives the model instructions, it does not force it. What really blocks an action is Claude Code's permissions and, if you use them, your CI checks.
+- The tokens the agents use are paid to the model provider.
+- It is made for Claude Code. With other MCP clients the agents and tools work, but not everything does: token usage, for example, is shown only with Claude Code.
+
+## tokensave
+
+[tokensave](https://github.com/tokensave-dev/tokensave-cli) is a free, optional program by other authors that indexes your code, so Claude reads only the parts it needs. `install` offers it at the end and goes ahead only with your yes. It reads the project's files without asking and has network connections of its own: before you accept, read [what changes](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/installation.md#tokensave).
+
+## Frequently asked questions
+
+**Is it free?** Yes, under the MIT license. You only pay for the model's tokens, as always.
+
+**How is it different from writing my own subagents?** A subagent is a prompt you write and maintain. Here you get roles already written, beyond code too, a director who chooses, an order between departments and a confirmation before every decision.
+
+**Does it use a lot of tokens?** Agents are loaded only when needed, one at a time, and the common rules arrive once per department. The panel shows what you spend with Claude Code.
+
+**Does it work on a project already under way?** Yes. The agents work with what they find; if you also want the plan with its phases, `aigentrica-mcp init --existing` adds the missing files without overwriting yours.
+
+**How do I remove it?** With three commands: [Uninstalling](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/installation.md#uninstalling).
+
+## Documentation
+
+**Guides**: [the orchestrator](https://github.com/flgisimone/aigentrica/blob/main/guides/en/agent-orchestrator.md) · [departments and specialists](https://github.com/flgisimone/aigentrica/blob/main/guides/en/departments-and-specialists.md) · [the panel](https://github.com/flgisimone/aigentrica/blob/main/guides/en/local-panel.md) · [Dev Room](https://github.com/flgisimone/aigentrica/blob/main/guides/en/dev-room.md) · [Design Studio](https://github.com/flgisimone/aigentrica/blob/main/guides/en/design-studio.md)
+
+**Reference**: [installation](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/installation.md) · [tools and commands](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/tools-and-commands.md) · [configuration](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/configuration.md) · [GitHub](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/github.md) · [projects](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/projects.md) · [plan format](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/plan-format.md) · [privacy and network](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/privacy-and-network.md) · [models and measurements](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/models-and-measurements.md)
+
+**What's new**: [CHANGELOG](https://github.com/flgisimone/aigentrica/blob/main/packages/mcp/CHANGELOG.md)
+
+## Contributing and reporting
+
+To propose a change, read [CONTRIBUTING.md](https://github.com/flgisimone/aigentrica/blob/main/CONTRIBUTING.md). Report a security problem in private, as [SECURITY.md](https://github.com/flgisimone/aigentrica/blob/main/SECURITY.md) says, not in a public issue.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/flgisimone/aigentrica/blob/main/LICENSE).

@@ -10,11 +10,11 @@ const ROOT = dirname(LEARN_DIR);
 const lessons = { it: loadLessons("it"), en: loadLessons("en") };
 const glossary = { it: loadGlossary("it"), en: loadGlossary("en") };
 
-/** The links of a text in a form equal in both languages: the glossary file becomes «term:». */
+/** The links of a text in a form equal in both languages: the glossary file becomes «term:», a guide of the text's own language «guide:». */
 const sameForm = (markdown: string, lang: Lang) =>
   links(markdown).map(({ target }) => {
     const link = linkKind(target, lang);
-    return link.kind === "term" ? `term:${link.id}` : target;
+    return link.kind === "term" ? `term:${link.id}` : target.replace(new RegExp(`^\\.\\./\\.\\./guides/${lang}/([^#]+).*$`), "guide:$1");
   });
 
 test("lessons: twelve per language, same ids and numbers, unique slugs, the five sections", () => {
