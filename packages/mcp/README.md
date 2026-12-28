@@ -64,7 +64,7 @@ You need Node 22 or later, with npm. The [automatic update](#automatic-update) n
 **Once per computer (recommended)**, for Claude Code:
 
 ```sh
-npx -y @aigentrica/mcp@2.26.0 install
+npx -y @aigentrica/mcp@2.27.0 install
 ```
 
 From 2.13.0 it installs the package with `npm install -g` (the `aigentrica-mcp` command of your terminal), places a small launcher in `~/.aigentrica/launcher/`, installs a first verified version in `~/.aigentrica/versions/` and registers the launcher in Claude Code with `user` scope: every project you open already has AIgentrica, and nothing of AIgentrica's installation goes into your projects. From then on AIgentrica [updates by itself](#automatic-update), without reinstalling, reconnecting or reloading the window. Restart Claude Code once and check with `claude mcp list`. Run again, it leaves a registration that is already right as it is; one to replace keeps its options and variables. From 2.20.2, over an older version it installs its own at once, with the same checks as the automatic update; if it cannot, the older one stays in use and it says why. At the end, from 2.21.0, the first installation asks whether to use the [panel](#local-panel): with a yes it makes the icon and opens the page, with a no it does neither. Run again it asks only about the icon, and nothing if the panel is off; without an interactive terminal the panel is on and it prints the commands.
@@ -76,7 +76,7 @@ The server options (`--lang`, `--agents`, `--no-panel`, `--no-history`, `--no-up
 **Without installing anything**, for Claude Code, without the automatic update:
 
 ```sh
-npx -y @aigentrica/mcp@2.26.0 add
+npx -y @aigentrica/mcp@2.27.0 add
 ```
 
 It registers the server started with npx (on Windows `cmd /c npx`), which downloads the package to its cache on first start, with `user` scope. The version stays the one you set: the server only tells you when a new one is out.
@@ -84,10 +84,10 @@ It registers the server started with npx (on Windows `cmd /c npx`), which downlo
 **By hand in Claude Code**, without `install` or `add` and without the automatic update:
 
 ```sh
-claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.26.0
+claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.27.0
 ```
 
-On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.26.0`.
+On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.27.0`.
 
 **Other MCP clients**: add the server to the client configuration, usually a JSON file like this:
 
@@ -96,7 +96,7 @@ On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica
   "mcpServers": {
     "aigentrica": {
       "command": "npx",
-      "args": ["-y", "@aigentrica/mcp@2.26.0"]
+      "args": ["-y", "@aigentrica/mcp@2.27.0"]
     }
   }
 }
@@ -109,7 +109,7 @@ On Windows:
   "mcpServers": {
     "aigentrica": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.26.0"]
+      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.27.0"]
     }
   }
 }
@@ -118,7 +118,7 @@ On Windows:
 **Least privilege.** Without the launcher, so without the automatic update: you update by hand as before. Install the package in its own folder and start it with Node's permission model: the server can only read that folder, and Node blocks file writes, network connections and child processes. The server needs none of them, so it works the same; the permissions limit the damage of any future defect. With these permissions the version check does not run: add `--no-update-check` at the end of the command. The [panel](#local-panel) does not start with these permissions. The `check` tool cannot read `plan/` and `audit/` and says so, instead of answering «no format problems»: to use it add another `--allow-fs-read` with the project folder.
 
 ```sh
-npm install -g --ignore-scripts @aigentrica/mcp@2.26.0
+npm install -g --ignore-scripts @aigentrica/mcp@2.27.0
 npm root -g
 ```
 
@@ -211,7 +211,7 @@ Put the task in quotes: Claude Code splits arguments on spaces.
 **Squad.** With `--agents` the server loads only the agents you list: agent ids and department codes, comma-separated, case-insensitive. For example the whole software department plus the accessibility agent:
 
 ```sh
-npx -y @aigentrica/mcp@2.26.0 install --agents aisa,aiwda-08
+npx -y @aigentrica/mcp@2.27.0 install --agents aisa,aiwda-08
 ```
 
 The command menu shows only the squad's prompts, and `list_agents` and `agent` see only those agents too. Without `--agents` all the agents are available. An unknown id or code stops the server with a message naming it, in the client's logs. In Claude Code prompts do not enter the model's context (we checked with `/context`): a squad makes the menu shorter, it does not save tokens.
@@ -344,7 +344,9 @@ A fine-grained token reads the repositories of one owner only, that is, one acco
 
 ### Approved writes on GitHub
 
-From 2.11.0 the panel can also write on the repository with tasks and findings (the project's own or, if they are separate, the state one), with a closed list of operations: open the issue of a task or of a finding, change a task's state, close it as done (with the evidence link) or as cancelled, put it in its phase's milestone, create the missing labels, create a phase's milestone, bring a phase's backlog to GitHub (issues and «blocked by» dependencies, one approval for the whole list) and close a phase's milestone. The actions are in the «On GitHub» section of the inspector of a task, a phase or a finding, only for a project registered with `projects github`. Nothing else is ever written: no comments, no free text, no assignees, no deletions, no renamed titles, no other repository.
+From 2.11.0 the panel can also write on the repository with tasks and findings (the project's own or, if they are separate, the state one), with a closed list of operations: open the issue of a task or of a finding, change a task's state, close it as done (with the evidence link) or as cancelled, put it in its phase's milestone, create the missing labels, create a phase's milestone, bring a phase to GitHub (milestone, missing labels, issues and «blocked by» dependencies, one approval for the whole list) and close a phase's milestone. The actions are in the «On GitHub» section of the inspector of a task, a phase or a finding, only for a project registered with `projects github`. From 2.27.0 the milestone also has the goal of the phase, up to 1,000 characters, and the link to its file, and each issue has that link: you see them word for word before approving. Nothing else is ever written: no comments, no other text, no assignees, no deletions, no renamed titles, no other repository.
+
+**A whole phase.** From 2.27.0, in the Plan, «Bring the phase to GitHub» is above the backlog of a phase with open tasks not on GitHub yet. It takes 100 tasks at a time; those already done or cancelled stay in the file. If GitHub stops halfway, the panel says how much was written and, if GitHub says so, how long to wait: «Resume» prepares a new approval with only what is missing. A closed milestone is not reopened. The link goes to the main branch of the `origin` remote: the panel warns you if the file is not there yet, or if that repository is not one of the project's.
 
 1. Create a second fine-grained token, for that repository only, with Metadata read and Issues read and write, and a short expiry: <https://github.com/settings/personal-access-tokens/new?name=AIgentrica%20write&expires_in=30&metadata=read&issues=write> (add `&target_name=<owner>` for an organisation). Under «Repository access» choose «Only select repositories» and that repository alone. With one repository the Issues permission covers every issue in it, the code's too: AIgentrica writes only what you approve.
 2. Save it from your terminal, not in Claude's chat:
@@ -358,7 +360,7 @@ From 2.11.0 the panel can also write on the repository with tasks and findings (
 
 The session and the model never write on GitHub and cannot approve a write: the approval exists only in the panel's page, answer files never approve, and the write token is read only by the panel after your approval. `init` also adds `permissions.deny` rules so that Claude Code does not read `~/.aigentrica/` or the keychain ([Confirmations](#confirmations)).
 
-Titles go to GitHub: no people's names and no @mentions in the tasks and findings you bring there.
+Titles and goals go to GitHub: no people's names and no @mentions in the phases, tasks and findings you bring there.
 
 ## Configuration
 
@@ -654,7 +656,7 @@ Whatever you write in a task or a note is kept as it is: if you paste a secret b
 - In the phase file: `# Title`, a `**Goal**: …` (`**Obiettivo**`) line, `## Backlog` with the `| # | Task | Priority |` table, `## Acceptance criteria` (`## Criteri di accettazione`) and `## Done` (`## Fatto`) as lists; a task is done when its id appears in bold under «Done» (`- **F0-01** …`). `## Open findings` (`## Rilievi aperti`) is a list, with the priority (`P0`–`P3`) in the text; an item that says «resolved» or «closed» («risolto», «chiuso») stays in the plan but the panel does not show it. Optional, under the goal, an `**Issue**: #12` line or one with the full address of the GitHub issue (from 1.12.0): the panel shows it as a link, built from the `origin` remote of the code repository without calling GitHub; `check` reports a value in another form. `## Retrospective` (`## Retrospettiva`), from 1.10.0 in the template, says what to change in the way of working: «no change», a row in «Decisions» or a task of a future phase.
 - Optional in the backlog, from 1.18.0, the `Status` (`Stato`) and `Department` (`Reparto`) columns, found by their header in any position: the state is one of `to do`, `in progress`, `blocked`, `in review`, `done`, `cancelled` (`da fare`, `in corso`, `bloccata`, `in revisione`, `fatta`, `annullata`), the department one or more acronyms or agent ids separated by commas (`AISA, AIWDA-03`). With the column the panel shows its state; without it, «done» or «to do» from «Done». A backlog without them reads as before. Example: `| # | Task | Status | Department | Priority |`.
 - Optional in the backlog, from 1.24.0, the `Depends on` (`Dipende da`) column: task ids `FN-NN` separated by commas, also of other phases; `—` or an empty cell is none. A task in «Done» is the line that names it in bold (`**F3-02**`) or starts with `- F3-02:`; in a phase not completed with the `Status` column, a task done has evidence in its entry: a commit between backticks (`` `a1b2c3d` ``), a command between backticks with its outcome, or a file in `audit/<id>/evidence/`.
-- State on GitHub, from 2.9.0, for a project registered with `projects github`: the tasks are read from the private repository chosen for them (from 2.26.0 also the code's own, where milestones without a phase id and their issues are ignored), `plan/` keeps `README.md` and the phase files with goal and criteria, without backlog. A milestone `FN — …` is a phase (closed: `completed`; `on hold` comes from `plan/README.md`); an issue `FN-NN — …` with that milestone is a task; the labels `prio:` (exactly one of `P0`–`P3`), `rep:` (acronyms or agent ids) and `stato:` (only on open issues: a closed issue is `done`, closed as not planned `cancelled`); the dependencies are the «blocked by» relations; a task done ends its description with the evidence link (a commit or a file of `audit/<id>/evidence/`). Only issues of owners, members and collaborators are read. `check` reports a milestone or an issue without its id or in another phase's milestone (left out of the state), a missing or repeated `prio:`, an unknown `rep:` or `stato:`, a `stato:` on a closed issue and a task done without evidence while its milestone is open. Without the token or the network, `plan/` is read with a notice.
+- State on GitHub, from 2.9.0, for a project registered with `projects github`: the tasks are read from the private repository chosen for them (from 2.26.0 also the code's own, where milestones without a phase id and their issues are ignored), `plan/` keeps `README.md` and the phase files with goal and criteria. From 2.27.0 a task with its issue is read only from GitHub, and one without it from the backlog of the phase file, marked «Only in the file» in the panel. `check` reports the rows whose state differs from the issue's, and those already on GitHub that can be removed: no file is changed until you decide. A milestone `FN — …` is a phase (closed: `completed`; `on hold` comes from `plan/README.md`); an issue `FN-NN — …` with that milestone is a task; the labels `prio:` (exactly one of `P0`–`P3`), `rep:` (acronyms or agent ids) and `stato:` (only on open issues: a closed issue is `done`, closed as not planned `cancelled`); the dependencies are the «blocked by» relations; a task done ends its description with the evidence link (a commit or a file of `audit/<id>/evidence/`). Only issues of owners, members and collaborators are read. `check` reports a milestone or an issue without its id or in another phase's milestone (left out of the state), a missing or repeated `prio:`, an unknown `rep:` or `stato:`, a `stato:` on a closed issue and a task done without evidence while its milestone is open. Without the token or the network, `plan/` is read with a notice.
 - `audit/<folder>/<file>.json` with `agent` (`agente`, e.g. `"AICA-02 · …"`, which gives the department) and a `findings` (`rilievi`, or `observations` in the design department's format) list of objects with `id`, `title`, `priority` and optional `status` (`titolo`, `priorita`, `stato`); a finding whose status says «resolved» or «closed» is not shown.
 
 #### Format check

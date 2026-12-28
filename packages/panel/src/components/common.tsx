@@ -342,6 +342,11 @@ export function StateBadge({ state }: { state: TaskState }) {
   );
 }
 
+/** F171: a task of a mixed phase that is not an issue yet. Words, not only a colour (docs/f171-design.md, A2). */
+export function OnlyInFile() {
+  return <Badge variant="outline">{t.gh.onlyInFile}</Badge>;
+}
+
 /**
  * Computed readiness (F96-05, GOV-03), next to the written state and never in its place: «Ready», or «Waiting for» with
  * the dependencies not done, each opening the inspector. The words, not the colour, set it apart from «Blocked».

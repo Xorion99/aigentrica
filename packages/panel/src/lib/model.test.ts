@@ -42,7 +42,7 @@ import {
   type TaskState,
   type PanelQuestion,
 } from "./model.ts";
-import { byState, citedFindings, filterTasks, lanes, phaseGroup, phaseSteps, planTasks, progress, searchPhases, taskCounts } from "./model.ts";
+import { byState, citedFindings, filterTasks, isAllInFile, lanes, phaseGroup, phaseSteps, planTasks, progress, searchPhases, taskCounts } from "./model.ts";
 import { asker, conversation, decisionRows, filterDecisions, projectState, sessionSource, sessionStart, unreadCount, usedDepartments, waitingElsewhere, type AnsweredQuestion, type PanelGlobal } from "./model.ts";
 import { groupOf, href, parseHash, parseInspect, withInspect, agentTab, AGENT_TABS, GROUPS, TOP_VIEWS, VIEWS } from "./route.ts";
 
@@ -439,6 +439,12 @@ test("projects (F80): tasks of every phase, progress without cancelled, filters,
   assert.deepEqual(filterTasks(all, { state: "open" }).map((x) => x.id), ["F2-01", "F2-02"], "open: neither done nor cancelled (F167)");
   assert.deepEqual(taskCounts(all, { dept: "AISA", state: "done" }, "state", ["open", "done"]), { "": 1, open: 1, done: 0 }, "the filter counted is left out, the others stay");
   assert.equal(new Set(planTasks([plan[0]!, { ...plan[1]!, detail: { ...plan[1]!.detail!, tasks: [task("F2-01", "todo"), task("F2-01", "todo")] } }]).map((x) => x.key)).size, 4, "an id written twice has two keys");
+  // F171: the badge only where some tasks are issues; a phase all in the file says it once.
+  const inFile = (id: string) => ({ ...task(id, "todo"), onlyInFile: true as const });
+  const marks = (tasks: ReturnType<typeof task>[]) => planTasks([phase("F4", "in corso", tasks)]).map((x) => x.marked);
+  assert.deepEqual(marks([task("F4-01", "done"), inFile("F4-02")]), [false, true]);
+  assert.deepEqual(marks([inFile("F4-01"), inFile("F4-02")]), [false, false]);
+  assert.deepEqual([isAllInFile([inFile("F4-01")]), isAllInFile([{}, inFile("F4-02")]), isAllInFile([])], [true, false, false]);
   assert.deepEqual(byState(all).map((c) => [c.state, c.items.length]), [["todo", 1], ["inProgress", 0], ["blocked", 1], ["inReview", 0], ["done", 1], ["cancelled", 1]]);
   assert.deepEqual(lanes(all, "phase").map((l) => [l.key, l.items.length]), [["F1", 2], ["F2", 2]]);
   assert.deepEqual(lanes(all, "dept").map((l) => [l.key, l.items.length]), [["AISA", 1], ["AIWDA", 1], ["", 3]], "two departments, two lanes; none last");

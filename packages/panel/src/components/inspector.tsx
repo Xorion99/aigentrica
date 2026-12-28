@@ -3,12 +3,12 @@
 // reads the shared state: an SSE update re-renders it without closing it or moving the focus (F76-A11Y-03). Esc and the
 // close button replace the address without the parameter, and Base UI gives the focus back to the element that opened it.
 import { useRef, useState } from "react";
-import { Assignees, CopyButton, DeptTag, Failed, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
+import { Assignees, CopyButton, DeptTag, Failed, Inline, LoadingRows, OnlyInFile, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
 import { Markdown } from "@/components/markdown";
 import { MessageList } from "@/components/conversation";
 import { QuestionOrRequest } from "@/components/design-request";
 import { usePanelContext } from "@/components/panel-context";
-import { GitHubActions, type WriteOp } from "@/components/writes";
+import { GitHubActions } from "@/components/writes";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import {
   evalKey,
   findFinding,
   findingKey,
+  isMixed,
   isOrchestration,
   isWithout,
   isPhaseSource,
@@ -39,7 +40,9 @@ import {
   type Finding,
   type PanelState,
   type PlanPhase,
+  type Task,
 } from "@/lib/model";
+import { gapOf, phaseOps, taskOps } from "@/lib/operation";
 import { href, type Inspect } from "@/lib/route";
 import { cn } from "@/lib/utils";
 
@@ -317,8 +320,13 @@ function phaseView(state: PanelState, id: string, plan: readonly PlanPhase[] | n
           )}
         </dl>
         <PhaseFindings state={state} phase={phase.id} />
-        {/* F147-03 (#43): no milestone to close until O7 creates it. */}
-        <GitHubActions ops={phase.milestone === false ? ["O7", "O8", "O6"] : ["O7", "O8", "O9", "O6"]} args={{ phase: phase.id }} what={phase.id} />
+        <GitHubActions
+          ops={phaseOps(state.source?.kind, phase, (open?.tasks ?? []).filter((x) => x.state !== "done" && x.state !== "cancelled").length)}
+          args={{ phase: phase.id }}
+          what={phase.id}
+          phase={phase}
+          gap={gapOf(phase, open?.tasks ?? [])}
+        />
         <div className="flex flex-wrap gap-2">
           <OpenIn to={href("backlog", "", { phase: phase.id })} view={t.views.backlog} />
           <OpenIn to={href("kanban", "", { phase: phase.id })} view={t.views.kanban} />
@@ -467,12 +475,14 @@ function taskView(state: PanelState, id: string, plan: readonly PlanPhase[] | nu
   const [prio, reason] = splitPriority(task.priority);
   const phase = plan?.find((p) => p.id === task.phase)?.detail ?? (open?.id === task.phase ? open : null);
   const cited = citedFindings(task, state.project.findings);
+  const row = state.project.phases.find((p) => p.id === task.phase);
   return {
     title: <span className="font-mono">{task.id}</span>,
     description: t.inspectorKinds.task,
     header: (
       <div className="flex flex-wrap items-center gap-2">
         <StateBadge state={task.state} />
+        <TaskMark task={task} phase={phase} />
         {/^P[0-3]$/.test(prio) && <PriorityBadge priority={prio} />}
         <TaskReadiness task={task} />
       </div>
@@ -508,7 +518,7 @@ function taskView(state: PanelState, id: string, plan: readonly PlanPhase[] | nu
           )}
         </dl>
         <PhaseLink id={task.phase} />
-        <GitHubActions ops={taskOps(state.source?.kind, task.state)} args={{ task: task.id }} what={task.id} />
+        <GitHubActions ops={taskOps(state.source?.kind, task, row)} args={{ task: task.id }} what={task.id} phase={row} gap={gapOf(row, phase?.tasks ?? [])} />
         {cited.length > 0 && <CitedFindings cited={cited} all={state.project.findings} />}
         <TaskCalls state={state} id={task.id} />
         {phase && phase.criteria.length > 0 && (
@@ -530,14 +540,9 @@ function taskView(state: PanelState, id: string, plan: readonly PlanPhase[] | nu
   };
 }
 
-/**
- * F142-05: the writes a task can ask for. From plan/ it opens its issue; from GitHub it changes the state, closes it or
- * puts it in the milestone. A task already done or cancelled only gets its milestone; the server checks the rest.
- */
-function taskOps(source: "plan" | "github" | undefined, state: string): WriteOp[] {
-  const closed = state === "done" || state === "cancelled";
-  if (source === "github") return closed ? ["O5"] : ["O2", "O3", "O4", "O5"];
-  return closed ? [] : ["O1"];
+/** F171: «Only in the file», in a phase with other tasks on GitHub. */
+function TaskMark({ task, phase }: { task: Pick<Task, "onlyInFile">; phase: PlanPhase["detail"] }) {
+  return task.onlyInFile && phase && isMixed(phase.tasks) ? <OnlyInFile /> : null;
 }
 
 /** Opens the inspector on a phase, keeping the view below (F78, «without losing the starting view»). */

@@ -17,7 +17,7 @@ export const TOKEN_RULE =
 
 /** The plan/ format (F58-06): in the directors' text and in the check description, not in the server instructions. */
 const PLAN_FORMAT =
-  "plan/ format: README.md with the «## Phases» table (Phase | File | Content | Status; ids F0, F1…; status to do, in progress, on hold or completed; «on hold» for a phase open but waiting for someone else; with more phases in progress the panel shows the one of the task_id) and one NN-name.md file per phase with «**Goal**:», «## Backlog» as a table (# | Task | Priority; ids FN-NN; optional columns Status: to do, in progress, blocked, in review, done, cancelled, Department: acronyms or agent ids, Depends on: task ids of any phase) and «## Acceptance criteria»; «## Done» lists tasks as «- FN-NN:» with evidence (commit, command with outcome, audit/<id>/evidence/ file). With GitHub configured (projects github) the tasks are in the linked private repository: milestone «FN — …» = phase (closed = completed); issue «FN-NN — …» with that milestone = task; labels prio: exactly one of P0–P3, rep: acronyms or agent ids, stato: only on open issues (closed = done, closed as not planned = cancelled); dependencies from «blocked by»; a task done ends its description with the evidence link (commit or audit/<id>/evidence/ file). plan/ keeps README.md (an «on hold» phase) and the phase files with goal and criteria, without backlog.";
+  "plan/ format: README.md with the «## Phases» table (Phase | File | Content | Status; ids F0, F1…; status to do, in progress, on hold or completed; «on hold» if it waits for someone else; with more phases in progress the panel shows the one of the task_id) and one NN-name.md file per phase with «**Goal**:», «## Backlog» as a table (# | Task | Priority; ids FN-NN; optional columns Status: to do, in progress, blocked, in review, done, cancelled, Department: acronyms or agent ids, Depends on: task ids of any phase) and «## Acceptance criteria»; «## Done» lists tasks as «- FN-NN:» with evidence (commit, command with outcome, audit/<id>/evidence/ file). With GitHub linked the tasks are in its private repository: milestone «FN — …» = phase (closed = completed); issue «FN-NN — …» with that milestone = task; labels prio: exactly one of P0–P3, rep: acronyms or agent ids, stato: only on open issues (closed = done, not planned = cancelled); dependencies: «blocked by»; a task done ends its description with the evidence link. plan/ keeps README.md (an «on hold» phase) and the phase files: every phase starts there with its backlog, and the user brings it to GitHub from the panel, not you. A task with an issue is updated on GitHub only, the others in plan/.";
 
 export const en: Texts = {
   locale: "en-GB",
@@ -997,7 +997,12 @@ export const en: Texts = {
       priority: (id: string, values: string) => `task ${id} needs exactly one prio: label from P0 to P3${values ? ` (it has: ${values})` : ""}.`,
       stateOnClosed: (id: string, values: string) => `task ${id} is closed, but it still has the label stato:${values}: remove it, the closed issue gives the state.`,
       manyStates: (id: string, values: string) => `task ${id} has more than one stato: label (${values}).`,
-      noEvidence: (id: string) => `task ${id} is closed as done, but the issue description does not end with the evidence link (a commit or a file of audit/<id>/evidence/).`,
+      noEvidence: (id: string) => `task ${id} is closed as done, but the issue description does not end with the evidence link (a commit or a file of audit/<id>/evidence/; the link to the phase file does not count).`,
+    },
+    /** F171 (C8): the same id in the phase file and in an issue. */
+    copies: {
+      state: (id: string, file: string, github: string) => `task ${id} is «${file}» in the file and «${github}» on GitHub: GitHub counts. Update the row or remove it.`,
+      removable: (phase: string, n: number, ids: string) => `${n === 1 ? "1 row" : `${n} rows`} of the backlog of ${phase} ${n === 1 ? "is" : "are"} already on GitHub and can be removed from this file: ${ids}. Ask the user once whether to remove them: remove them only on their yes.`,
     },
     unavailable: {
       public: (repo: string) => `${repo} is public: the state is read only from a private repository. State read from plan/.`,
@@ -1021,12 +1026,19 @@ export const en: Texts = {
     keychainRefused: "The keychain did not give the write token (request denied, or no answer within 2 minutes). Nothing was written; the approval is used up.",
     keychainAsks: "After the approval macOS will ask for your keychain password for the write token: type it and choose Allow, never Always Allow. A keychain request that does not follow a click of yours in the panel: Deny.",
     keychainSilent: "On this system the keychain does not ask before the write token is read: the approval in this page is the only check.",
+    /** F171 (C2, C3): the link to the phase file, in the milestone and in every issue. */
+    link: {
+      issue: (phase: string, url: string) => `Phase ${phase}: ${url}`,
+      none: "The project folder has no GitHub remote: the milestone and the issues are created without a link.",
+      elsewhere: (repo: string) => `The link goes to ${repo}, which is not one of this project's linked repositories.`,
+      unpublished: (file: string) => `${file} does not seem to be on the main branch on GitHub yet: the link will work when it gets there.`,
+    },
     refused: {
       notInPlan: (id: string) => `${id} is not in the backlog of plan/.`,
       onGitHub: (id: string) => `${id} already has an issue on GitHub.`,
       notOnGitHub: (id: string) => `${id} has no issue on GitHub.`,
       closed: (id: string) => `The issue of ${id} is already closed.`,
-      noMilestone: (phase: string) => `The milestone of phase ${phase} is missing: create it first («Create the milestone»).`,
+      noMilestone: (phase: string) => `The milestone of phase ${phase} is missing: create it first (with «Bring the phase to GitHub» or «Create the milestone»).`,
       priority: (id: string, value: string) => `${id} needs a priority from P0 to P3${value ? ` (it has: ${value})` : ""}.`,
       department: (id: string, value: string) => `${id}: ${value} is not an agent of the catalogue.`,
       closedRow: (id: string) => `${id} is already done or cancelled in plan/: open it and close it with the closing operations.`,
@@ -1038,9 +1050,9 @@ export const en: Texts = {
       phaseNotInPlan: (phase: string) => `Phase ${phase} is not in plan/README.md.`,
       milestoneExists: (phase: string) => `Phase ${phase} already has a milestone.`,
       noBacklog: (phase: string) => `Phase ${phase} has no backlog rows in plan/.`,
-      tooMany: (phase: string, max: number) => `The backlog of ${phase} has more than ${max} rows: bring it in several times.`,
       otherPhase: (id: string, phase: string) => `${id} is in the backlog of ${phase}, but its id is of another phase.`,
       allPresent: (phase: string) => `Every task of ${phase} is already on GitHub.`,
+      phaseClosed: (phase: string) => `The milestone of ${phase} is closed: open it again on GitHub to add the missing tasks.`,
       milestoneClosed: (phase: string) => `The milestone of ${phase} is already closed.`,
       openIssues: (phase: string, ids: string) => `Phase ${phase} still has open issues: ${ids}.`,
       noFinding: (id: string) => `Finding ${id} is not in audit/.`,
@@ -1059,6 +1071,7 @@ export const en: Texts = {
       dependency: (id: string, dep: string) => `${id} blocked by ${dep}`,
       present: (id: string) => `${id}: already on GitHub, skipped`,
       depMissing: (id: string, dep: string) => `${id} blocked by ${dep}: ${dep} is not on GitHub, dependency skipped`,
+      left: (max: number, n: number) => `They are brought ${max} at a time: ${n} ${n === 1 ? "is" : "are"} left.`,
       closed: (id: string) => `${id}: already done or cancelled in plan/, not brought`,
       depClosed: (id: string, dep: string) => `${id} blocked by ${dep}: ${dep} is already done or cancelled, dependency dropped`,
       finding: (title: string, labels: string, link: string) => `Opens the issue «${title}», labels ${labels}, description ${link}`,

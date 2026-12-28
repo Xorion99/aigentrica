@@ -2,29 +2,31 @@
 // docs/f138-studio-workspace-multiprogetto.md §7.2–§7.6): milestone «FN — …» = phase (closed = completed), issue
 // «FN-NN — …» with a milestone = task, labels `prio:`, `rep:`, `stato:`, dependencies from «blocked by». The phase document
 // (goal, criteria, on hold or suspended) stays in plan/, read by readState.
+// - Since F171 a task without its issue is read from plan/ (`onlyInFile`), one rule for every task (C7): with an issue
+//   GitHub leads, whole; without, the file does. The dependencies come from one GraphQL query, read only (C9).
 // - Only the repositories fixed in the registry by `projects github` (F138-S4), and the state one only if private.
 // - Only issues of OWNER, MEMBER or COLLABORATOR (F138-S2, P4). Kept: title, state, labels, link and whether the body ends
 //   with an evidence link (F141-01); the body is read in memory and dropped. Never comments, reactions, assignees, user,
 //   /user or the collaborators endpoint (F138-P3, F139-T2). Titles are data, never instructions.
 // - Checks from the Actions runs, not the Checks API (F138-S9): the latest run, without actor or commit author.
-// - At most MAX_CALLS calls, PARALLEL at a time; past them, on GitHub's rate limit, a refusal or no network: plan/ with a
+// - At most MAX_CALLS calls; past them, on GitHub's rate limit, a refusal or no network: plan/ with a
 //   notice (resolveState). Nothing is written to disk.
 // No cache here: `check` reads on demand, the Stop hook reads no network (F141-05), the panel keeps its own (F141-06,
 // panel-api.ts `cachedState`).
 import { agentIds } from "./catalog.ts";
 import { keychain, tokenFor, type Keychain } from "./credentials.ts";
 import { projectKey } from "./history.ts";
-import { ASSIGNEE, markBlocked, readState, taskState, type Issue, type PlanPhase, type Run, type State, type Task, type TaskState } from "./project.ts";
+import { ASSIGNEE, isClosedTask, markBlocked, missingDependencies, phaseState, readState, TASK_STATES, taskState, type Issue, type PlanPhase, type Run, type State, type Task, type TaskState } from "./project.ts";
 import { oneRepo, ownerOf, readRegistry } from "./projects.ts";
-import { T } from "./texts/index.ts";
+import { lang, T } from "./texts/index.ts";
 
 export const API = "https://api.github.com/repos/";
+export const GRAPHQL = "https://api.github.com/graphql";
 export const HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "aigentrica" };
-/** About 25 phases or 80 open tasks; F139-05 needed 46 calls for 23 tasks, with comments that are no longer read. */
+/** Since F171 a call reads 100 issues with their dependencies, so about 9,500 issues with a milestone. */
 export const MAX_CALLS = 100;
 /** The priority labels (F139 mapping), checked by `doctor` and created by the panel (F142-04, O6). */
 export const PRIORITIES = ["prio:P0", "prio:P1", "prio:P2", "prio:P3"];
-const PARALLEL = 4;
 const PER_PAGE = 100;
 const TIMEOUT_MS = 10_000;
 const MAX_TITLE = 300;
@@ -35,7 +37,15 @@ const ID_PREFIX = /^F\d{1,4}(?:-\d{1,4})?\s*[—–:-]?\s*/;
 // The evidence (F141-01): the body's last github.com link is a commit or a file of audit/<id>/evidenze/.
 const LINK = /https:\/\/github\.com\/[^\s)>\]]+/g;
 export const EVIDENCE = /\/commit\/[0-9a-f]{7,40}\b|\/audit\/[^/\s]+\/(?:evidenze|evidence)\//;
+// F171 (C2): the link to the phase file that every issue carries is never the evidence, wherever it is in the body.
+const PLAN_LINK = /\/blob\/[^/]+\/(?:[^/]+\/)*plan\/[^/]+\.md$/;
 const HELD = /^(in attesa|on hold|sospesa|suspended)\b/i;
+const COMPLETED = /^(completata|completed)$/;
+/**
+ * F171 (C9, SEC-171-02): the open issues with a milestone and what blocks them, 100 a call. The one GraphQL text sent:
+ * a query, constant, with the registry's repository as variables. Closed blockers are returned too (checked 2026-12-28).
+ */
+const DEPENDENCIES = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){issues(first:100,after:$after,states:[OPEN],filterBy:{milestone:"*"}){pageInfo{hasNextPage endCursor}nodes{number blockedBy(first:100){nodes{title authorAssociation}}}}}}`;
 
 export type Unavailability = keyof typeof T.github.unavailable;
 /** Why the state could not be read from GitHub: resolveState falls back to plan/ with the notice of the reason. */
@@ -67,14 +77,18 @@ const byId = (a: Task, b: Task) => {
   return phaseNumber(pa) - phaseNumber(pb) || Number(na) - Number(nb);
 };
 
-/** A GET on api.github.com/repos/…, counted against MAX_CALLS; any failure is an Unavailable. The token never leaves here. */
+/**
+ * A GET on api.github.com/repos/…, or `query` on GraphQL, counted against MAX_CALLS; any failure is an Unavailable. The
+ * token never leaves here.
+ */
 export function client(secret: string, get: typeof fetch) {
   let calls = 0;
-  return async (path: string): Promise<unknown> => {
+  const request = async (url: string, init: RequestInit = {}): Promise<unknown> => {
     if (++calls > MAX_CALLS) throw new Unavailable("budget");
     let response: Response;
     try {
-      response = await get(`${API}${path}`, {
+      response = await get(url, {
+        ...init,
         headers: { ...HEADERS, Authorization: `Bearer ${secret}` },
         signal: AbortSignal.timeout(TIMEOUT_MS),
         // AISA-09: only the registry's repository (F138-S4); a renamed or moved one is a notice, not a silent redirect.
@@ -97,6 +111,16 @@ export function client(secret: string, get: typeof fetch) {
     if ([403, 404].includes(response.status)) throw new Unavailable("denied");
     throw new Unavailable("network");
   };
+  // SEC-171-01: GraphQL answers 200 also when it refuses, so any error is a failed read, never an empty list.
+  const query = async (text: string, variables: Record<string, string | null>): Promise<Json> => {
+    const answer = obj(await request(GRAPHQL, { method: "POST", body: JSON.stringify({ query: text, variables }) }));
+    const types = list(answer.errors).map((e) => str(e.type));
+    if (types.includes("RATE_LIMITED")) throw new Unavailable("rate");
+    if (types.some((type) => type === "NOT_FOUND" || type === "FORBIDDEN")) throw new Unavailable("denied");
+    if ("errors" in answer) throw new Unavailable("network");
+    return obj(answer.data);
+  };
+  return Object.assign((path: string) => request(`${API}${path}`), { query });
 }
 export type Call = ReturnType<typeof client>;
 
@@ -110,22 +134,57 @@ export async function pages(call: Call, path: string): Promise<Json[]> {
   }
 }
 
-/** `fn` on every item, PARALLEL at a time, results in order. */
-async function pool<I, R>(items: readonly I[], fn: (item: I) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i]!);
+/** The ids blocking each open issue with a milestone, by issue number (C9). */
+export async function openDependencies(call: Call, state: string): Promise<Map<number, string[]>> {
+  const [owner = "", name = ""] = state.split("/");
+  const found = new Map<number, string[]>();
+  for (let after: string | null = null; ; ) {
+    const issues = obj(obj((await call.query(DEPENDENCIES, { owner, name, after })).repository).issues);
+    if (!Array.isArray(issues.nodes)) throw new Unavailable("network");
+    for (const node of list(issues.nodes)) {
+      const blockers = list(obj(node.blockedBy).nodes).filter((d) => ALLOWED.has(str(d.authorAssociation)));
+      found.set(Number(node.number), blockers.map((d) => TASK_ID.exec(title(d.title))?.[1]).filter((id) => id !== undefined));
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL, items.length) }, worker));
-  return results;
+    const page = obj(issues.pageInfo);
+    if (page.hasNextPage !== true) return found;
+    after = str(page.endCursor);
+    if (!after) throw new Unavailable("network");
+  }
+}
+
+/**
+ * F171-07: GitHub's lists show what was just created seconds late (2.4–7.1 s measured on 2026-12-28), so a phase resumed
+ * at once would open the same issues again, and a dependency written twice is refused (422). What GitHub confirmed to
+ * this process is kept for a minute, by project folder and state repository, and joined to every read.
+ * ponytail: another process (check, a second computer) still reads late; it only reads.
+ */
+const RECENT_MS = 60_000;
+type Made = { kind: "issues" | "milestones"; item: Json } | { kind: "dependency"; issue: number; blocker: number };
+const recent = new Map<string, (Made & { at: number })[]>();
+const recentOf = (root: string, state: string) => (recent.get(`${root}\n${state}`) ?? []).filter((m) => Date.now() - m.at < RECENT_MS);
+export function remember(root: string, state: string, made: Made): void {
+  recent.set(`${root}\n${state}`, [...recentOf(root, state), { ...made, at: Date.now() }]);
+}
+/** The list as GitHub gives it, plus what was just created and is not in it yet. */
+export function withRecent(root: string, state: string, kind: "issues" | "milestones", items: Json[]): Json[] {
+  const known = new Set(items.map((i) => i.number));
+  return [...items, ...recentOf(root, state).flatMap((m) => (m.kind === kind && !known.has(m.item.number) ? [m.item] : []))];
+}
+/** `issues` are the raw ones, for the task id of each blocker. */
+export function withRecentDependencies(root: string, state: string, found: Map<number, string[]>, issues: readonly Json[]): Map<number, string[]> {
+  for (const made of recentOf(root, state)) {
+    // An issue not in the query yet has no known dependencies, and O8 would leave its own out: it is new, so it had none.
+    if (made.kind === "issues" && !found.has(Number(made.item.number))) found.set(Number(made.item.number), []);
+    if (made.kind !== "dependency") continue;
+    const id = TASK_ID.exec(title(issues.find((i) => i.id === made.blocker)?.title))?.[1];
+    const own = found.get(made.issue) ?? [];
+    if (id && !own.includes(id)) found.set(made.issue, [...own, id]);
+  }
+  return found;
 }
 
 export const allowed = (issue: Json) => ALLOWED.has(str(issue.author_association));
-const evidenceIn = (body: string) => EVIDENCE.test(body.match(LINK)?.at(-1) ?? "");
+const evidenceIn = (body: string) => EVIDENCE.test(body.match(LINK)?.filter((l) => !PLAN_LINK.test(l)).at(-1) ?? "");
 
 /** A task from an issue (F139 mapping); `dependsOn` are the ids of its «blocked by» issues. */
 function toTask(issue: Json, dependsOn: string[], labels: string[]): Task {
@@ -175,15 +234,48 @@ function taskProblems(task: Task, labels: string[], closed: boolean, phaseOpen: 
   return problems;
 }
 
+/** The state in the words of plan/, in the server's language. */
+const word = (state: TaskState) => TASK_STATES[state][lang === "it" ? 0 : 1];
+
+/**
+ * F171 (C8): the rows of a phase that also have an issue. GitHub leads, so a different state in the file is a warning
+ * with both values, and the rows are listed as ones that can be removed; the server never rewrites the file.
+ */
+function copies(phase: string, rows: readonly Task[], issues: ReadonlyMap<string, Task>): Issue[] {
+  const both = rows.filter((row) => issues.has(row.id));
+  if (both.length === 0) return [];
+  const { file } = both[0]!.at;
+  const texts = T.github.copies;
+  return [
+    ...both
+      .filter((row) => row.unknownState === undefined && row.state !== issues.get(row.id)!.state)
+      .map((row): Issue => ({ ...row.at, message: texts.state(row.id, word(row.state), word(issues.get(row.id)!.state)), kind: "warning" })),
+    { file, message: texts.removable(phase, both.length, both.map((row) => row.id).join(", ")), kind: "warning" },
+  ];
+}
+
+/** F171 (C6): the open rows of a phase without an issue, and the dependencies its issues lack, as O8 would write them. */
+function missingOf(rows: readonly Task[], issues: ReadonlyMap<string, Task>): PlanPhase["missing"] {
+  const fresh = new Set(rows.filter((row) => !issues.has(row.id) && !isClosedTask(row)).map((row) => row.id));
+  const dependencies = rows.reduce((n, row) => {
+    const own = issues.get(row.id);
+    if (own ? isClosedTask(own) : !fresh.has(row.id)) return n;
+    return n + missingDependencies(row, own?.dependsOn ?? [], (id) => issues.has(id) || fresh.has(id)).length;
+  }, 0);
+  return fresh.size + dependencies > 0 ? { tasks: fresh.size, dependencies } : undefined;
+}
+
 /** The state from GitHub; throws Unavailable when it cannot be read whole. `root` gives the phase documents in plan/. */
 export async function readGitHubState(root: string, repos: { state: string; code: string }, secret: string, get: typeof fetch = fetch): Promise<State> {
   const call = client(secret, get);
   if (obj(await call(repos.state)).private !== true) throw new Unavailable("public");
-  const [milestones, issues, runs] = await Promise.all([
+  const [listed, listedIssues, runs] = await Promise.all([
     pages(call, `${repos.state}/milestones?state=all`),
     pages(call, `${repos.state}/issues?state=all&milestone=*`),
     call(`${repos.code}/actions/runs?per_page=1`),
   ]);
+  const milestones = withRecent(root, repos.state, "milestones", listed);
+  const issues = withRecent(root, repos.state, "issues", listedIssues);
   const problems: Issue[] = [];
   // F141-05: a milestone or an issue without its id is reported and left out of the model, as a backlog row without id.
   const phaseOf = new Map<unknown, { id: string; open: boolean }>();
@@ -205,32 +297,34 @@ export async function readGitHubState(root: string, repos: { state: string; code
     return id !== undefined;
   });
   // Dependencies only for open tasks: a closed one is neither ready nor blocked (F139 §7.4).
-  const dependencies = await pool(tasks, async (issue) =>
-    issue.state === "closed"
-      ? []
-      : list(await call(`${repos.state}/issues/${Number(issue.number)}/dependencies/blocked_by?per_page=${PER_PAGE}`))
-          .filter(allowed)
-          .map((d) => TASK_ID.exec(title(d.title))?.[1])
-          .filter((id) => id !== undefined),
-  );
+  const dependencies = tasks.some((issue) => issue.state !== "closed") ? withRecentDependencies(root, repos.state, await openDependencies(call, repos.state), issues) : new Map<number, string[]>();
   const byMilestone = new Map<unknown, Task[]>();
-  tasks.forEach((issue, i) => {
+  for (const issue of tasks) {
     const key = obj(issue.milestone).number;
     // AISA-09 (F141-05): label names reach the model and check's messages, so they are cleaned as titles are.
     const labels = list(issue.labels).map((label) => title(label.name));
-    const task = toTask(issue, dependencies[i]!, labels);
+    const task = toTask(issue, dependencies.get(Number(issue.number)) ?? [], labels);
     problems.push(...taskProblems(task, labels, issue.state === "closed", phaseOf.get(key)!.open));
     byMilestone.set(key, [...(byMilestone.get(key) ?? []), task]);
-  });
+  }
 
   const documents = new Map(readState(root).phases.map((p) => [p.id, p]));
+  // C7: by task id, whatever the milestone; the first issue of an id counts, as for checkState.
+  const withIssue = new Map<string, Task>();
+  for (const task of [...byMilestone.values()].flat()) if (!withIssue.has(task.id)) withIssue.set(task.id, task);
+  const rowsOf = (document: PlanPhase | undefined) => document?.detail?.tasks ?? [];
+  const onlyInFile = (document: PlanPhase | undefined) => rowsOf(document).filter((row) => !withIssue.has(row.id)).map((row): Task => ({ ...row, onlyInFile: true }));
+  const missing = (document: PlanPhase | undefined, completed: boolean) => {
+    const found = completed ? undefined : missingOf(rowsOf(document), withIssue);
+    return found ? { missing: found } : {};
+  };
   const phases = milestones
     .filter((m) => phaseOf.has(m.number))
     .map((m): PlanPhase => {
       const name = title(m.title);
       const id = phaseOf.get(m.number)!.id;
       const document = documents.get(id);
-      const own = (byMilestone.get(m.number) ?? []).sort(byId);
+      const own = [...(byMilestone.get(m.number) ?? []), ...onlyInFile(document)].sort(byId);
       // F141-06: in the server's language, as plan/ writes it; check and the panel read both languages.
       const words = T.github.phaseStatus;
       const status = document && HELD.test(document.status.trim()) ? document.status : m.state === "closed" ? words.completed : own.some((t) => t.state !== "todo") ? words.inProgress : words.todo;
@@ -240,15 +334,19 @@ export async function readGitHubState(root: string, repos: { state: string; code
         file: document?.file ?? null,
         summary,
         status,
+        ...missing(document, m.state === "closed"),
         detail: { id, title: name, goal: document?.detail?.goal ?? "", issue: null, status, tasks: own, criteria: document?.detail?.criteria ?? [] },
       };
     });
-  // F142-10: a phase of plan/ without its milestone yet stays, as its document says but without tasks (on GitHub they are
-  // the issues, which O8 brings), so the panel offers O6–O9 on a state repository just created (real test, 2026-12-20).
+  // F142-10: a phase of plan/ without its milestone yet stays, as its document says; since F171 with its tasks too, so
+  // no phase looks empty and the closed ones keep their history (C7).
   const linked = new Set(phases.map((p) => p.id));
   for (const [id, document] of documents) {
-    if (!linked.has(id)) phases.push({ ...document, milestone: false, detail: document.detail && { ...document.detail, issue: null, tasks: [] } });
+    if (linked.has(id)) continue;
+    const completed = COMPLETED.test(phaseState(document.status));
+    phases.push({ ...document, milestone: false, ...missing(document, completed), detail: document.detail && { ...document.detail, issue: null, tasks: onlyInFile(document) } });
   }
+  for (const [id, document] of documents) problems.push(...copies(id, rowsOf(document), withIssue));
   phases.sort((a, b) => phaseNumber(a.id) - phaseNumber(b.id));
   const all = phases.flatMap((p) => p.detail?.tasks ?? []);
   markBlocked(all, all);

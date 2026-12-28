@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { Keychain } from "./credentials.ts";
-import { configured, localState, MAX_CALLS, readGitHubState, resolveState, Unavailable } from "./github.ts";
+import { configured, GRAPHQL, localState, MAX_CALLS, readGitHubState, resolveState, Unavailable } from "./github.ts";
 import { projectKey } from "./history.ts";
 import { readCodeLink } from "./project.ts";
 import { updateRegistry } from "./projects.ts";
@@ -47,14 +47,30 @@ const issue = (number: number, title: string, milestone: number | null, extra: R
 });
 const labels = (...names: string[]) => names.map((name) => ({ name, color: "fff" }));
 
-/** The fake API: path (without the host) → JSON, or a status; every URL called is recorded. */
+/** An open issue's answer to the dependencies query (F171): its number and the issues blocking it. */
+const blocked = (number: number, ...by: [title: string, association?: string][]) => ({
+  number,
+  blockedBy: { nodes: by.map(([title, authorAssociation = "OWNER"]) => ({ title, authorAssociation })) },
+});
+const dependencies = (nodes: unknown[], next: string | null = null) => ({ data: { repository: { issues: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes } } } });
+
+/** The fake API: path (without the host) → JSON, or a status; «graphql» and «graphql <cursor>» for the query; every URL called is recorded. */
 function fakeGitHub(routes: Record<string, unknown>, statuses: Record<string, number> = {}, headers: Record<string, string> = {}) {
   const urls: string[] = [];
   const get = (async (url: string, init?: RequestInit) => {
     urls.push(url);
     assert.equal((init?.headers as Record<string, string>).Authorization, `Bearer ${SECRET}`);
     assert.equal(init?.redirect, "error");
-    const path = url.replace("https://api.github.com/repos/", "");
+    let path = url.replace("https://api.github.com/repos/", "");
+    if (url === GRAPHQL) {
+      // SEC-171-02: a query, never a mutation, with the registry's repository only as variables.
+      const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: Record<string, string | null> };
+      assert.equal(init?.method, "POST");
+      assert.match(query, /^query\(/);
+      assert.ok(!query.includes("owner/") && Object.keys(variables).join() === "owner,name,after");
+      path = variables.after ? `graphql ${variables.after}` : "graphql";
+      if (!(path in routes)) return new Response(JSON.stringify(dependencies([])), { status: 200 });
+    } else assert.equal(init?.method, undefined, "everything else is a GET");
     const status = Object.entries(statuses).find(([prefix]) => path.startsWith(prefix))?.[1];
     if (status) return new Response("{}", { status, headers });
     if (!(path in routes)) return new Response("[]", { status: 200 });
@@ -82,11 +98,7 @@ const ROUTES: Record<string, unknown> = {
     issue(31, "F1-08 — A pull request", 1, { pull_request: { url: "x" } }),
     issue(32, "F1-07 — No milestone", null),
   ].reverse(),
-  "owner/state/issues/11/dependencies/blocked_by?per_page=100": [{ number: 10, title: "F1-01 — Started", state: "open", author_association: "OWNER" }],
-  "owner/state/issues/12/dependencies/blocked_by?per_page=100": [
-    { number: 20, title: "F2-01 — Done", state: "closed", author_association: "MEMBER" },
-    { number: 30, title: "F1-09 — From a stranger", state: "open", author_association: "NONE" },
-  ],
+  graphql: dependencies([blocked(11, ["F1-01 — Started"]), blocked(12, ["F2-01 — Done", "MEMBER"], ["F1-09 — From a stranger", "NONE"])]),
   "owner/code/actions/runs?per_page=1": {
     total_count: 7,
     workflow_runs: [
@@ -117,10 +129,10 @@ test("F141-04: phases from milestones, tasks from issues, dependencies from «bl
   // F138-P2, P3, P4: no body, user, assignee, actor or commit author in the state.
   const kept = JSON.stringify(state);
   for (const absent of [BODY_SECRET, "someone", "example.com", "not read"]) assert.ok(!kept.includes(absent), absent);
-  // Closed tasks need no dependency call; nothing outside repos/…; one call each for repo, milestones, issues and runs.
-  assert.equal(urls.filter((u) => u.includes("/dependencies/")).length, 4);
-  assert.ok(urls.every((u) => u.startsWith("https://api.github.com/repos/owner/")));
-  assert.equal(urls.length, 8);
+  // One call each for repo, milestones, issues, runs and the dependencies of every open task; nothing outside them.
+  assert.equal(urls.filter((u) => u === GRAPHQL).length, 1);
+  assert.ok(urls.every((u) => u === GRAPHQL || u.startsWith("https://api.github.com/repos/owner/")));
+  assert.equal(urls.length, 5);
 });
 
 test("F141-04: a public state repository is refused before any other call", async () => {
@@ -159,9 +171,9 @@ test("F141-04: rate limit, refusal, network error and the call budget are Unavai
     [(async () => Promise.reject(new TypeError("fetch failed"))) as unknown as typeof fetch, "network"],
   ];
   for (const [get, reason] of cases) await assert.rejects(readGitHubState(root, REPOS, SECRET, get), (e) => e instanceof Unavailable && e.reason === reason, reason);
-  // More open tasks than calls: pages of 100 issues, each needing its dependencies.
+  // More pages of issues than calls.
   const many = Array.from({ length: 100 }, (_, i) => issue(100 + i, `F1-${i + 1} — Task`, 1));
-  const routes = { ...ROUTES, "owner/state/issues?state=all&milestone=*&per_page=100&page=1": many, "owner/state/issues?state=all&milestone=*&per_page=100&page=2": many };
+  const routes = { ...ROUTES, ...Object.fromEntries(Array.from({ length: MAX_CALLS }, (_, i) => [`owner/state/issues?state=all&milestone=*&per_page=100&page=${i + 1}`, many])) };
   const { get, urls } = fakeGitHub(routes);
   await assert.rejects(readGitHubState(root, REPOS, SECRET, get), (e) => e instanceof Unavailable && e.reason === "budget");
   assert.ok(urls.length <= MAX_CALLS + 4, "stops at the budget");
@@ -210,7 +222,7 @@ test("F141-04: a full page of issues reads the next one; a phase «on hold» in 
   assert.ok(!urls.some((u) => u.includes("page=3")), "a short page ends the list");
 });
 
-test("F142-10: a phase of plan/ without its milestone stays, without tasks, so O6–O9 are offered on a new state repository", async () => {
+test("F142-10: a phase of plan/ without its milestone stays, so O6–O9 are offered on a new state repository", async () => {
   const root = project("new-state");
   // The real test of 2026-12-20: a state repository just created, no milestones and no issues.
   const empty = await readGitHubState(root, REPOS, SECRET, fakeGitHub({ "owner/state": ROUTES["owner/state"] }).get);
@@ -265,7 +277,7 @@ test("F141-05: the rules GitHub does not enforce (#143) and the format of titles
     [issueAt(3), "error", "attività F1-03: «XYZ» non è una sigla di reparto né un id di agente del catalogo (AISA, AISA-02)."],
     [issueAt(3), "error", "attività F1-03: «boh» non è uno stato (da fare, in corso, bloccata, in revisione, fatta, annullata)."],
     [issueAt(4), "error", "l'attività F1-04 è chiusa, ma ha ancora l'etichetta stato:in corso: toglila, lo stato lo dà la issue chiusa."],
-    [issueAt(5), "contradiction", "l'attività F1-05 è chiusa come fatta, ma la descrizione della issue non finisce con il link all'evidenza (un commit o un file di audit/<id>/evidenze/)."],
+    [issueAt(5), "contradiction", "l'attività F1-05 è chiusa come fatta, ma la descrizione della issue non finisce con il link all'evidenza (un commit o un file di audit/<id>/evidenze/; il link al file di fase non vale)."],
     [issueAt(8), "error", "l'attività F1-06 ha più di un'etichetta stato: (in corso, bloccata)."],
   ]);
 });
@@ -294,4 +306,99 @@ test("F141-05: configured and localState read the registry only, for the Stop ho
   // resolveState without a token: plan/ with the reason, and the project still counts as configured.
   const fallback = await resolveState(root, { home, chain: undefined });
   assert.deepEqual([fallback.source, fallback.github], ["plan", true]);
+});
+
+// ---- F171: the phases on GitHub -----------------------------------------------------------------------------------------
+
+const ISSUES = "owner/state/issues?state=all&milestone=*&per_page=100&page=1";
+const MILESTONES = "owner/state/milestones?state=all&per_page=100&page=1";
+
+test("F171 (C9, SEC-171-01): GraphQL that answers 200 with an error is a failed read, never tasks without dependencies", async () => {
+  const root = project("graphql-errors");
+  const cases: [unknown, string][] = [
+    [{ data: { repository: null }, errors: [{ type: "NOT_FOUND" }] }, "denied"],
+    [{ data: null, errors: [{ type: "FORBIDDEN" }] }, "denied"],
+    [{ errors: [{ type: "RATE_LIMITED" }] }, "rate"],
+    [{ ...dependencies([]), errors: [{ message: "something" }] }, "network"],
+    [{ data: { repository: null } }, "network"],
+    [dependencies([], ""), "network"],
+  ];
+  for (const [graphql, reason] of cases)
+    await assert.rejects(readGitHubState(root, REPOS, SECRET, fakeGitHub({ ...ROUTES, graphql }).get), (e) => e instanceof Unavailable && e.reason === reason, JSON.stringify(graphql));
+});
+
+test("F171 (R74): 150 open tasks, each with a dependency, are read from GitHub with two calls for the dependencies", async () => {
+  const all = Array.from({ length: 150 }, (_, i) => issue(1000 + i, `F1-${i + 1} — Task`, 1, { labels: labels("prio:P2") }));
+  const nodes = all.map((x, i) => (i === 0 ? blocked(x.number) : blocked(x.number, [`F1-${i} — Task`])));
+  const { get, urls } = fakeGitHub({
+    ...ROUTES,
+    [ISSUES]: all.slice(0, 100),
+    [ISSUES.replace("&page=1", "&page=2")]: all.slice(100),
+    graphql: dependencies(nodes.slice(0, 100), "next"),
+    "graphql next": dependencies(nodes.slice(100)),
+  });
+  const tasks = (await readGitHubState(project("many"), REPOS, SECRET, get)).phases.find((p) => p.id === "F1")!.detail!.tasks;
+  assert.equal(tasks.length, 150);
+  assert.deepEqual([tasks[0]!.dependsOn, tasks[149]!.dependsOn, tasks[149]!.blockedBy], [[], ["F1-149"], ["F1-149"]]);
+  assert.equal(urls.filter((u) => u === GRAPHQL).length, 2);
+});
+
+/** A plan written before GitHub: F1 in progress, F2 completed, F3 new, all with their backlog. */
+function planned(name: string) {
+  const root = join(temp, name);
+  mkdirSync(join(root, "plan"), { recursive: true });
+  const row = (id: string, state: string, depends = "") => `| ${id} | Task ${id} | P1 | AISA | ${depends} | ${state} |`;
+  const file = (id: string, rows: string[], done: string[] = []) =>
+    `# ${id} — Phase\n\n**Obiettivo**: goal of ${id}.\n\n## Backlog\n\n| # | Attività | Priorità | Reparto | Dipende da | Stato |\n|---|---|---|---|---|---|\n${rows.join("\n")}\n\n## Criteri di accettazione\n\n- it works\n\n## Fatto\n\n${done.map((d) => `- **${d}**: commit \`32d94f0\`.`).join("\n")}\n`;
+  writeFileSync(join(root, "plan", "README.md"), "# Plan\n\n## Fasi\n\n| Fase | File | Contenuto | Stato |\n|---|---|---|---|\n| F1 | [1.md](1.md) | One | in corso |\n| F2 | [2.md](2.md) | Two | completata |\n| F3 | [3.md](3.md) | Three | da fare |\n");
+  writeFileSync(join(root, "plan", "1.md"), file("F1", [row("F1-01", "fatta"), row("F1-02", "da fare", "F1-01"), row("F1-03", "da fare", "F1-02, F2-01"), row("F1-04", "da fare", "F1-03")], ["F1-01"]));
+  writeFileSync(join(root, "plan", "2.md"), file("F2", [row("F2-01", "fatta"), row("F2-02", "annullata")], ["F2-01"]));
+  writeFileSync(join(root, "plan", "3.md"), file("F3", [row("F3-01", "da fare", "F1-04"), row("F3-02", "da fare", "F3-01")]));
+  return root;
+}
+const seen = (state: Awaited<ReturnType<typeof readGitHubState>>) =>
+  state.phases.map((p) => [p.id, p.status, p.milestone, p.missing, p.detail!.tasks.map((t) => `${t.id} ${t.state}${t.onlyInFile ? " file" : ""}`)]);
+
+test("F171 (R72): linking a project that already has a plan hides no phase and no task", async () => {
+  const root = planned("linked");
+  const state = await readGitHubState(root, REPOS, SECRET, fakeGitHub({ "owner/state": { private: true } }).get);
+  assert.deepEqual(seen(state), [
+    ["F1", "in corso", false, { tasks: 3, dependencies: 2 }, ["F1-01 done file", "F1-02 todo file", "F1-03 todo file", "F1-04 todo file"]],
+    ["F2", "completata", false, undefined, ["F2-01 done file", "F2-02 cancelled file"]],
+    ["F3", "da fare", false, { tasks: 2, dependencies: 1 }, ["F3-01 todo file", "F3-02 todo file"]],
+  ]);
+  assert.deepEqual(state.phases[2]!.detail!.tasks.map((t) => t.blockedBy), [["F1-04"], ["F3-01"]], "ready and blocked after the union");
+  assert.deepEqual(state.problems, []);
+});
+
+test("F171 (C7, C8): with its issue a task is GitHub's, without it is the file's; the two copies are compared by check", async () => {
+  const root = planned("mixed");
+  const state = await readGitHubState(
+    root,
+    REPOS,
+    SECRET,
+    fakeGitHub({
+      "owner/state": { private: true },
+      [MILESTONES]: [{ number: 1, title: "F1 — One", state: "open" }],
+      [ISSUES]: [
+        // C2: the link to the phase file under the evidence does not hide it, and alone it is not evidence.
+        issue(2, "F1-02 — Renamed on GitHub", 1, { state: "closed", state_reason: "completed", labels: labels("prio:P1"), body: "https://github.com/owner/code/commit/32d94f0\n\nFase F1: https://github.com/owner/code/blob/HEAD/plan/1.md" }),
+        issue(3, "F1-03 — Task", 1, { labels: labels("prio:P1") }),
+      ],
+      graphql: dependencies([blocked(3)]),
+    }).get,
+  );
+  assert.deepEqual(seen(state)[0], ["F1", T.github.phaseStatus.inProgress, undefined, { tasks: 1, dependencies: 2 }, ["F1-01 done file", "F1-02 done", "F1-03 todo", "F1-04 todo file"]]);
+  const [, second, third] = state.phases[0]!.detail!.tasks;
+  assert.deepEqual([second!.task, second!.evidence, third!.dependsOn], ["Renamed on GitHub", true, []], "the whole row is GitHub's");
+  assert.deepEqual(state.problems!.map((p) => [p.file, p.line === undefined, p.kind, p.message]), [
+    ["plan/1.md", false, "warning", T.github.copies.state("F1-02", "da fare", "fatta")],
+    ["plan/1.md", true, "warning", T.github.copies.removable("F1", 2, "F1-02, F1-03")],
+  ]);
+  const alone = fakeGitHub({
+    "owner/state": { private: true },
+    [MILESTONES]: [{ number: 1, title: "F1 — One", state: "open" }],
+    [ISSUES]: [issue(2, "F1-02 — Task", 1, { state: "closed", state_reason: "completed", labels: labels("prio:P1"), body: "Fase F1: https://github.com/owner/code/blob/HEAD/plan/1.md" })],
+  });
+  assert.equal((await readGitHubState(root, REPOS, SECRET, alone.get)).phases[0]!.detail!.tasks[1]!.evidence, false);
 });
