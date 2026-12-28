@@ -27,3 +27,12 @@ test("F166-07: a token names its owner or is the common one; the repositories to
   assert.deepEqual([en.ghToken.inText(en.ghToken.name("github", "acme")), en.ghToken.inText(en.ghToken.name("github.write", null))], ["acme's read token", "the common write token"]);
   for (const { ghToken: g } of [en, it]) assert.match(g.pick(["o/a", "o/b", "o/a", "o/c"]), /: o\/a, o\/b (and|e) o\/c\.$/);
 });
+
+test("F170: one repository is named once, whatever its case; two, the destination first; one issue left reads in the singular", () => {
+  for (const { ghToken: g } of [en, it]) {
+    for (const text of [g.repos("o/r", "O/R"), g.linked("o/r", "O/R")]) assert.equal(text.toLowerCase().split("o/r").length, 2, text);
+    assert.ok(g.repos("o/state", "o/code").indexOf("o/state") < g.repos("o/state", "o/code").indexOf("o/code"));
+    assert.match(g.linkConfirm("shop", "o/r"), /shop.*`o\/r`/);
+    assert.notEqual(g.left(1, "o/r").replace(/^\S+/, ""), g.left(2, "o/r").replace(/^\S+/, ""));
+  }
+});

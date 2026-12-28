@@ -17,7 +17,7 @@ export const TOKEN_RULE =
 
 /** The plan/ format (F58-06): in the directors' text and in the check description, not in the server instructions. */
 const PLAN_FORMAT =
-  "plan/ format: README.md with the «## Phases» table (Phase | File | Content | Status; ids F0, F1…; status to do, in progress, on hold or completed; «on hold» for a phase open but waiting for someone else; with more phases in progress the panel shows the one of the task_id) and one NN-name.md file per phase with «**Goal**:», «## Backlog» as a table (# | Task | Priority; ids FN-NN; optional columns Status: to do, in progress, blocked, in review, done, cancelled, Department: acronyms or agent ids, Depends on: task ids of any phase) and «## Acceptance criteria»; «## Done» lists tasks as «- FN-NN:» with evidence (commit, command with outcome, audit/<id>/evidence/ file). With GitHub configured (projects github) the tasks are in the private state repository: milestone «FN — …» = phase (closed = completed); issue «FN-NN — …» with that milestone = task; labels prio: exactly one of P0–P3, rep: acronyms or agent ids, stato: only on open issues (closed = done, closed as not planned = cancelled); dependencies from «blocked by»; a task done ends its description with the evidence link (commit or audit/<id>/evidence/ file). plan/ keeps README.md (an «on hold» phase) and the phase files with goal and criteria, without backlog.";
+  "plan/ format: README.md with the «## Phases» table (Phase | File | Content | Status; ids F0, F1…; status to do, in progress, on hold or completed; «on hold» for a phase open but waiting for someone else; with more phases in progress the panel shows the one of the task_id) and one NN-name.md file per phase with «**Goal**:», «## Backlog» as a table (# | Task | Priority; ids FN-NN; optional columns Status: to do, in progress, blocked, in review, done, cancelled, Department: acronyms or agent ids, Depends on: task ids of any phase) and «## Acceptance criteria»; «## Done» lists tasks as «- FN-NN:» with evidence (commit, command with outcome, audit/<id>/evidence/ file). With GitHub configured (projects github) the tasks are in the linked private repository: milestone «FN — …» = phase (closed = completed); issue «FN-NN — …» with that milestone = task; labels prio: exactly one of P0–P3, rep: acronyms or agent ids, stato: only on open issues (closed = done, closed as not planned = cancelled); dependencies from «blocked by»; a task done ends its description with the evidence link (commit or audit/<id>/evidence/ file). plan/ keeps README.md (an «on hold» phase) and the phase files with goal and criteria, without backlog.";
 
 export const en: Texts = {
   locale: "en-GB",
@@ -68,7 +68,7 @@ export const en: Texts = {
       "Common rules and index come in full with the first agent of each department, then as a reference: after /compact or /clear, or if they are not in your context, call agent again with full_rules true. " +
       `Prompts are named after the agent id and the department, e.g. ${o.example}; the agent tool takes the id, e.g. ${o.exampleId}. ` +
       // F58-06: the plan/ format is in the directors' text and in the check description, not here.
-      "Work goes by phases in plan/; the directors and check give the format, use check after writing in plan/ or audit/. During a phase pass agent the backlog task_id (e.g. F3-02). If plan/ is missing, offer to create it by reading the code. " +
+      "Work goes by phases in plan/; the directors and check give the format, use check after writing in plan/ or audit/. During a phase pass agent the backlog task_id (e.g. F3-02). If plan/ is missing, offer to create it by reading the code. Issues for tasks and findings only in the repository agent names. " +
       "Planning is a session of its own: only plan/, user confirmation, then suggest /clear without developing. One phase per session; at its close suggest /clear. " + RESUME +
       // F39-04: what leaves the computer, for those working under a «nothing leaves» rule.
       " Data stays on the computer: nothing is sent to AIgentrica. The only outbound requests are, if on, the automatic update (check and download of the package from the npm registry, public keys from Sigstore) and, only for a project registered with projects github and with the token saved, reads of its state from the GitHub API (check, doctor and the panel) and, with the write token saved, the writes on its state repository that the user approves in the panel's page; and «Update plan/», a git pull from the project's own remote that the user confirms in the panel's page. " + TOKEN_RULE +
@@ -226,6 +226,10 @@ export const en: Texts = {
     reportsTo: (director: string, id: string) =>
       `You report to ${director}, the director of the department: if they have not been loaded yet in this session, load them first with agent (id ${id}). ` +
       "You work on the part they assign you and hand over to them briefly: outcome, findings with their evidence (file and line, command), open questions.",
+    /** F170 (R42), texts confirmed by the user on 2026-12-27. */
+    issues: (repo: string) =>
+      `Issues for tasks and findings: only with \`gh issue create -R ${repo}\`, and only if the repository is private (\`gh repo view ${repo} --json isPrivate\`); otherwise plan/ and audit/.`,
+    noIssues: "No GitHub repository linked: do not open issues on your own initiative. Use plan/ and audit/, or ask the user.",
     noLead: "The director of the department is not in this server's squad: work directly on the task and hand over to the user.",
     present: (intro: string) =>
       `The user must always know who is working. Introduce yourself at the start with this line: «${intro}». ` +
@@ -497,7 +501,7 @@ export const en: Texts = {
     owner: "Type a GitHub username or organisation, without spaces.",
     repo: "Use only unaccented letters, digits and . _ -",
     repoGit: "The repository name cannot end with .git.",
-    sameRepo: "The two repositories must have different names.",
+    sameRepo: "The two repositories must have different names. To use one, choose «One repository».",
     pathCharacter: (character: string, shell: string) => `The path contains ${character}, which ${shell} interprets. Choose another shell.`,
     tooLong: "The command is too long for cmd. Choose another shell.",
   },
@@ -887,7 +891,7 @@ export const en: Texts = {
   },
 
   projects: {
-    usage: "Usage: aigentrica-mcp projects list | add [folder] [--name <name>] | remove <name or id> [--history] | lang <name or id> <it|en|common> | panel <name or id> <on|off|common> | agents <name or id> <squad|all|common> | github <name or id> --state <owner/repo> --code <owner/repo> | github <name or id> --remove",
+    usage: "Usage: aigentrica-mcp projects list | add [folder] [--name <name>] | remove <name or id> [--history] | lang <name or id> <it|en|common> | panel <name or id> <on|off|common> | agents <name or id> <squad|all|common> | github <name or id> --code <owner/repo> [--state <owner/repo>] | github <name or id> --remove",
     empty: "No projects registered. To add the folder you are in: aigentrica-mcp projects add",
     row: (name: string, id: string, root: string, present: boolean) => `${name}  ${id}  ${root}${present ? "" : "  (folder not found)"}`,
     added: (name: string, id: string, path: string) => `Registered ${name} (${id}) in ${path}.`,
@@ -897,15 +901,19 @@ export const en: Texts = {
       `The project's history stays (${sessions} sessions). To delete it: aigentrica-mcp projects remove ${id} --history`,
     historyCleared: (sessions: number) => `Deleted the project's history (${sessions} sessions) and questions.`,
     notFound: (target: string) => `No registered project with name or id “${target}”. To see them: aigentrica-mcp projects list`,
-    badRepo: "--state and --code want a GitHub repository as owner/repo. Nothing was changed.",
+    badRepo: "--code and --state want a GitHub repository as owner/repo. Nothing was changed.",
     githubSet: (name: string, state: string, code: string, link: string, owner: string, expires: string, folder: string) =>
-      `${name}: state read from ${state}, checks from ${code}.\nThe state repository must be private: aigentrica-mcp doctor checks it.\n\n` +
+      (state === code
+        ? `${name}: tasks and findings in ${code}, together with the code.\nThe repository must be private: aigentrica-mcp doctor checks it.\n\n`
+        : `${name}: tasks and findings in ${state}, code in ${code}.\nThe state repository must be private: aigentrica-mcp doctor checks it.\n\n`) +
       `Next steps:\n` +
       `3. Create the fine-grained token from this link: name, owner, a 90-day expiry and read-only permissions are already chosen.\n   ${link}\n` +
-      `   Under «Repository access» choose «Only select repositories», select ${state} and ${code}, then «Generate token».\n` +
+      `   Under «Repository access» choose «Only select repositories», select ${state === code ? code : `${state} and ${code}`}, then «Generate token».\n` +
       `4. Save the token from this terminal, not in Claude's chat: it is not shown while you paste it.\n   aigentrica-mcp token set github --owner ${owner} --expires ${expires}\n` +
       `   If you changed the expiry on GitHub, write that date.\n` +
       `5. Check the setup for this project (doctor reads the project of the folder it is given, or of the current one):\n   aigentrica-mcp doctor ${folder}`,
+    /** F170 (C10). */
+    githubMoved: (before: string) => `The open issues in ${before} stay there: AIgentrica does not move them and the panel will no longer show them.`,
     otherOwner: (state: string, code: string) =>
       `--state and --code must have the same owner on GitHub (${state.split("/")[0]} and ${code.split("/")[0]}): a fine-grained token reads the repositories of one owner only. Nothing was changed.`,
     githubRemoved: (name: string) => `${name}: GitHub repositories removed, the state is read from plan/.`,
@@ -968,7 +976,7 @@ export const en: Texts = {
     permission: (name: string, ok: boolean) => `  ${name}: ${ok ? "yes" : "NO"}`,
     missing: "The token lacks a permission: it stays saved, and until it has it the state is read from plan/. Edit the token on GitHub (https://github.com/settings/personal-access-tokens) and run token set again.",
     missingWrite: "The write token lacks a permission on the state repository: the panel cannot write with it. Edit the token on GitHub (https://github.com/settings/personal-access-tokens): Issues read and write, then run token set github.write again.",
-    noRepos: "No project has GitHub repositories yet, so the permissions were not checked: aigentrica-mcp projects github <name or id> --state <owner/repo> --code <owner/repo>",
+    noRepos: "No project has GitHub repositories yet, so the permissions were not checked: aigentrica-mcp projects github <name or id> --code <owner/repo> [--state <owner/repo>]",
     /** F166-05: the common token, when every owner in the registry has their own. */
     unused: "Every owner in the registry already has their own token, so no project uses the common one: the permissions were not checked.",
     ownerUnknown: (owner: string) => `No registered project has repositories of ${owner}: link it first with aigentrica-mcp projects github. Nothing was saved.`,
@@ -1004,7 +1012,7 @@ export const en: Texts = {
   /** F142-04: the approved writes on GitHub (writes.ts); the page shows `line` and `notice` before the approval. */
   writes: {
     badOperation: "Unknown operation: the panel writes only the operations of the closed list, with their own arguments. Nothing was written.",
-    notConfigured: "The project has no GitHub repositories in the registry: link them in the panel, System › GitHub › «Link the repositories», or with aigentrica-mcp projects github. Nothing was written.",
+    notConfigured: "The project has no GitHub repositories in the registry: link them in the panel, System › GitHub › «Link to GitHub», or with aigentrica-mcp projects github. Nothing was written.",
     noWriteToken: (owner: string) => `The GitHub write token for ${owner} is missing: save it in the panel, System › GitHub, on the write token's row, or in your terminal, not in the chat, with aigentrica-mcp token set github.write --owner ${owner} --expires <YYYY-MM-DD>. Nothing was written.`,
     writeExpired: (date: string, owner?: string) => `The GitHub write token expired (${date}): create a new one and save it in the panel, System › GitHub, on the write token's row, or with aigentrica-mcp token set github.write${owner ? ` --owner ${owner}` : ""} --expires <YYYY-MM-DD>. Nothing was written.`,
     badApproval: "This approval is no longer valid (already used, expired after 10 minutes or different from the one shown): prepare the operation again. Nothing was written.",
@@ -1140,6 +1148,11 @@ export const en: Texts = {
       fails + warns === 0 ? "All good." : `${fails} ${fails === 1 ? "problem" : "problems"}, ${warns} ${warns === 1 ? "warning" : "warnings"}.`,
     /** F143-03: GitHub setup of a project registered with projects github. */
     github: {
+      /** F170 (R43): where tasks and findings go; aigentrica-state docs/f170-design.md §5. */
+      together: (repo: string) => `GitHub: tasks and findings in ${repo}, together with the code.`,
+      apart: (state: string, code: string) => `GitHub: tasks and findings in ${state}, code in ${code}.`,
+      publicOne: (repo: string) => `GitHub: ${repo} is public, so tasks and findings stay in plan/ and audit/.`,
+      fixPublicOne: (command: string, repo: string) => `to use issues, give a private state repository: ${command} --state <owner/repo> --code ${repo}`,
       noToken: (state: string) => `GitHub: the state is on ${state}, but there is no token: the state is read from plan/.`,
       expired: (date: string) => `GitHub: the token expired on ${date}: the state is read from plan/.`,
       expiring: (date: string, days: number) => `GitHub: the token expires on ${date} (${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}).`,
@@ -1153,12 +1166,12 @@ export const en: Texts = {
       invalid: "GitHub: the token is not valid or was revoked: the state is read from plan/.",
       permission: { metadata: "Metadata", issues: "Issues", pulls: "Pull requests", actions: "Actions" },
       permissionsMissing: (names: string) => `GitHub: the token lacks read permissions: ${names}.`,
-      fixPermissions: (state: string, code: string) =>
-        `edit the token on https://github.com/settings/personal-access-tokens: repositories ${state} and ${code}, read access to Metadata, Issues, Pull requests and Actions`,
-      permissionsOk: "GitHub: the token reads both repositories with the permissions needed.",
+      fixPermissions: (repos: readonly string[]) =>
+        `edit the token on https://github.com/settings/personal-access-tokens: ${repos.length === 1 ? "repository" : "repositories"} ${repos.join(" and ")}, read access to Metadata, Issues, Pull requests and Actions`,
+      permissionsOk: (one: boolean) => `GitHub: the token reads ${one ? "the repository" : "both repositories"} with the permissions needed.`,
       public: (state: string) => `GitHub: the state repository ${state} is public, and AIgentrica does not read it.`,
       fixPublic: (state: string) => `make it private on https://github.com/${state}/settings (Danger Zone › Change visibility)`,
-      private: (state: string) => `GitHub: the state repository ${state} is private.`,
+      private: (state: string) => `GitHub: ${state} is private.`,
       labelsMissing: (labels: string) => `GitHub: labels missing: ${labels}.`,
       fixLabels: (state: string) => `create them on https://github.com/${state}/labels (prio:P0–P3, rep: with the department acronyms, stato: as in plan/)`,
       labelsOk: "GitHub: prio:, rep: and stato: labels present.",
@@ -1166,6 +1179,8 @@ export const en: Texts = {
       fixMilestone: (state: string, id: string) => `create it on https://github.com/${state}/milestones/new titled «${id} — <phase name>»`,
       milestoneOk: (id: string) => `GitHub: the open phase ${id} has its milestone.`,
     },
+    /** F170: the folder with the plan and the code's, registered as two projects. */
+    double: (name: string, plan: string, code: string) => `“${name}” is registered twice: the plan is in ${plan} and the code in ${code}. Questions and agents are split between the two. Keep the plan and remove the code from the registry: no files are touched.`,
     tokensaveOk: (version: string) => `tokensave ${version}, connected to Claude Code.`,
     tokensaveUnconnected: (version: string, command: string) => `tokensave ${version}, does not appear connected to Claude Code. To connect it: ${command}`,
     tokensaveSilent: "tokensave is connected to Claude Code but the command does not answer: it may not be in the PATH.",

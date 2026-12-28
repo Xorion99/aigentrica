@@ -149,8 +149,8 @@ test("K3, S3: an owner's token missing, expired, unreadable or not a token: plan
     const state = await resolveState(p.root("a"), { home: p.home, chain, get: github.get });
     assert.deepEqual([state.source, state.notice, github.sent], ["plan", notice, []], name);
     const checks = await githubChecks(p.root("a"), p.home, { chain, get: github.get });
-    assert.deepEqual([checks.map((c) => c.level), github.sent], [["warn"], []], name);
-    assert.match(checks[0]!.fix!, /token set github --owner acme /, name);
+    assert.deepEqual([checks.map((c) => c.level), github.sent], [["ok", "warn"], []], name);
+    assert.match(checks[1]!.fix!, /token set github --owner acme /, name);
     assert.ok(!reads.includes("github:beta"), name);
     if (name !== "missing, with another owner's") assert.ok(!reads.includes("github"), name);
     // PRIV-166-02: what the model reads names no other owner.

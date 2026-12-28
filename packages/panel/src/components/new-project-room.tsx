@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { post } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { commandParts, previewPath, requestOf, stepsOf, type CommandKey, type NewProjectForm } from "@/lib/new-project";
+import { commandParts, previewPath, requestOf, stepsOf, type CommandKey, type NewProjectForm, type StepGroup } from "@/lib/new-project";
 import { markCopied, markId, prepare, takeArrival, usePreparation } from "@/lib/preparation";
 import { href, navigate } from "@/lib/route";
 import { isMac } from "@/lib/terminal";
@@ -259,8 +259,9 @@ function CreateState({ created }: { created: boolean }) {
   );
 }
 
-/** One of the groups of the list: the project, its code, its plan and findings. */
-function Group({ index, keys, room }: { index: number; keys: readonly CommandKey[]; room: Room }) {
+/** One of the groups of the list: the project, its code, its tasks and findings. */
+function Group({ index, group, room }: { index: number; group: StepGroup; room: Room }) {
+  const { title, keys } = group;
   const { answer, created } = room;
   const done = index === 0 && created;
   const lines = keys.map((k) => [k, answer?.commands[k]] as const).filter((pair): pair is readonly [CommandKey, string] => !!pair[1]);
@@ -270,7 +271,7 @@ function Group({ index, keys, room }: { index: number; keys: readonly CommandKey
         <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-full border font-mono text-body-sm", done && "border-ok/50 text-ok")}>
           {done ? <CheckIcon key="done" className="size-3.5 transition-opacity duration-(--duration-enter) starting:opacity-0" /> : index + 1}
         </span>
-        <h2 className="text-body-md font-semibold">{t.steps.groups[index]}</h2>
+        <h2 className="text-body-md font-semibold">{t.steps.groups[title]}</h2>
         {index === 0 ? <CreateState created={created} /> : <Visibility group={index} form={room.form} />}
         {index === 0 && !created && <Copied k="create" />}
       </div>
@@ -388,8 +389,8 @@ function StepList({ room, head }: { room: Room; head: boolean }) {
       {head && <Created room={room} />}
       {answer ? (
         <ol className="flex flex-col gap-6">
-          {stepsOf(form).map((keys, i) => (
-            <Group key={i} index={i} keys={keys} room={room} />
+          {stepsOf(form).map((group, i) => (
+            <Group key={group.title} index={i} group={group} room={room} />
           ))}
         </ol>
       ) : (
@@ -416,7 +417,7 @@ function StepStrip({ room }: { room: Room }) {
   const s = t.steps;
   const [at, setAt] = useState(0);
   const { form, answer, created } = room;
-  const steps = stepsOf(form).flatMap((keys, group) => keys.map((k) => ({ k, group })));
+  const steps = stepsOf(form).flatMap(({ keys }, group) => keys.map((k) => ({ k, group })));
   const { k, group } = steps[Math.min(at, steps.length - 1)]!;
   const line = answer?.commands[k];
   const arrow = (to: number, label: string, icon: ReactNode) => (

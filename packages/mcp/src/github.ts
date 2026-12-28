@@ -15,7 +15,7 @@ import { agentIds } from "./catalog.ts";
 import { keychain, tokenFor, type Keychain } from "./credentials.ts";
 import { projectKey } from "./history.ts";
 import { ASSIGNEE, markBlocked, readState, taskState, type Issue, type PlanPhase, type Run, type State, type Task, type TaskState } from "./project.ts";
-import { ownerOf, readRegistry } from "./projects.ts";
+import { oneRepo, ownerOf, readRegistry } from "./projects.ts";
 import { T } from "./texts/index.ts";
 
 export const API = "https://api.github.com/repos/";
@@ -187,8 +187,11 @@ export async function readGitHubState(root: string, repos: { state: string; code
   const problems: Issue[] = [];
   // F141-05: a milestone or an issue without its id is reported and left out of the model, as a backlog row without id.
   const phaseOf = new Map<unknown, { id: string; open: boolean }>();
+  // F170 (R44): in a single repository the milestones without a phase id are the code's own (v1.0), not a mistake.
+  const shared = oneRepo(repos);
   for (const m of milestones) {
     const id = PHASE_ID.exec(title(m.title))?.[1];
+    if (!id && shared) continue;
     if (!id) problems.push({ file: link(m.html_url), message: T.github.problems.milestoneNoId(title(m.title)), kind: "error" });
     else if ([...phaseOf.values()].some((p) => p.id === id)) problems.push({ file: link(m.html_url), message: T.github.problems.duplicatePhase(id), kind: "error" });
     else phaseOf.set(m.number, { id, open: m.state !== "closed" });
@@ -259,13 +262,14 @@ export async function readGitHubState(root: string, repos: { state: string; code
 
 /**
  * F143-03: what `doctor` checks on the state repository, read only: whether it is private, the label names and the
- * titles of the open milestones. Throws Unavailable, as readGitHubState.
+ * titles of the open milestones. Of a public one nothing else is read (F170, SEC-170-03). Throws Unavailable, as
+ * readGitHubState.
  */
 export async function readSetup(state: string, secret: string, get: typeof fetch = fetch): Promise<{ private: boolean; labels: string[]; milestones: string[] }> {
   const call = client(secret, get);
-  const repository = obj(await call(state));
+  if (obj(await call(state)).private !== true) return { private: false, labels: [], milestones: [] };
   const [labels, milestones] = await Promise.all([pages(call, `${state}/labels?`), pages(call, `${state}/milestones?state=open`)]);
-  return { private: repository.private === true, labels: labels.map((l) => title(l.name)), milestones: milestones.map((m) => title(m.title)) };
+  return { private: true, labels: labels.map((l) => title(l.name)), milestones: milestones.map((m) => title(m.title)) };
 }
 
 export interface Sources {

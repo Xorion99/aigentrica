@@ -36,7 +36,7 @@ import { panelTerminal, type TerminalOptions } from "./terminal.ts";
 import { pullPlan } from "./plan-git.ts";
 import { lang, T } from "./texts/index.ts";
 import { fetchLatest, installKind, isNewer, launcherCurrent, launcherLatest, registryUrl, updateMessage, type InstallKind } from "./update.ts";
-import { approve, githubCheck, githubLink, prepare, tokenRemove, tokenSave, tokenStatus, type WriteContext } from "./writes.ts";
+import { approve, githubCheck, githubLink, githubLinkCheck, prepare, tokenRemove, tokenSave, tokenStatus, type WriteContext } from "./writes.ts";
 
 /**
  * The fixed port and the 9 tried after it if it is taken: the last ten of the range 20000-29999 the per-project panels
@@ -397,9 +397,10 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
   if (url.pathname === "/api/github/approve") return reply(await approve(writeCtx, body.project, body.approval, body.fingerprint));
   // F142-08 «Save token»: the token only in this body, saved as `token set` does, never sent back (R1, R2).
   // F142-09: «Link» and «Unlink» (as projects github), «Remove» a token (as token remove).
+  // F170: «Link» first asks GitHub about the repositories; read only, a POST for its defences, because it uses the read token.
   // F155-05 (#69): «Update plan/», git pull --ff-only after the confirmation in the page; only the project's id is read.
   if (url.pathname === "/api/plan/pull") return reply(await pullPlan(writeCtx, body.project));
-  const setup = { "/api/github/token": tokenSave, "/api/github/link": githubLink, "/api/github/token/remove": tokenRemove }[url.pathname];
+  const setup = { "/api/github/token": tokenSave, "/api/github/link": githubLink, "/api/github/link/check": githubLinkCheck, "/api/github/token/remove": tokenRemove }[url.pathname];
   if (setup) return reply(await setup(writeCtx, body));
   // F161-21: «Common settings», one save per file, refused if the file changed since the page read it.
   // F161-04: new-project writes nothing; a POST for its defences, because the form's values carry paths.

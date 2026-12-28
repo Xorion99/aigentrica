@@ -46,12 +46,13 @@ export interface LiveSession {
 }
 
 /**
- * F141-06: where the project's state comes from. `repo` is the state repository when the registry gives one; `notice`
+ * F141-06: where the project's state comes from. `repo` and `code` are the registry's repositories, if any; `notice`
  * says why GitHub was not read and plan/ is used; `run` is the latest Actions run of the code repository.
  */
 export interface StateSource {
   kind: "plan" | "github";
   repo: string | null;
+  code: string | null;
   notice: string | null;
   run: Run | null;
   readAt: number;

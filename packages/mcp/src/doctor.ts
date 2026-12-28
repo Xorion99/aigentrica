@@ -28,7 +28,7 @@ import { renewPanel } from "./panel-open.ts";
 import { ensurePanel, HandoverSchema, otherPanel, readLivePanel, servePanel, type Handover, type PanelInfo } from "./panel-process.ts";
 import { CONFIRM_RULES, isReminder, isStopCheck, STOP_COMMAND } from "./init.ts";
 import { isInProgress, LINK_FILE, readCodeLink, readPlan } from "./project.ts";
-import { ownerOf, readRegistry } from "./projects.ts";
+import { doubles, oneRepo, ownerOf, readRegistry, repoOptions } from "./projects.ts";
 import { squadProblem, VERSION } from "./prompt.ts";
 import { installCommand } from "./auto-update.ts";
 import { OLD_NPM } from "./launcher/contract.ts";
@@ -441,7 +441,7 @@ async function writeTokenCheck(chain: Keychain, owner: string): Promise<Check[]>
 
 /**
  * F143-03: the GitHub setup of the project in `root`, if `projects github` registered it; none otherwise, and then no
- * request. Read only: the token, its expiry and permissions, a private state repository, the `prio:`, `rep:` and `stato:`
+ * request. Read only: where tasks and findings go (F170, R43), the token, its expiry and permissions, a private state repository, the `prio:`, `rep:` and `stato:`
  * labels and the milestone of the phase open in plan/, each with its fix.
  */
 export async function githubChecks(root: string, home: string, sources: Pick<Sources, "chain" | "get"> = {}): Promise<Check[]> {
@@ -451,13 +451,16 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
   const { state, code } = project.github;
   const g = T.doctor.github;
   // AISA-09: a name with spaces or quotes would break the command once copied; the id always works.
-  const again = `aigentrica-mcp projects github ${/^[\w.-]+$/.test(project.name) ? project.name : project.id} --state ${state} --code ${code}`;
+  const command = `aigentrica-mcp projects github ${/^[\w.-]+$/.test(project.name) ? project.name : project.id}`;
+  const again = `${command} ${repoOptions(project.github)}`;
+  const one = oneRepo(project.github);
+  const destination: Check = { level: "ok", text: one ? g.together(code) : g.apart(state, code) };
   const chain = "chain" in sources ? sources.chain : keychain();
-  if (!chain) return [{ level: "warn", text: T.token.noKeychain }];
+  if (!chain) return [destination, { level: "warn", text: T.token.noKeychain }];
   const owner = ownerOf(project.github);
   if (!owner) return [{ level: "warn", text: T.github.twoOwners(state, code), fix: `aigentrica-mcp projects github ${project.id} --state <owner/repo> --code <owner/repo>` }];
   const reader = await readTokenCheck(chain, owner, state, again);
-  if (!reader.secret) return [reader.check];
+  if (!reader.secret) return [destination, reader.check];
   const { secret, fix } = reader;
   const out: Check[] = [reader.check, ...(await writeTokenCheck(chain, owner))];
 
@@ -468,15 +471,17 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
     setup = await readSetup(state, secret, get);
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    if (error.reason !== "denied") return skipped(error.reason === "invalid", out, fix);
+    if (error.reason !== "denied") return [destination, ...skipped(error.reason === "invalid", out, fix)];
   }
+  // SEC-170-03: a public repository is asked nothing more. With a single one that is a choice, not a fault (R45).
+  if (setup && !setup.private) return [...out, one ? { level: "warn", text: g.publicOne(code), fix: g.fixPublicOne(command, code) } : { level: "fail", text: g.public(state), fix: g.fixPublic(state) }];
+  out.unshift(destination);
   const permissions = await verifyPermissions(secret, { state, code }, get);
   const missing = (Object.keys(permissions) as Permission[]).filter((k) => !permissions[k]);
-  if (missing.length > 0) out.push({ level: "warn", text: g.permissionsMissing(missing.map((k) => g.permission[k]).join(", ")), fix: g.fixPermissions(state, code) });
-  else out.push({ level: "ok", text: g.permissionsOk });
+  if (missing.length > 0) out.push({ level: "warn", text: g.permissionsMissing(missing.map((k) => g.permission[k]).join(", ")), fix: g.fixPermissions(one ? [code] : [state, code]) });
+  else out.push({ level: "ok", text: g.permissionsOk(one) });
   if (!setup) return out;
-  if (!setup.private) out.push({ level: "fail", text: g.public(state), fix: g.fixPublic(state) });
-  else out.push({ level: "ok", text: g.private(state) });
+  out.push({ level: "ok", text: g.private(state) });
   const labels = [...PRIORITIES.filter((l) => !setup.labels.includes(l)), ...["rep:", "stato:"].filter((prefix) => !setup.labels.some((l) => l.startsWith(prefix)))];
   out.push(labels.length > 0 ? { level: "warn", text: g.labelsMissing(labels.join(", ")), fix: g.fixLabels(state) } : { level: "ok", text: g.labelsOk });
   const open = readPlan(root).openPhase;
@@ -485,6 +490,15 @@ export async function githubChecks(root: string, home: string, sources: Pick<Sou
     out.push(has ? { level: "ok", text: g.milestoneOk(open.id) } : { level: "warn", text: g.milestoneMissing(open.id), fix: g.fixMilestone(state, open.id) });
   }
   return out;
+}
+
+/** F170: this folder and the other one its project is registered with, if it is there twice (init --for, then the code). */
+export function doubleChecks(root: string, home: string, command: Command): Check[] {
+  const read = readRegistry(home);
+  const id = projectKey(root);
+  return doubles("projects" in read ? read.projects : [])
+    .filter(({ plan, code }) => plan.id === id || code.id === id)
+    .map(({ plan, code }) => ({ level: "warn", text: T.doctor.double(plan.name, plan.root, code.root), fix: command(`projects remove ${code.id}`) }));
 }
 
 /**
@@ -539,7 +553,7 @@ export async function runDoctor(args: string[], home = homedir(), latest: (on: b
     otherPanel: otherPanel(home),
     tokensave: localState(home, root),
   });
-  checks.push(...(await githubChecks(root, home)));
+  checks.push(...doubleChecks(root, home, commandFor(serverPath)), ...(await githubChecks(root, home)));
   process.stdout.write(`${doctorText(checks)}\n`);
   return checks.some((c) => c.level === "fail") ? 1 : 0;
 }
