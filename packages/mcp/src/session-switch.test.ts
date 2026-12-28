@@ -58,7 +58,7 @@ async function session(home: string, cwd: string) {
 const HANDOVER = "Outcome: done. Findings: none. Open questions: none.";
 
 test("#90: after the switch to a new version, report keeps the report of an agent loaded before it, and only of one loaded", async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "aigentrica-switch-")));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "aigentrica-switch-")));
   const project = join(home, "project");
   mkdirSync(project);
   try {
