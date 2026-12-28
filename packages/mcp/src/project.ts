@@ -439,6 +439,35 @@ export async function readGitHubRepo(root: string): Promise<string | null> {
   }
 }
 
+/** A file of the project folder on GitHub: its address, «owner/repo», and whether git knows it there already. */
+export interface FileLink {
+  url: string;
+  repo: string;
+  published: boolean;
+}
+
+/**
+ * F171 (C3): the address of `path` (relative to `root`, with «/») on the main branch of `origin`, or null without a
+ * GitHub `origin`. `published` comes from what git last saw of that branch, or of the current one's when `origin/HEAD`
+ * is not known here: no network.
+ */
+export async function readFileLink(root: string, path: string): Promise<FileLink | null> {
+  const repo = await readGitHubRepo(root);
+  if (!repo) return null;
+  const git = async (...args: string[]) => {
+    try {
+      return (await run("git", args, { cwd: root, timeout: 2000, windowsHide: true })).stdout.trim();
+    } catch {
+      return null;
+    }
+  };
+  // The project may be a folder inside the repository.
+  const full = `${(await git("rev-parse", "--show-prefix")) ?? ""}${path}`;
+  const main = await git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD");
+  const published = (await git("cat-file", "-e", `${main === null ? "@{upstream}" : "refs/remotes/origin/HEAD"}:${full}`)) !== null;
+  return { url: `${repo}/blob/HEAD/${full.split("/").map(encodeURIComponent).join("/")}`, repo: repo.replace("https://github.com/", ""), published };
+}
+
 /** The file that links a support folder to its code (F65), at the root of the folder where the session opens. */
 export const LINK_FILE = "aigentrica.json";
 const MAX_LINK_BYTES = 4096;

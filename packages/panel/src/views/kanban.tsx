@@ -2,7 +2,7 @@
 // by phase or department (projects_kanban_board of Stitch, adapted). Read-only, as decided in F79: no dragging, no «New
 // task». Since F142-05 the writes to GitHub are in the inspector, after an approval in the page. Every column is a section with a heading and a list of
 // links, so keyboard and screen readers read the board as lists without a separate view.
-import { Assignees, DeptTag, Empty, Failed, Filter, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge } from "@/components/common";
+import { Assignees, DeptTag, Empty, Failed, Filter, Inline, LoadingRows, OnlyInFile, PriorityBadge, Readiness, StateBadge } from "@/components/common";
 import { usePanelContext } from "@/components/panel-context";
 import { PhaseFilter } from "@/components/phase-picker";
 import { StateSource, ViewHeader } from "@/components/shell";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { usePlan } from "@/hooks/use-panel";
 import { t } from "@/lib/i18n";
-import { byState, citedFindings, DEPARTMENTS, filterTasks, findingKey, KANBAN_GROUPS, lanes, planTasks, PRIORITIES, splitPriority, taskCounts, type Finding, type PlanTask } from "@/lib/model";
+import { byState, citedFindings, DEPARTMENTS, filterTasks, findingKey, isAllInFile, KANBAN_GROUPS, lanes, planTasks, PRIORITIES, splitPriority, taskCounts, type Finding, type PlanTask } from "@/lib/model";
 import { href, navigate, pick, pickOrAll } from "@/lib/route";
 
 const ALL = "all";
@@ -29,6 +29,7 @@ function TaskCard({ task, findings, showPhase }: { task: PlanTask; findings: rea
         <Inline text={task.task} />
       </p>
       <div className="flex flex-wrap items-center gap-2">
+        {task.marked && <OnlyInFile />}
         {/^P[0-3]$/.test(code) && <PriorityBadge priority={code} />}
         {(task.agents.length > 0 || task.departments.length > 0) && <Assignees task={task} inspectHref={inspectHref} />}
       </div>
@@ -82,6 +83,17 @@ function Board({ tasks, findings, showPhase, label }: { tasks: PlanTask[]; findi
   );
 }
 
+/** Where the states come from: the issues, plan/, or both in a phase not wholly on GitHub (F171). */
+function ColumnsFrom({ tasks, phase, github }: { tasks: readonly PlanTask[]; phase: readonly PlanTask[]; github: boolean }) {
+  if (isAllInFile(phase)) return t.gh.allInFile;
+  return (
+    <>
+      {github ? t.kanbanReadOnlyGitHub : t.kanbanReadOnly}
+      {tasks.some((x) => x.marked) && ` ${t.gh.fileStates}`}
+    </>
+  );
+}
+
 export function Kanban() {
   const { state, route, inspectHref } = usePanelContext();
   const { plan, loading, failed, reload } = usePlan(state?.planAt);
@@ -106,7 +118,7 @@ export function Kanban() {
         <StateSource />
       </ViewHeader>
       <p className="mb-4 text-sm text-muted-foreground">
-        {state?.source?.kind === "github" ? t.kanbanReadOnlyGitHub : t.kanbanReadOnly}
+        <ColumnsFrom tasks={tasks} phase={scope === ALL ? [] : all.filter((x) => x.phase === scope)} github={state?.source?.kind === "github"} />
         {state?.source?.repo && scope !== ALL && (
           <>
             {" "}

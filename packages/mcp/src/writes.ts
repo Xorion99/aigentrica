@@ -18,17 +18,19 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { agentIds } from "./catalog.ts";
 import { daysLeft, expiryOf, keychain, ownerName, saveToken, slotFor, slotOf, TOKEN, tokenFor, verifyRegistry, WRITE_READ_MS, type Keychain, type Slot, type Tool } from "./credentials.ts";
-import { allowed, API, client, configured, EVIDENCE, HEADERS, MAX_CALLS, pages, PHASE_ID, PRIORITIES, TASK_ID, title, Unavailable } from "./github.ts";
-import { readAuditFinding, readGitHubRepo, readState } from "./project.ts";
+import { allowed, API, client, configured, EVIDENCE, HEADERS, MAX_CALLS, openDependencies, pages, PHASE_ID, PRIORITIES, remember, TASK_ID, title, Unavailable, withRecent, withRecentDependencies } from "./github.ts";
+import { readAuditFinding, readFileLink, readState } from "./project.ts";
 import { isRepo, linkGitHub, ownerOf, readRegistry, tokenExpiry, tokenLink, TOKEN_DAYS, WRITE_TOKEN_DAYS } from "./projects.ts";
-import { TASK_STATES, taskState, type Task, type TaskState } from "./state.ts";
+import { isClosedTask, missingDependencies, TASK_STATES, taskState, type PlanPhase, type Task, type TaskState } from "./state.ts";
 import { lang, T } from "./texts/index.ts";
 
 /** How long an approval prepared and not approved stays valid. */
 export const APPROVAL_MS = 10 * 60_000;
 const MAX_PENDING = 20;
-/** The rows of one backlog brought to GitHub with one approval (O8). */
+/** The issues opened with one approval (O8); the rest with the next one. */
 const MAX_ROWS = 100;
+/** The goal written in a milestone (F171, C1): the longest of AIgentrica's 173 phases is 625. */
+const MAX_GOAL = 1000;
 const MAX_GITHUB_TITLE = 256;
 const DEPARTMENTS = ["AIBPD", "AICA", "AIPCA", "AISA", "AIWDA"];
 /** The states an open issue carries as `stato:`; done and cancelled are the issue closed (O3, O4). */
@@ -57,8 +59,9 @@ export const Operation = z.discriminatedUnion("op", [
 export type Operation = z.infer<typeof Operation>;
 
 /**
- * One call on the state repository, relative to repos/<owner>/<repo>/. `ref` names the issue a POST creates (O8);
- * `{F1-02}` in a path and `"{F1-02}"` as issue_id are issues created earlier in the same approval. `append` adds a
+ * One call on the state repository, relative to repos/<owner>/<repo>/. `ref` names the issue or the milestone a POST
+ * creates (O8); `{F1-02}` in a path, `"{F1-02}"` as issue_id and `"{F1}"` as milestone are those created earlier in the
+ * same approval. `append` adds a
  * link to the issue's body as it is at the moment of the write (O3).
  */
 interface WriteCall {
@@ -74,6 +77,8 @@ interface Snapshot {
   /** The prio:, rep: and stato: labels still grey (#40): O6 gives them their colour. */
   grey: string[];
   milestones: { number: number; id: string; open: boolean }[];
+  /** F171 (C5): the ids blocking each open issue with a milestone; read for O8 only. */
+  dependencies: Map<number, string[]>;
   issues: { number: number; dbId: number; title: string; open: boolean; labels: string[]; milestone: number | null }[];
 }
 
@@ -107,8 +112,31 @@ export interface WriteContext {
   chain?: Keychain | undefined;
   get?: typeof fetch;
   now?: () => number;
+  /** The wait before a read after an answer that never came (SETTLE_MS); replaced by the tests. */
+  sleep?: (ms: number) => Promise<unknown>;
   /** The registry's project with its folder, or null (panel-api.ts resolveProject). */
   resolve: (id: string) => { id: string; root: string; missing: boolean } | null;
+}
+
+/**
+ * F171-07: a write whose answer never came may be on GitHub, whose lists show it seconds late: before the next approval
+ * on that repository its reads wait. ponytail: GitHub gives no bound; 10 seconds, over the 7.1 measured.
+ */
+const SETTLE_MS = 10_000;
+const unanswered = new Map<string, number>();
+async function settled(ctx: WriteContext, root: string, state: string): Promise<void> {
+  const left = SETTLE_MS - (Date.now() - (unanswered.get(`${root}\n${state}`) ?? 0));
+  if (left > 0) await (ctx.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))))(left);
+}
+
+/** What GitHub confirmed of a write, kept for the reads of the next minute (github.ts, `remember`). */
+async function confirmed(p: Pending, method: string, path: string, body: Record<string, unknown> | undefined, response: Response): Promise<Json> {
+  const made = obj(await response.json().catch(() => null));
+  if (method !== "POST") return made;
+  const [, blocked] = /^issues\/(\d+)\/dependencies\/blocked_by$/.exec(path) ?? [];
+  if (blocked) remember(p.root, p.state, { kind: "dependency", issue: Number(blocked), blocker: Number(body?.issue_id) });
+  else if ((path === "issues" || path === "milestones") && Number.isInteger(made.number) && typeof made.title === "string") remember(p.root, p.state, { kind: path, item: made });
+  return made;
 }
 
 /** The approvals waiting in this process, by their random id. */
@@ -123,11 +151,14 @@ const obj = (value: unknown): Json => (value && typeof value === "object" && !Ar
 const list = (value: unknown): Json[] => (Array.isArray(value) ? value.map(obj) : []);
 
 /** The state repository as the panel writes on it: labels, milestones and issues of allowed authors; a public one is refused before reading them (F170, SEC-170-03). */
-async function snapshot(state: string, secret: string, get: typeof fetch): Promise<Snapshot> {
+async function snapshot(root: string, state: string, secret: string, get: typeof fetch, withDependencies: boolean): Promise<Snapshot> {
   const call = client(secret, get);
   if (obj(await call(state)).private !== true) throw new Unavailable("public");
-  const [labels, milestones, issues] = await Promise.all([pages(call, `${state}/labels?`), pages(call, `${state}/milestones?state=all`), pages(call, `${state}/issues?state=all`)]);
+  const [labels, listed, listedIssues] = await Promise.all([pages(call, `${state}/labels?`), pages(call, `${state}/milestones?state=all`), pages(call, `${state}/issues?state=all`)]);
+  const milestones = withRecent(root, state, "milestones", listed);
+  const issues = withRecent(root, state, "issues", listedIssues);
   return {
+    dependencies: withDependencies ? withRecentDependencies(root, state, await openDependencies(call, state), issues) : new Map(),
     labels: labels.map((l) => title(l.name)),
     grey: labels.filter((l) => l.color === GREY && /^(prio|rep|stato):/.test(title(l.name))).map((l) => title(l.name)),
     milestones: milestones.flatMap((m) => {
@@ -163,12 +194,12 @@ function departmentsOf(task: Task): string[] {
   return [...task.agents, ...task.departments.filter((d) => !covered.has(d))];
 }
 
-/** O1 for one backlog row: the refusal, or the label list and the title. */
-function issueForRow(s: Snapshot, task: Task): Refusal | { title: string; labels: string[]; milestone: number } {
+/** The number of a milestone, or the reference to the one created in the same approval. */
+type Milestone = number | `{${string}}`;
+
+/** O1 for one backlog row: the refusal, or the issue with the link to its phase (F171, C2). */
+function issueForRow(s: Snapshot, task: Task, milestone: Milestone, body: string | undefined): Refusal | { title: string; labels: string[]; milestone: Milestone; body?: string } {
   const w = T.writes.refused;
-  const phase = task.id.split("-")[0]!;
-  const milestone = milestoneOf(s, phase);
-  if (!milestone) return refuse(422, w.noMilestone(phase));
   // F142-10: the plan writes a priority with its reason («P1 — base del catalogo», as check accepts it). F147-01 (#46):
   // the label takes the priority the cell starts with, bold or not, before the end or a separator, so the reason may
   // name another («P1 — sopra le P2», «**P1**, sopra le P2»); a cell like «P1 o P2» is still refused.
@@ -177,20 +208,29 @@ function issueForRow(s: Snapshot, task: Task): Refusal | { title: string; labels
   const reps = departmentsOf(task);
   const bad = reps.find((r) => r.includes("-") && !agentIds().has(r));
   if (bad) return refuse(422, w.department(task.id, bad));
-  if (task.state === "done" || task.state === "cancelled") return refuse(422, w.closedRow(task.id));
+  if (isClosedTask(task)) return refuse(422, w.closedRow(task.id));
   const name = `${task.id} — ${task.task}`;
   if (!clean(name)) return refuse(422, w.title(task.id));
   const labels = [`prio:${priority}`, ...reps.map((r) => `rep:${r}`), ...(task.state === "todo" ? [] : [stateLabel(s, task.state)])];
-  return { title: name, labels, milestone: milestone.number };
+  return { title: name, labels, milestone, ...(body ? { body } : {}) };
 }
-
-const rowOf = (root: string, id: string) => readState(root).phases.flatMap((p) => p.detail?.tasks ?? []).find((t) => t.id === id);
 
 /** The calls and lines of one operation, with the rows left out of it. */
 interface Built {
   calls: WriteCall[];
   lines: string[];
   skipped: string[];
+  /** F171: what else the approval shows, all of it already in the calls or information on them. */
+  texts?: Texts;
+}
+interface Texts {
+  /** The milestone as it will be, and the description every issue opened gets. */
+  milestone?: { title: string; description: string };
+  issue?: string;
+  /** `left`: the open rows over MAX_ROWS, for the next approval. */
+  counts?: { tasks: number; dependencies: number; labels: number; left: number };
+  /** On the link to the phase file (C3), and the rows left for the next approval. */
+  warnings: string[];
 }
 type Of<O extends Operation["op"]> = Extract<Operation, { op: O }>;
 
@@ -210,7 +250,32 @@ function newLabels(s: Snapshot, names: readonly string[]): Built {
 }
 
 /** The issue's calls and lines after those of the labels it needs. */
-const after = (labels: Built, built: Built): Built => ({ calls: [...labels.calls, ...built.calls], lines: [...labels.lines, ...built.lines], skipped: built.skipped });
+const after = (labels: Built, built: Built): Built => ({ ...built, calls: [...labels.calls, ...built.calls], lines: [...labels.lines, ...built.lines] });
+
+/**
+ * F171 (SEC-171-03): the goal as GitHub gets it, and as the approval shows it: no control or format characters, no HTML
+ * tag or comment that would hide text there, no remote image. Mentions stay (MERAK-01, accepted in F142).
+ */
+const goalText = (goal: string) => {
+  const text = goal.replace(new RegExp(CONTROL, "gu"), "").replace(/<(?=[a-z!/?])/gi, "‹").replaceAll("![", "[").trim();
+  return text.length > MAX_GOAL ? `${text.slice(0, MAX_GOAL - 1).trimEnd()}…` : text;
+};
+
+type Repos = { state: string; code: string };
+
+/** F171 (C1–C3): the texts that say where a phase is written, for its milestone and its issues, with the notices on the link. */
+async function phaseTexts(root: string, phase: PlanPhase, repos: Repos): Promise<{ description: string; issue: string | undefined; warnings: string[] }> {
+  const w = T.writes.link;
+  const file = phase.file && `plan/${phase.file}`;
+  const link = file ? await readFileLink(root, file) : null;
+  const linked = link && [repos.state, repos.code].some((r) => r.toLowerCase() === link.repo.toLowerCase());
+  return {
+    description: [goalText(phase.detail?.goal ?? ""), link?.url].filter(Boolean).join("\n\n"),
+    issue: link ? w.issue(phase.id, link.url) : undefined,
+    // SEC-171-04: `origin` is git's configuration, not the registry's.
+    warnings: !file ? [] : !link ? [w.none] : [...(linked ? [] : [w.elsewhere(link.repo)]), ...(link.published ? [] : [w.unpublished(file)])],
+  };
+}
 
 function openIssue(s: Snapshot, id: string): Refusal | Snapshot["issues"][number] {
   const found = issueOf(s, id);
@@ -219,14 +284,20 @@ function openIssue(s: Snapshot, id: string): Refusal | Snapshot["issues"][number
 }
 
 /** O1: the issue of a backlog row. */
-function newIssue(root: string, s: Snapshot, { task: id }: Of<"O1">): Refusal | Built {
+async function newIssue(root: string, s: Snapshot, { task: id }: Of<"O1">, repos: Repos): Promise<Refusal | Built> {
   const r = T.writes.refused;
-  const task = rowOf(root, id);
-  if (!task) return refuse(422, r.notInPlan(id));
+  const phase = readState(root).phases.find((p) => p.detail?.tasks.some((t) => t.id === id));
+  const task = phase?.detail?.tasks.find((t) => t.id === id);
+  if (!phase || !task) return refuse(422, r.notInPlan(id));
   if (issueOf(s, id)) return refuse(422, r.onGitHub(id));
-  const made = issueForRow(s, task);
+  const own = id.split("-")[0]!;
+  const milestone = milestoneOf(s, own);
+  if (!milestone) return refuse(422, r.noMilestone(own));
+  const { issue, warnings } = await phaseTexts(root, phase, repos);
+  const made = issueForRow(s, task, milestone.number, issue);
   if (isRefusal(made)) return made;
-  return after(newLabels(s, made.labels), one([{ method: "POST", path: "issues", body: made }], T.writes.line.open(made.title, id.split("-")[0]!, made.labels.join(", "))));
+  const built = one([{ method: "POST", path: "issues", body: made }], T.writes.line.open(made.title, own, made.labels.join(", ")));
+  return { ...after(newLabels(s, made.labels), built), texts: { ...(issue ? { issue } : {}), warnings } };
 }
 
 /** O2: the state label of an open issue, in place of the ones it has. */
@@ -290,82 +361,120 @@ function missingLabels(s: Snapshot): Refusal | Built {
   ));
 }
 
+/** The milestone of a phase, with its goal and the link to its file (F171, C1), for O7 and O8. */
+function milestoneFor(phase: PlanPhase, description: string): Refusal | (Built & { texts: Texts }) {
+  const name = `${phase.id} — ${phase.summary}`;
+  if (!clean(name)) return refuse(422, T.writes.refused.title(phase.id));
+  const body = { title: name, ...(description ? { description } : {}) };
+  return { ...one([{ method: "POST", path: "milestones", body, ref: phase.id }], T.writes.line.newMilestone(name)), texts: { milestone: { title: name, description }, warnings: [] } };
+}
+
 /** O7: the milestone of a phase of the plan. */
-function newMilestone(root: string, s: Snapshot, { phase: id }: Of<"O7">): Refusal | Built {
+async function newMilestone(root: string, s: Snapshot, { phase: id }: Of<"O7">, repos: Repos): Promise<Refusal | Built> {
   const r = T.writes.refused;
   const phase = readState(root).phases.find((p) => p.id === id);
   if (!phase) return refuse(422, r.phaseNotInPlan(id));
   if (milestoneOf(s, id)) return refuse(422, r.milestoneExists(id));
-  const name = `${id} — ${phase.summary}`;
-  if (!clean(name)) return refuse(422, r.title(id));
-  return one([{ method: "POST", path: "milestones", body: { title: name } }], T.writes.line.newMilestone(name));
+  const { description, warnings } = await phaseTexts(root, phase, repos);
+  const made = milestoneFor(phase, description);
+  return isRefusal(made) ? made : { ...made, texts: { ...made.texts, warnings } };
 }
 
-const closedInPlan = (task: Task) => task.state === "done" || task.state === "cancelled";
-
-/** O8, first half: the issues of the rows not on GitHub yet; `fresh` are their ids. */
-function backlogIssues(s: Snapshot, phase: string, rows: readonly Task[]): Refusal | (Built & { fresh: Set<string> }) {
+/** O8, first half: the issues of the rows not on GitHub yet; `fresh` are their ids, `left` the rows past MAX_ROWS. */
+function backlogIssues(s: Snapshot, phase: string, rows: readonly Task[], milestone: Milestone, body: string | undefined): Refusal | (Built & { fresh: Set<string>; left: number }) {
   const w = T.writes;
   const calls: WriteCall[] = [];
   const lines: string[] = [];
   const skipped: string[] = [];
   const fresh = new Set<string>();
+  let left = 0;
   for (const task of rows) {
-    if (fresh.has(task.id) || issueOf(s, task.id)) {
-      skipped.push(w.line.present(task.id));
+    const existing = issueOf(s, task.id);
+    if (fresh.has(task.id) || existing) {
+      // C5: an issue whose milestone was removed goes back in it, or the panel would keep reading the file.
+      if (existing?.open && existing.milestone === null) {
+        calls.push({ method: "PATCH", path: `issues/${existing.number}`, body: { milestone } });
+        lines.push(w.line.milestone(existing.title, phase));
+      } else skipped.push(w.line.present(task.id));
       continue;
     }
     if (!task.id.startsWith(`${phase}-`)) return refuse(422, w.refused.otherPhase(task.id, phase));
     // F142-10 (the user's choice of 2026-12-20): a row done or cancelled in plan/ is not brought, and shown; O1 alone
     // still refuses it. Before, the first such row refused the whole backlog of a phase in progress.
-    if (closedInPlan(task)) {
+    if (isClosedTask(task)) {
       skipped.push(w.line.closed(task.id));
       continue;
     }
-    const made = issueForRow(s, task);
+    if (fresh.size === MAX_ROWS) {
+      left++;
+      continue;
+    }
+    const made = issueForRow(s, task, milestone, body);
     if (isRefusal(made)) return made;
     fresh.add(task.id);
     calls.push({ method: "POST", path: "issues", body: made, ref: task.id });
     lines.push(w.line.open(made.title, phase, made.labels.join(", ")));
   }
-  return { calls, lines, skipped, fresh };
+  return { calls, lines, skipped, fresh, left };
 }
 
 /**
- * O8, second half: the dependencies of the new issues, on issues already there or of the same approval. `plan` is every
- * row of the plan, so a dependency on a closed row of another phase is shown as closed, not as missing (F147-01, #45).
+ * O8, second half: the dependencies the file has and the issues lack, on issues already there or of the same approval:
+ * those of the new issues and, since F171 (C5), those an interrupted approval did not write. `plan` is every row of the
+ * plan, so a dependency on a closed row of another phase is shown as closed, not as missing (F147-01, #45).
  */
 function backlogDependencies(s: Snapshot, rows: readonly Task[], plan: readonly Task[], fresh: ReadonlySet<string>): Built {
   const { line } = T.writes;
   const built: Built = { calls: [], lines: [], skipped: [] };
-  for (const task of rows.filter((t) => fresh.has(t.id))) {
-    for (const dep of task.dependsOn ?? []) {
-      const existing = issueOf(s, dep);
-      // A dependency on a row closed in plan/ blocks nothing: dropped and shown.
-      if (!existing && plan.some((t) => t.id === dep && closedInPlan(t))) built.skipped.push(line.depClosed(task.id, dep));
-      else if (!existing && !fresh.has(dep)) built.skipped.push(line.depMissing(task.id, dep));
-      else {
-        built.calls.push({ method: "POST", path: `issues/{${task.id}}/dependencies/blocked_by`, body: { issue_id: existing ? existing.dbId : `{${dep}}` } });
-        built.lines.push(line.dependency(task.id, dep));
-      }
+  const onGitHub = (id: string) => fresh.has(id) || issueOf(s, id) !== undefined;
+  for (const task of rows) {
+    const existing = issueOf(s, task.id);
+    const linked = fresh.has(task.id) ? [] : existing?.open ? s.dependencies.get(existing.number) : undefined;
+    if (!linked) continue;
+    // A dependency on a row closed in plan/ blocks nothing: dropped and shown.
+    if (fresh.has(task.id))
+      for (const dep of (task.dependsOn ?? []).filter((id) => !onGitHub(id)))
+        built.skipped.push(plan.some((t) => t.id === dep && isClosedTask(t)) ? line.depClosed(task.id, dep) : line.depMissing(task.id, dep));
+    for (const dep of missingDependencies(task, linked, onGitHub)) {
+      built.calls.push({ method: "POST", path: `issues/${existing?.number ?? `{${task.id}}`}/dependencies/blocked_by`, body: { issue_id: issueOf(s, dep)?.dbId ?? `{${dep}}` } });
+      built.lines.push(line.dependency(task.id, dep));
     }
   }
   return built;
 }
 
-/** O8: the whole backlog of a phase with one approval: the issues first, then their dependencies. */
-function wholeBacklog(root: string, s: Snapshot, { phase }: Of<"O8">): Refusal | Built {
+/**
+ * O8: a phase with one approval (F171, C4): its milestone if missing, the labels, the issues, then their dependencies.
+ * Repeated, it writes only what is missing (C5).
+ */
+async function wholePhase(root: string, s: Snapshot, { phase: id }: Of<"O8">, repos: Repos): Promise<Refusal | Built> {
   const r = T.writes.refused;
   const phases = readState(root).phases;
-  const rows = phases.find((p) => p.id === phase)?.detail?.tasks ?? [];
-  if (rows.length === 0) return refuse(422, r.noBacklog(phase));
-  if (rows.length > MAX_ROWS) return refuse(422, r.tooMany(phase, MAX_ROWS));
-  const issues = backlogIssues(s, phase, rows);
+  const phase = phases.find((p) => p.id === id);
+  const rows = phase?.detail?.tasks ?? [];
+  if (!phase || rows.length === 0) return refuse(422, r.noBacklog(id));
+  const existing = milestoneOf(s, id);
+  if (existing && !existing.open) return refuse(422, r.phaseClosed(id));
+  const { description, issue, warnings } = await phaseTexts(root, phase, repos);
+  const milestone = existing ? undefined : milestoneFor(phase, description);
+  if (isRefusal(milestone)) return milestone;
+  const issues = backlogIssues(s, id, rows, existing?.number ?? `{${id}}`, issue);
   if (isRefusal(issues)) return issues;
-  if (issues.calls.length === 0) return refuse(422, r.allPresent(phase));
   const dependencies = backlogDependencies(s, rows, phases.flatMap((p) => p.detail?.tasks ?? []), issues.fresh);
+  if (issues.calls.length + dependencies.calls.length === 0) return refuse(422, r.allPresent(id));
   const labels = newLabels(s, issues.calls.flatMap((c) => (c.body?.labels as string[] | undefined) ?? []));
-  return after(labels, { calls: [...issues.calls, ...dependencies.calls], lines: [...issues.lines, ...dependencies.lines], skipped: [...issues.skipped, ...dependencies.skipped] });
+  const parts = [...(milestone ? [milestone] : []), labels, issues, dependencies];
+  return {
+    calls: parts.flatMap((p) => p.calls),
+    lines: parts.flatMap((p) => p.lines),
+    skipped: parts.flatMap((p) => p.skipped),
+    texts: {
+      ...milestone?.texts,
+      ...(issue && issues.fresh.size > 0 ? { issue } : {}),
+      counts: { tasks: issues.fresh.size, dependencies: dependencies.calls.length, labels: labels.calls.length, left: issues.left },
+      warnings: [...(milestone || issues.fresh.size > 0 ? warnings : []), ...(issues.left > 0 ? [T.writes.line.left(MAX_ROWS, issues.left)] : [])],
+    },
+  };
 }
 
 /** O9: a milestone with no open issue, closed. */
@@ -386,26 +495,26 @@ async function findingIssue(root: string, s: Snapshot, { source, finding: id }: 
   if (!finding) return refuse(422, r.noFinding(id));
   if (issueOf(s, id)) return refuse(422, r.onGitHub(id));
   if (!/^P[0-3]$/.test(finding.priority)) return refuse(422, r.priority(id, finding.priority));
-  const repo = await readGitHubRepo(root);
-  if (!repo) return refuse(422, r.noOrigin);
+  const found = await readFileLink(root, `audit/${source}`);
+  if (!found) return refuse(422, r.noOrigin);
   const name = `${id} — ${finding.title}`;
   if (!clean(name) || CONTROL.test(source)) return refuse(422, r.title(id));
-  const link = `${repo}/blob/HEAD/audit/${source.split("/").map(encodeURIComponent).join("/")}`;
+  const link = found.url;
   const labels = [`prio:${finding.priority}`, ...(finding.department ? [`rep:${finding.department}`] : [])];
   return after(newLabels(s, labels), one([{ method: "POST", path: "issues", body: { title: name, labels, body: link } }], T.writes.line.finding(name, labels.join(", "), link)));
 }
 
 /** The calls and lines of one operation, or why it is refused (F142-01, «Validazioni prima dell'approvazione»). */
-async function build(root: string, s: Snapshot, op: Operation): Promise<Refusal | Built> {
+async function build(root: string, s: Snapshot, op: Operation, repos: Repos): Promise<Refusal | Built> {
   switch (op.op) {
-    case "O1": return newIssue(root, s, op);
+    case "O1": return newIssue(root, s, op, repos);
     case "O2": return changeState(s, op);
     case "O3": return closeAsDone(s, op);
     case "O4": return closeAsCancelled(s, op);
     case "O5": return setMilestone(s, op);
     case "O6": return missingLabels(s);
-    case "O7": return newMilestone(root, s, op);
-    case "O8": return wholeBacklog(root, s, op);
+    case "O7": return newMilestone(root, s, op, repos);
+    case "O8": return wholePhase(root, s, op, repos);
     case "O9": return closeMilestone(s, op);
     case "O10": return findingIssue(root, s, op);
   }
@@ -425,6 +534,8 @@ interface Prepared {
   ownToken: boolean;
   lines: string[];
   skipped: string[];
+  /** F171: the milestone and the description of the issues word for word, how many of each, the notices. */
+  texts?: Texts;
   /** W9: what the user will see next and what to answer. */
   notice: string;
 }
@@ -444,15 +555,16 @@ export async function prepare(ctx: WriteContext, projectId: unknown, raw: unknow
   if (isRefusal(writer)) return writer;
   const read = await tokenFor(chain!, writer.owner);
   if (typeof read === "string") return { status: 422, text: read === "none" ? T.github.noToken(writer.owner) : T.github.ownUnusable(writer.owner) };
+  await settled(ctx, project.root, repos.state);
   let s: Snapshot;
   try {
-    s = await snapshot(repos.state, read.secret, ctx.get ?? fetch);
+    s = await snapshot(project.root, repos.state, read.secret, ctx.get ?? fetch, parsed.data.op === "O8");
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
     if (error.reason === "public") return { status: 422, text: T.github.unavailable.public(repos.state) };
     return { status: 503, text: error.reason === "budget" ? T.github.unavailable.budget(MAX_CALLS) : T.github.unavailable[error.reason] };
   }
-  const built = await build(project.root, s, parsed.data);
+  const built = await build(project.root, s, parsed.data, repos);
   if (isRefusal(built)) return built;
   const now = ctx.now?.() ?? Date.now();
   for (const [id, p] of pending) if (p.expiresAt <= now) pending.delete(id);
@@ -461,7 +573,7 @@ export async function prepare(ctx: WriteContext, projectId: unknown, raw: unknow
   const fingerprint = fingerprintOf(base);
   const approval = randomBytes(16).toString("hex");
   pending.set(approval, { ...base, fingerprint, expiresAt: now + APPROVAL_MS });
-  return { status: 200, result: { approval, fingerprint, repository: repos.state, owner: writer.owner, ownToken: writer.own, lines: built.lines, skipped: built.skipped, notice: chain?.asks ? w.keychainAsks : w.keychainSilent } };
+  return { status: 200, result: { approval, fingerprint, repository: repos.state, owner: writer.owner, ownToken: writer.own, lines: built.lines, skipped: built.skipped, ...(built.texts ? { texts: built.texts } : {}), notice: chain?.asks ? w.keychainAsks : w.keychainSilent } };
 }
 
 /** The write token of the repositories' owner (slotFor), present and not expired, without its secret (no dialog); else the refusal. */
@@ -481,8 +593,11 @@ interface Executed {
   done: number;
   total: number;
   lines: string[];
-  /** status 0: no answer; `public`: the repository is no longer private, nothing written. */
-  failed?: { status: number; permissions: string | null; public?: true };
+  /**
+   * status 0: no answer, or one that cannot be used; `public`: the repository is no longer private, nothing written;
+   * `retryAfter`: the seconds GitHub asks to wait (F171, C10). Nothing is tried again by itself.
+   */
+  failed?: { status: number; permissions: string | null; public?: true; retryAfter?: number };
 }
 
 /** Executes an approval prepared in this process: once, and only as it was shown. */
@@ -511,6 +626,15 @@ export async function approve(ctx: WriteContext, projectId: unknown, approvalId:
 
 const PERMISSIONS = "x-accepted-github-permissions";
 
+/** F171 (C10): the seconds GitHub asks to wait, from its headers on a limit; undefined when it does not say. */
+function retryAfter(response: Response | undefined): number | undefined {
+  if (!response || ![403, 429].includes(response.status)) return undefined;
+  const wait = Number(response.headers.get("retry-after") || NaN);
+  const reset = response.headers.get("x-ratelimit-remaining") === "0" ? Number(response.headers.get("x-ratelimit-reset") || NaN) - Date.now() / 1000 : NaN;
+  const seconds = Math.ceil(Number.isFinite(wait) ? wait : reset);
+  return seconds > 0 ? seconds : undefined;
+}
+
 async function execute(p: Pending, secret: string, get: typeof fetch): Promise<Executed> {
   const headers = { ...HEADERS, Authorization: `Bearer ${secret}` };
   const send = async (method: string, path: string, body?: unknown) => {
@@ -527,9 +651,11 @@ async function execute(p: Pending, secret: string, get: typeof fetch): Promise<E
     }
   };
   const result: Executed = { done: 0, total: p.calls.length, lines: p.lines };
-  const fail = async (response: Response | undefined) => {
+  const fail = async (response: Response | undefined, sent = false) => {
+    if (sent && (response?.status ?? 500) >= 500) unanswered.set(`${p.root}\n${p.state}`, Date.now());
     await response?.body?.cancel().catch(() => {});
-    result.failed = { status: response?.status ?? 0, permissions: response?.headers.get(PERMISSIONS) ?? null };
+    const wait = retryAfter(response);
+    result.failed = { status: response?.status ?? 0, permissions: response?.headers.get(PERMISSIONS) ?? null, ...(wait ? { retryAfter: wait } : {}) };
     return result;
   };
   // The visibility, read again with the write token right before writing (F142-01, common rules).
@@ -541,6 +667,7 @@ async function execute(p: Pending, secret: string, get: typeof fetch): Promise<E
   for (const call of p.calls) {
     let body = call.body;
     if (body && typeof body.issue_id === "string") body = { ...body, issue_id: created.get(body.issue_id.slice(1, -1))?.dbId ?? 0 };
+    if (body && typeof body.milestone === "string") body = { ...body, milestone: created.get(body.milestone.slice(1, -1))?.number ?? 0 };
     if (call.append !== undefined) {
       // The body as it is now, with the evidence link as its last line (the reader's rule, F141-01); never replaced blind.
       const current = await send("GET", ref(call.path));
@@ -549,11 +676,13 @@ async function execute(p: Pending, secret: string, get: typeof fetch): Promise<E
       body = { ...body, body: typeof text === "string" && text.trim() !== "" ? `${text.trimEnd()}\n\n${call.append}` : call.append };
     }
     const response = await send(call.method, ref(call.path), body);
-    if (!response?.ok && !(call.method === "DELETE" && response?.status === 404)) return fail(response);
+    if (!response?.ok && !(call.method === "DELETE" && response?.status === 404)) return fail(response, true);
+    const made = await confirmed(p, call.method, ref(call.path), body, response!);
     if (call.ref) {
-      const made = obj(await response!.json().catch(() => null));
+      // SEC-171-07: without its number what comes next would be written on nothing; stopped, as an answer never come.
+      if (!Number.isInteger(made.number) || !Number.isInteger(made.id)) return fail(undefined, true);
       created.set(call.ref, { number: Number(made.number), dbId: Number(made.id) });
-    } else await response!.body?.cancel().catch(() => {});
+    }
     result.done++;
   }
   return result;

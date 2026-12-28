@@ -1,11 +1,12 @@
 // Plan (F66-08, F78-04): the phase in progress with goal, its GitHub issue (F74), progress, its open findings opening in the
 // inspector, backlog, criteria and the agents of the session (D4). Since F167 any phase, from the numbers above the card or
 // from «?phase=F80»; the list of all of them is the Roadmap's.
-import { CopyButton, DeptTag, Empty, Failed, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
+import { CopyButton, DeptTag, Empty, Failed, Inline, LoadingRows, OnlyInFile, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
 import { PhaseFindings } from "@/components/inspector";
 import { usePanelContext } from "@/components/panel-context";
 import { CurrentDot, PhasePicker } from "@/components/phase-picker";
 import { StateSource, ViewHeader } from "@/components/shell";
+import { PhaseToGitHub } from "@/components/writes";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +17,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePlan } from "@/hooks/use-panel";
 import { t } from "@/lib/i18n";
-import { chain, dept, isCompleted, isInProgress, latestByAgent, phaseSteps, splitPriority, type PanelState, type Phase } from "@/lib/model";
+import { chain, dept, isAllInFile, isCompleted, isInProgress, isMixed, latestByAgent, phaseSteps, splitPriority, type PanelState, type Phase } from "@/lib/model";
+import { gapOf } from "@/lib/operation";
 import { composeResume } from "@/lib/resume";
 import { href, navigate } from "@/lib/route";
 import { cn } from "@/lib/utils";
@@ -211,6 +213,11 @@ function PhaseCard({ state, phase: open }: { state: PanelState; phase: OpenPhase
   const { inspectHref } = usePanelContext();
   const openId = state.project.openPhase?.id;
   const done = open.tasks.filter((x) => x.done).length;
+  // F171: what of this phase is still to bring to GitHub, and which rows say that they are only in the file.
+  const row = state.project.phases.find((p) => p.id === open.id);
+  const gap = gapOf(row, open.tasks);
+  const mixed = isMixed(open.tasks);
+  const backlog = useRef<HTMLHeadingElement>(null);
   const others = open.id === openId ? state.project.phases.filter((p) => p.id !== openId && isInProgress(p)) : [];
   return (
     <Card>
@@ -257,7 +264,9 @@ function PhaseCard({ state, phase: open }: { state: PanelState; phase: OpenPhase
         )}
         <PhaseFindings state={state} phase={open.id} />
         <section className="flex flex-col gap-3">
-          <h3 className="font-medium">{t.backlog}</h3>
+          <h3 ref={backlog} tabIndex={-1} className="font-medium outline-none">
+            {t.backlog}
+          </h3>
           {open.tasks.length === 0 ? (
             <Empty>{t.noBacklog}</Empty>
           ) : (
@@ -265,6 +274,8 @@ function PhaseCard({ state, phase: open }: { state: PanelState; phase: OpenPhase
               <Progress value={(done / open.tasks.length) * 100} aria-label={t.tasksProgress(done, open.tasks.length)}>
                 <span className="text-sm text-muted-foreground">{t.tasksProgress(done, open.tasks.length)}</span>
               </Progress>
+              {row && <PhaseToGitHub key={row.id} phase={row} gap={gap} fallback={backlog} />}
+              {!gap && isAllInFile(open.tasks) && <p className="text-sm text-muted-foreground">{t.gh.allInFile}</p>}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -296,6 +307,7 @@ function PhaseCard({ state, phase: open }: { state: PanelState; phase: OpenPhase
                           <div className="flex flex-col items-start gap-1">
                             {/* F96-05: the written state, as in Backlog and Kanban, so «Blocked» is not read as «To do». */}
                             <StateBadge state={task.state} />
+                            {mixed && task.onlyInFile && <OnlyInFile />}
                             <Readiness task={task} inspectHref={inspectHref} />
                           </div>
                         </TableCell>

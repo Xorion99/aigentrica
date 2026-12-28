@@ -19,7 +19,7 @@ export const TOKEN_RULE =
 
 /** Il formato di plan/ (F58-06): nel testo dei direttori e nella descrizione di check, non nelle istruzioni del server. */
 const PLAN_FORMAT =
-  "Formato di plan/: README.md con la tabella «## Fasi» (Fase | File | Contenuto | Stato; id F0, F1…; stato da fare, in corso, sospesa o completata; «sospesa» per una fase aperta ma in attesa di qualcun altro; con più fasi in corso il pannello mostra quella del task_id) e un file NN-nome.md per fase con «**Obiettivo**:», «## Backlog» in tabella (# | Attività | Priorità; id FN-NN; facoltative le colonne Stato: da fare, in corso, bloccata, in revisione, fatta, annullata, Reparto: sigle o id di agenti, Dipende da: id di attività di qualsiasi fase) e «## Criteri di accettazione»; «## Fatto» elenca le attività come «- FN-NN:» con l'evidenza (commit, comando con esito, file in audit/<id>/evidenze/). Con GitHub configurato (projects github) le attività stanno nel repository privato collegato: milestone «FN — …» = fase (chiusa = completata); issue «FN-NN — …» con quella milestone = attività; etichette prio: una sola fra P0–P3, rep: sigle o id di agenti, stato: solo sulle issue aperte (chiusa = fatta, chiusa come non pianificata = annullata); dipendenze dalla relazione «blocked by»; un'attività fatta chiude la descrizione con il link all'evidenza (commit o file in audit/<id>/evidenze/). plan/ tiene README.md (la fase «sospesa») e i file di fase con obiettivo e criteri, senza backlog.";
+  "Formato di plan/: README.md con la tabella «## Fasi» (Fase | File | Contenuto | Stato; id F0, F1…; stato da fare, in corso, sospesa o completata; «sospesa» se aspetta qualcun altro; con più fasi in corso il pannello mostra quella del task_id) e un file NN-nome.md per fase con «**Obiettivo**:», «## Backlog» in tabella (# | Attività | Priorità; id FN-NN; facoltative le colonne Stato: da fare, in corso, bloccata, in revisione, fatta, annullata, Reparto: sigle o id di agenti, Dipende da: id di attività di qualsiasi fase) e «## Criteri di accettazione»; «## Fatto» elenca le attività come «- FN-NN:» con l'evidenza (commit, comando con esito, file in audit/<id>/evidenze/). Con GitHub collegato le attività stanno nel suo repository privato: milestone «FN — …» = fase (chiusa = completata); issue «FN-NN — …» con quella milestone = attività; etichette prio: una sola fra P0–P3, rep: sigle o id di agenti, stato: solo sulle issue aperte (chiusa = fatta, non pianificata = annullata); dipendenze: «blocked by»; un'attività fatta chiude la descrizione con il link all'evidenza. plan/ tiene README.md (la fase «sospesa») e i file di fase: ogni fase nasce lì con il suo backlog, e su GitHub la porta l'utente dal pannello, non tu. Un'attività con la issue si aggiorna solo su GitHub, le altre in plan/.";
 
 /** The numbers of the installer's first window, already written as text. */
 export interface InstallerNumbers {
@@ -1014,7 +1014,12 @@ export const it = {
       priority: (id: string, values: string) => `l'attività ${id} deve avere una sola etichetta prio: da P0 a P3${values ? ` (ha: ${values})` : ""}.`,
       stateOnClosed: (id: string, values: string) => `l'attività ${id} è chiusa, ma ha ancora l'etichetta stato:${values}: toglila, lo stato lo dà la issue chiusa.`,
       manyStates: (id: string, values: string) => `l'attività ${id} ha più di un'etichetta stato: (${values}).`,
-      noEvidence: (id: string) => `l'attività ${id} è chiusa come fatta, ma la descrizione della issue non finisce con il link all'evidenza (un commit o un file di audit/<id>/evidenze/).`,
+      noEvidence: (id: string) => `l'attività ${id} è chiusa come fatta, ma la descrizione della issue non finisce con il link all'evidenza (un commit o un file di audit/<id>/evidenze/; il link al file di fase non vale).`,
+    },
+    /** F171 (C8): lo stesso id nel file di fase e in una issue. */
+    copies: {
+      state: (id: string, file: string, github: string) => `l'attività ${id} è «${file}» nel file e «${github}» su GitHub: vale GitHub. Aggiorna la riga o toglila.`,
+      removable: (phase: string, n: number, ids: string) => `${n === 1 ? "1 riga" : `${n} righe`} del backlog di ${phase} ${n === 1 ? "è già su GitHub e si può" : "sono già su GitHub e si possono"} togliere da questo file: ${ids}. Chiedi una volta all'utente se toglierle: toglile solo con il suo sì.`,
     },
     unavailable: {
       public: (repo: string) => `${repo} è pubblico: lo stato si legge solo da un repository privato. Stato letto da plan/.`,
@@ -1038,12 +1043,19 @@ export const it = {
     keychainRefused: "Il portachiavi non ha dato il token di scrittura (richiesta rifiutata, o nessuna risposta entro 2 minuti). Non è stato scritto nulla; l'approvazione è consumata.",
     keychainAsks: "Dopo l'approvazione macOS ti chiederà la password del portachiavi per il token di scrittura: inseriscila e scegli Consenti, mai Sempre. Una richiesta del portachiavi che non segue un tuo clic nel pannello: Rifiuta.",
     keychainSilent: "Su questo sistema il portachiavi non chiede conferma prima di leggere il token di scrittura: l'approvazione in questa pagina è l'unico controllo.",
+    /** F171 (C2, C3): il link al file della fase, nella milestone e in ogni issue. */
+    link: {
+      issue: (phase: string, url: string) => `Fase ${phase}: ${url}`,
+      none: "La cartella del progetto non ha un remote su GitHub: milestone e issue nascono senza link.",
+      elsewhere: (repo: string) => `Il link porta a ${repo}, che non è fra i repository collegati a questo progetto.`,
+      unpublished: (file: string) => `${file} non risulta ancora nel ramo principale su GitHub: il link funzionerà quando ci arriva.`,
+    },
     refused: {
       notInPlan: (id: string) => `${id} non è nel backlog di plan/.`,
       onGitHub: (id: string) => `${id} ha già una issue su GitHub.`,
       notOnGitHub: (id: string) => `${id} non ha una issue su GitHub.`,
       closed: (id: string) => `La issue di ${id} è già chiusa.`,
-      noMilestone: (phase: string) => `Manca la milestone della fase ${phase}: creala prima (operazione «Crea la milestone»).`,
+      noMilestone: (phase: string) => `Manca la milestone della fase ${phase}: creala prima (con «Porta la fase su GitHub» o «Crea la milestone»).`,
       priority: (id: string, value: string) => `${id} deve avere una priorità da P0 a P3${value ? ` (ha: ${value})` : ""}.`,
       department: (id: string, value: string) => `${id}: ${value} non è un agente del catalogo.`,
       closedRow: (id: string) => `${id} è già fatta o annullata in plan/: aprila e chiudila con le operazioni di chiusura.`,
@@ -1055,9 +1067,9 @@ export const it = {
       phaseNotInPlan: (phase: string) => `La fase ${phase} non è in plan/README.md.`,
       milestoneExists: (phase: string) => `La fase ${phase} ha già una milestone.`,
       noBacklog: (phase: string) => `La fase ${phase} non ha righe di backlog in plan/.`,
-      tooMany: (phase: string, max: number) => `Il backlog di ${phase} ha più di ${max} righe: portale in più volte.`,
       otherPhase: (id: string, phase: string) => `${id} è nel backlog di ${phase}, ma il suo id è di un'altra fase.`,
       allPresent: (phase: string) => `Tutte le attività di ${phase} sono già su GitHub.`,
+      phaseClosed: (phase: string) => `La milestone di ${phase} è chiusa: riaprila su GitHub per aggiungere le attività che mancano.`,
       milestoneClosed: (phase: string) => `La milestone di ${phase} è già chiusa.`,
       openIssues: (phase: string, ids: string) => `La fase ${phase} ha ancora issue aperte: ${ids}.`,
       noFinding: (id: string) => `Il rilievo ${id} non è in audit/.`,
@@ -1076,6 +1088,7 @@ export const it = {
       dependency: (id: string, dep: string) => `${id} bloccata da ${dep}`,
       present: (id: string) => `${id}: già su GitHub, saltata`,
       depMissing: (id: string, dep: string) => `${id} bloccata da ${dep}: ${dep} non è su GitHub, dipendenza saltata`,
+      left: (max: number, n: number) => `Se ne portano ${max} alla volta: ne ${n === 1 ? "resta 1" : `restano ${n}`}.`,
       closed: (id: string) => `${id}: già fatta o annullata in plan/, non portata`,
       depClosed: (id: string, dep: string) => `${id} bloccata da ${dep}: ${dep} è già fatta o annullata, dipendenza tolta`,
       finding: (title: string, labels: string, link: string) => `Apre la issue «${title}», etichette ${labels}, descrizione ${link}`,

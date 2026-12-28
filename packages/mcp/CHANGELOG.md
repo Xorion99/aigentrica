@@ -2,6 +2,23 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.27.0 — 2026-12-28
+
+### Added
+- **A whole phase on GitHub with one approval.** In the Plan, «Bring the phase to GitHub» creates its milestone, with the goal and the link to the phase file, the missing labels, the issues of the open tasks and their dependencies. Before writing you see every text and every line. F171.
+- **You can resume.** If GitHub stops halfway, the panel says how much was written and how long to wait. «Resume» adds only what is missing. F171.
+- **Every task is visible, on GitHub or not.** A task without its issue is read from the phase file and marked «Only in the file» in the Plan, the Backlog, the Kanban and the inspector. F171.
+- **`check` compares the two copies**: it says when a task has one state in the file and another on GitHub, and which backlog rows can be removed. The agent asks you once per phase whether to remove them. F171.
+- If the write token is missing or expired, the Plan says so and takes you to System › GitHub. F171.
+
+### Changed
+- A milestone created from the panel also has the goal of the phase, and each issue the link to the phase file. They go only to your private repository, after your approval. F171.
+- Dependencies are read with one call every 100 tasks, no longer one for each task: large projects are read sooner. F171.
+
+### Fixed
+- A phase of the plan not yet on GitHub looked empty in the panel. F171.
+- Right after a write, GitHub takes a few seconds to list what was created: the panel no longer offers it again. F171.
+
 ## 2.26.0 — 2026-12-27
 
 ### Added
