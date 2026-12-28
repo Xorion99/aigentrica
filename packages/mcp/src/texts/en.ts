@@ -17,7 +17,7 @@ export const TOKEN_RULE =
 
 /** The plan/ format (F58-06): in the directors' text and in the check description, not in the server instructions. */
 const PLAN_FORMAT =
-  "plan/ format: README.md with the «## Phases» table (Phase | File | Content | Status; ids F0, F1…; status to do, in progress, on hold or completed; «on hold» if it waits for someone else; with more phases in progress the panel shows the one of the task_id) and one NN-name.md file per phase with «**Goal**:», «## Backlog» as a table (# | Task | Priority; ids FN-NN; optional columns Status: to do, in progress, blocked, in review, done, cancelled, Department: acronyms or agent ids, Depends on: task ids of any phase) and «## Acceptance criteria»; «## Done» lists tasks as «- FN-NN:» with evidence (commit, command with outcome, audit/<id>/evidence/ file). With GitHub linked the tasks are in its private repository: milestone «FN — …» = phase (closed = completed); issue «FN-NN — …» with that milestone = task; labels prio: exactly one of P0–P3, rep: acronyms or agent ids, stato: only on open issues (closed = done, not planned = cancelled); dependencies: «blocked by»; a task done ends its description with the evidence link. plan/ keeps README.md (an «on hold» phase) and the phase files: every phase starts there with its backlog, and the user brings it to GitHub from the panel, not you. A task with an issue is updated on GitHub only, the others in plan/.";
+  "plan/ format: README.md with the «## Phases» table (Phase | File | Content | Status; ids F0, F1…; status to do, in progress, on hold or completed; «on hold» if it waits for someone else; with more phases in progress the panel shows the one of the task_id) and one NN-name.md file per phase with «**Goal**:», «## Backlog» as a table (# | Task | Priority; ids FN-NN; optional columns Status: to do, in progress, blocked, in review, done, cancelled, Department: acronyms or agent ids, Depends on: task ids of any phase) and «## Acceptance criteria»; «## Done» lists tasks as «- FN-NN:» with evidence (commit, command with outcome, audit/<id>/evidence/ file); «## Open findings»: «- **FN-RN** (P2, AISA): text», with completed, not_planned or duplicate in the brackets when it is no longer open. With GitHub linked the tasks are in its private repository: milestone «FN — …» = phase (closed = completed); issue «FN-NN — …» with that milestone = task; labels prio: exactly one of P0–P3, rep: acronyms or agent ids, stato: only on open issues (closed = done, not planned = cancelled); dependencies: «blocked by»; a task done ends its description with the evidence link. plan/ keeps README.md (an «on hold» phase) and the phase files: every phase starts there with its backlog, and the user brings it to GitHub from the panel, not you. A task with an issue is updated on GitHub only, the others in plan/.";
 
 export const en: Texts = {
   locale: "en-GB",
@@ -53,16 +53,21 @@ export const en: Texts = {
     configSaved: (path: string) => `AIgentrica configuration saved in ${path}: it applies from the next session. Tell the user in one line.`,
     configDefaultsSaved: (path: string) =>
       `The user closed the configuration form: the default values were saved in ${path}, so the form will not appear again. They can be changed with AIgentrica's configure command.`,
-    instructions: (o: { agents: number; departments: number; codes: string; example: string; exampleId: string; panel: "on" | "off" | "none"; report: boolean; code?: string | undefined }) =>
+    instructions: (o: { agents: number; departments: number; codes: string; example: string; exampleId: string; panel: "on" | "off" | "none"; report: boolean; code?: string | undefined; subagents?: boolean }) =>
       `AIgentrica: ${plural(o.agents, "AI agent", "AI agents")} in ${plural(o.departments, "department", "departments")} (${o.codes}). ` +
       "All work on the user's project (features, changes, stack choices, phases, audits) goes through AIgentrica's agents, even if the user does not name them; without agents only if the user asks for it. " +
       "To choose an agent use list_agents; to work as that agent load its instructions with agent. " +
       "For a task of a department load the director first (the -01 agent, marked in list_agents), who chooses the specialists and the order; " +
-      "then load the specialists with agent one at a time, each from the previous one's handover (outcome, findings with their evidence, open questions), never two in the same response; the director consolidates and presents to the user. " +
+      (o.subagents
+        ? "then the specialists one at a time, each from the previous one's handover (outcome, findings with their evidence, open questions), never two together; the director consolidates and presents to the user. "
+        : "then load the specialists with agent one at a time, each from the previous one's handover (outcome, findings with their evidence, open questions), never two in the same response; the director consolidates and presents to the user. ") +
       "Across departments the order is business → design → privacy → user confirmation → software → design and privacy reviews → Code Reviewer → user confirmation. " +
       // F48-03: on a new project (F0 to do) the model started from software for the technical base.
       "A request for a new feature starts from list_agents and then the business director, even if the project has no stack yet or F0 is to do: the technical base is software work, after the confirmation. " +
-      "For AIgentrica's agents use agent, not local subagents (Claude Code's Agent tool, .claude/agents/): start a subagent only if the user asks for it. " +
+      // F172-13: with «Agents as subagents» on (text confirmed by the user on 2026-12-28).
+      (o.subagents
+        ? "The user has turned on «Agents as subagents»: that is their request to use them. Load the director with agent in this conversation; start each specialist it picks as a Claude Code subagent, with the name list_agents gives and without changing its model, one at a time, with the task, the task_id and the previous handover. Do not load it with agent as well. If the subagent is not there, load the specialist with agent and tell the user. "
+        : "For AIgentrica's agents use agent, not local subagents (Claude Code's Agent tool, .claude/agents/): start a subagent only if the user asks for it. ") +
       "The instructions contain the index of the department library: read the cards the task needs with library. " +
       // F41-02: rules and index once per department; how to get them back after /compact.
       "Common rules and index come in full with the first agent of each department, then as a reference: after /compact or /clear, or if they are not in your context, call agent again with full_rules true. " +
@@ -95,7 +100,7 @@ export const en: Texts = {
       allFixed: (path: string) => `All choices are set by the server command options: the file ${path} does not count. Tell the user.`,
       noForms: (config: string, path: string, flagsNote: string) =>
         `The user wants to configure AIgentrica, but this client does not show forms. Current configuration: ${config}. ` +
-        `Ask them what to change (lang: it, en or empty for the system language; agents: squad as in --agents, empty for all; panel, updateCheck, autoUpdate, history: true or false; terminal: false to remove the panel's terminal, otherwise left out; updateWaitHours: whole hours from 24 to 720) and write the JSON in ${path}, ` +
+        `Ask them what to change (lang: it, en or empty for the system language; agents: squad as in --agents, empty for all; panel, updateCheck, autoUpdate, history: true or false; terminal: false to remove the panel's terminal, otherwise left out; subagents: true for agents as subagents, otherwise left out; updateWaitHours: whole hours from 24 to 720) and write the JSON in ${path}, ` +
         `with the same keys and version 1. It applies from the next session. ${flagsNote}`,
       noFormsPanel: (config: string, flagsNote: string) =>
         `The user wants to configure AIgentrica, but this client does not show forms. Current configuration: ${config}. ` +
@@ -109,6 +114,8 @@ export const en: Texts = {
       description: "Lists the AIgentrica agents with id, code name, role, department and, where it was measured, the recommended model. The department is optional.",
       department: "Department code.",
       lead: (director: string) => `Director: ${director}. For a task of the department load them first, then the specialists one at a time.`,
+      /** F172-13: in place of the recommended model, already in the file. */
+      subagent: (name: string) => `Subagent: ${name}.`,
     },
 
     agent: {
@@ -216,11 +223,18 @@ export const en: Texts = {
       "You work in the user's project. The common rules of your department and your role file follow: apply them to the project as it is, without assuming a stack, commands or files you have not checked. " +
       "If the project is empty or lacks what your role must examine, say so and propose the first steps (goal, stack, structure) to confirm with the user; do not invent findings or choose the stack on your own. " +
       "These texts are in English: reply in the language the user writes in.",
-    subagent: (advice: string) =>
-      `${advice} If the project has AIgentrica's subagents (init --subagents) and the user asks to use them, the one for this role already has this model and effort; otherwise continue with the session model.`,
-    lead: (code: string) =>
+    /** `as`: «Agents as subagents» off, or on for a director or a specialist (F172-13). */
+    subagent: (advice: string, as: "off" | "director" | "specialist") =>
+      `${advice} ${
+        {
+          off: "If the project has AIgentrica's subagents (init --subagents) and the user asks to use them, the one for this role already has this model and effort; otherwise continue with the session model.",
+          director: "«Agents as subagents» is on, but the director stays in the conversation, with the session model.",
+          specialist: "If you work as a subagent you already have this model and effort; otherwise continue with the session model.",
+        }[as]
+      }`,
+    lead: (code: string, subagents: boolean) =>
       `You are the director of the department: for the task choose the specialists needed and the order (list_agents with department ${code} lists them). ` +
-      "The session loads them with agent one at a time, each from the previous one's handover, not their whole answer; at the end you consolidate the results and present them to the user, who confirms them. " +
+      `The session ${subagents ? "starts them as Claude Code subagents" : "loads them with agent"} one at a time, each from the previous one's handover, not their whole answer; at the end you consolidate the results and present them to the user, who confirms them. ` +
       `${RESUME} ${TOKEN_RULE} ` +
       PLAN_FORMAT,
     reportsTo: (director: string, id: string) =>
@@ -411,6 +425,7 @@ export const en: Texts = {
     subagentFirst: (id: string) =>
       `First step: call the \`mcp__aigentrica__agent\` tool of the AIgentrica MCP server with id \`${id}\`, \`full_rules\` true and the task you received. ` +
       "The instructions it returns are your role, with the department's common rules in full (a subagent has its own context), and make the agent appear in the panel: with them there is no need to reread the files named below, which remain the reference if the tool does not answer. Do not load the director of the department: the main session started you and coordinates.",
+    subagentsFollowed: "subagents added: “Agents as subagents” is on in the common settings",
     inRepo: "git: the folder is already in a repository, no commit",
     noGit: "git: not installed, repository not created",
     commit: "Project created with @aigentrica/mcp init",
@@ -472,6 +487,11 @@ export const en: Texts = {
 
   /** F161-21: «Common settings» (docs/f161-impostazioni-design.md §4). */
   settings: {
+    /** F172-13: why a subagent was not copied. */
+    subagentsLinked: "`.claude/agents` is a link or is not a folder of the project: AIgentrica does not write there from the panel.",
+    subagentTaken: (file: string) => `${file} is already there, with another name inside: it was not touched.`,
+    diskFull: "The disk is full.",
+    subagentFailed: (file: string, code: string) => `${file} cannot be written (${code}).`,
     tooBig: "larger than 16 KB",
     busy: "Another window is saving. Try again.",
     parentLong: "The path is longer than 1024 bytes: choose another folder.",
@@ -613,6 +633,21 @@ export const en: Texts = {
     closedChallenged: (id: string, by: string, finding: string, challenge: string) =>
       `finding ${id} is closed but has an open challenge by ${by}. Finding: «${finding}». Challenge: «${challenge}». The director of the department that issued it decides, with the user's confirmation.`,
     sameIdDiffers: (id: string, where: string, fields: string) => `finding ${id} is also in ${where}, with different values in ${fields}.`,
+    findingStatus: {
+      unknown: (n: number, ids: string) =>
+        `${n === 1 ? "1 finding has a status that is not in the list and counts" : `${n} findings have a status that is not in the list and count`} as open: ${ids}. Use open, completed, not_planned or duplicate, and move the rest to note.`,
+      extra: (n: number, ids: string) => `${n === 1 ? "1 finding has" : `${n} findings have`} more text after the status: ${ids}. Move it to note.`,
+    },
+    findingPhaseDiffers: (id: string, phase: string, audit: string, file: string) => `finding ${id} is «${phase}» in the phase and «${audit}» in ${file}: the audit leads.`,
+    /** F172-06: the findings and their issues, only with GitHub linked. */
+    findingGitHub: {
+      differs: (id: string, file: string, github: string) => `finding ${id} is «${file}» in the file and «${github}» on GitHub: GitHub leads. Update the file.`,
+      manyIssues: (id: string, issues: string, first: string) => `finding ${id} has more than one issue on GitHub (${issues}): the first created counts, ${first}.`,
+      manyCited: (id: string, repository: string) => `finding ${id} cites more than one issue of ${repository}: which one is its own is not known. Leave one.`,
+      repeated: (n: number, ids: string) =>
+        `${n === 1 ? "1 id belongs to more than one finding and is" : `${n} ids belong to more than one finding and are`} not matched with the GitHub issues: ${ids}. Leave one finding and mark the others duplicate, or change the id.`,
+    },
+    findingsNoId: (n: number, phase: string, free: string) => `${n === 1 ? `1 finding of ${phase} has` : `${n} findings of ${phase} have`} no id. The first free one is ${free}.`,
     usage: "Usage: aigentrica-mcp check [project folder] [--hook]",
     hookReason: (n: number) =>
       `check: ${n === 1 ? "1 open contradiction" : `${n} open contradictions`} in plan/ or audit/. Resolve them before closing the answer; if that is not possible in this turn, tell the user which remain and why.`,
@@ -891,7 +926,7 @@ export const en: Texts = {
   },
 
   projects: {
-    usage: "Usage: aigentrica-mcp projects list | add [folder] [--name <name>] | remove <name or id> [--history] | lang <name or id> <it|en|common> | panel <name or id> <on|off|common> | agents <name or id> <squad|all|common> | github <name or id> --code <owner/repo> [--state <owner/repo>] | github <name or id> --remove",
+    usage: "Usage: aigentrica-mcp projects list | add [folder] [--name <name>] | remove <name or id> [--history] | lang <name or id> <it|en|common> | panel <name or id> <on|off|common> | agents <name or id> <squad|all|common> | subagents <name or id> <on|off|common> | github <name or id> --code <owner/repo> [--state <owner/repo>] | github <name or id> --remove",
     empty: "No projects registered. To add the folder you are in: aigentrica-mcp projects add",
     row: (name: string, id: string, root: string, present: boolean) => `${name}  ${id}  ${root}${present ? "" : "  (folder not found)"}`,
     added: (name: string, id: string, path: string) => `Registered ${name} (${id}) in ${path}.`,
@@ -927,7 +962,12 @@ export const en: Texts = {
       lang: (name: string, value: string) => `${name}: the project's language removed. Now in effect: ${value}.`,
       agents: (name: string, value: string) => `${name}: the project's squad removed. Now in effect: ${value || "all agents"}.`,
       panel: (name: string, value: boolean) => `${name}: the project's choice on the panel removed. Now in effect: ${value ? "on" : "off"}.`,
+      subagents: (name: string, value: boolean) => `${name}: the project's choice on “Agents as subagents” removed. Now in effect: ${value ? "on" : "off"}.`,
     },
+    /** F172-13. */
+    subagentsSet: (name: string, on: boolean) => `${name}: “Agents as subagents” ${on ? "on" : "off"}, from the next session in that folder.`,
+    subagentsMissing: (n: number, command: string) =>
+      `${n === 1 ? "1 subagent is missing: until it is added, that agent works in the conversation. Add it" : `${n} subagents are missing: until they are added, those agents work in the conversation. Add them`} from the panel (System › “This project's settings”) or with: ${command}`,
     unchanged: (name: string) => `${name}: it was already so, nothing has changed.`,
     settingsInvalid: (path: string) => `${path} is not valid: fix or delete it. The projects' settings do not apply until you do. The file was not changed.`,
     ambiguous: (target: string) => `More than one project is called “${target}”: use the id shown by aigentrica-mcp projects list.`,
@@ -1004,6 +1044,17 @@ export const en: Texts = {
       state: (id: string, file: string, github: string) => `task ${id} is «${file}» in the file and «${github}» on GitHub: GitHub counts. Update the row or remove it.`,
       removable: (phase: string, n: number, ids: string) => `${n === 1 ? "1 row" : `${n} rows`} of the backlog of ${phase} ${n === 1 ? "is" : "are"} already on GitHub and can be removed from this file: ${ids}. Ask the user once whether to remove them: remove them only on their yes.`,
     },
+    /** F172 (contract §4): the findings' issues cannot be read, the tasks can. */
+    findings: {
+      notice: (reason: string) => `The findings' statuses come from the files: ${reason} Tasks are still read from GitHub.`,
+      unavailable: {
+        budget: (max: number) => `there are more than ${max} issues without a milestone.`,
+        rate: "GitHub's call limit is reached.",
+        invalid: "GitHub did not accept the token.",
+        denied: "GitHub refused the reading of the issues without a milestone.",
+        network: "GitHub did not answer.",
+      },
+    },
     unavailable: {
       public: (repo: string) => `${repo} is public: the state is read only from a private repository. State read from plan/.`,
       budget: (max: number) => `Reading the state from GitHub needs more than ${max} calls: state read from plan/.`,
@@ -1055,10 +1106,26 @@ export const en: Texts = {
       phaseClosed: (phase: string) => `The milestone of ${phase} is closed: open it again on GitHub to add the missing tasks.`,
       milestoneClosed: (phase: string) => `The milestone of ${phase} is already closed.`,
       openIssues: (phase: string, ids: string) => `Phase ${phase} still has open issues: ${ids}.`,
-      noFinding: (id: string) => `Finding ${id} is not in audit/.`,
+      noFinding: (id: string) => `Finding ${id} is not in plan/ nor in audit/.`,
+      /** F172-07: the writes on the findings. */
+      closedFinding: (id: string) => `${id} is no longer open in the file: its issue is not opened.`,
+      alreadyOpen: (id: string) => `The issue of ${id} is already open.`,
+      challenged: (id: string) => `${id} has an open challenge: it stays open until that is decided.`,
+      original: (id: string) => `The original finding ${id} needs an issue of its own on GitHub, not this one.`,
+      noFindings: (source: string) => `${source} has no open findings to bring to GitHub.`,
+      unmatched: {
+        repeated: (id: string) => `The id ${id} belongs to more than one finding: leave one and mark the others duplicate, or change the id.`,
+        cites: (id: string) => `${id} cites more than one issue of the state repository: leave one, its own.`,
+      },
+      why: { noId: "no id", noPriority: "no priority", present: "it already has an issue", repeated: "same id in more than one finding", cites: "it cites more than one issue", title: "title with control characters or too long" },
       noOrigin: "The project folder has no origin remote on GitHub: the link to the finding cannot be written.",
     },
     line: {
+      notPlanned: (title: string) => `Closes «${title}» as not planned`,
+      duplicate: (title: string, original: string) => `Closes «${title}» as a duplicate of «${original}»`,
+      reopen: (title: string) => `Reopens «${title}»`,
+      shared: (n: number, ids: string) => `The issue is also cited by ${ids}: ${n === 1 ? "that finding changes" : "those findings change"} status too.`,
+      leftOut: (id: string, why: string) => `${id}: ${why}`,
       open: (title: string, phase: string, labels: string) => `Opens the issue «${title}» in milestone ${phase}, labels ${labels}`,
       state: (title: string, from: string, to: string) => `«${title}»: ${from ? `removes ${from}, ` : ""}adds ${to}`,
       done: (title: string, link: string, labels: string) => `Closes «${title}» as completed, adds ${link} at the end of the description${labels ? `, removes ${labels}` : ""}`,
@@ -1101,6 +1168,8 @@ export const en: Texts = {
     configOk: (path: string) => `Configuration ${path} is valid.`,
     /** F166-08 (K11): the repository's .mcp.json. */
     repositoryOptions: (options: string) => `The repository's .mcp.json registers AIgentrica with ${options}: here they take precedence over your common settings.`,
+    subagentsMissing: (n: number) =>
+      n === 1 ? "1 subagent is missing in .claude/agents/: until it is added, that agent works in the conversation." : `${n} subagents are missing in .claude/agents/: until they are added, those agents work in the conversation.`,
     fixOwnSettings: (keys: readonly string[], id: string | undefined) => `if you do not want them, ${id ? "" : "register the project with aigentrica-mcp projects add and "}give the project settings of its own: ${keys.map((key) => `aigentrica-mcp projects ${key} ${id ?? "<name or id>"} <${{ lang: "it|en", agents: "squad|all", panel: "on|off" }[key]}>`).join("; ")}`,
     fixRepositoryOptions: (options: string) => `${options}: can only be taken out of that file`,
     repositoryStitch: "The repository's .mcp.json registers Stitch: here that entry is used, not your key.",
@@ -1234,6 +1303,7 @@ export const en: Texts = {
     langSystem: (lang: string) => `Language: ${lang}, the system's.`,
     agents: (squad: string, from: string) => `Squad: ${squad || "every agent"}${from}`,
     panel: (on: boolean, from: string) => `Panel: ${on ? "on" : "off"}${from}`,
+    subagents: (on: boolean, from: string) => `Agents as subagents: ${on ? "on" : "off"}${from}`,
     from: {
       project: (key: string, id: string) => `, from this project. To go back to the common value: aigentrica-mcp projects ${key} ${id} common`,
       above: (name: string) => `, from the project ${name}, which contains this folder.`,

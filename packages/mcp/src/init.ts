@@ -31,6 +31,7 @@ import { parseArgs } from "node:util";
 import { readCommon, shownCommonPath, type Common } from "./common-settings.ts";
 import { AGENTS_DIR, loadCatalog, subagentIds, subagentsDir } from "./catalog.ts";
 import { LINK_FILE } from "./project.ts";
+import { commonSubagents } from "./project-settings.ts";
 import { addProject, setProjectLang } from "./projects.ts";
 import { registeredScopes } from "./setup.ts";
 import { connectCommand, localState, type TokensaveState } from "./tokensave.ts";
@@ -52,7 +53,8 @@ function filesIn(dir: string): string[] {
 }
 
 // The server tools a subagent copied with --subagents may call: the name «aigentrica» is the one install registers.
-const SERVER_TOOLS = ["mcp__aigentrica__agent", "mcp__aigentrica__library"];
+// report since F172-13: a subagent hands in its own report.
+const SERVER_TOOLS = ["mcp__aigentrica__agent", "mcp__aigentrica__library", "mcp__aigentrica__report"];
 
 /**
  * A subagent copied with --subagents (F34-05): the server tools among its `tools` and, before the text, the first step
@@ -62,6 +64,27 @@ function serverSubagent(text: string, id: string, lang: Lang): string {
   const end = text.indexOf("\n---\n", 4) + "\n---\n".length;
   const head = text.slice(0, end).replace(/^tools: (.+)$/m, (_, tools: string) => `tools: ${[tools, ...SERVER_TOOLS].join(", ")}`);
   return `${head}\n${TEXTS[lang].init.subagentFirst(id)}\n${text.slice(end)}`;
+}
+
+/** A subagent as init writes it: its agent, its name in Claude Code and its path under .claude/agents/. */
+export interface SubagentFile {
+  id: string;
+  name: string;
+  file: string;
+  text: string;
+}
+
+/** Every subagent of AIgentrica for the project `name`, in the order of their paths. */
+export function subagentFiles(lang: Lang, name: string): SubagentFile[] {
+  const dir = subagentsDir(lang);
+  const ids = subagentIds(loadCatalog(), dir);
+  return filesIn(dir).map((file) => {
+    const text = readFileSync(join(dir, file), "utf8").split(subagentProject(lang)).join(subagentProject(lang, name));
+    const subagent = /^name: ([\w-]+)$/m.exec(text)?.[1] ?? "";
+    const id = ids.get(subagent);
+    if (!id) throw new Error(`subagent without an agent: ${file}`);
+    return { id, name: subagent, file, text: serverSubagent(text, id, lang) };
+  });
 }
 
 /**
@@ -158,19 +181,12 @@ export function projectFiles(options: ProjectOptions): Map<string, string> {
   const fill = (text: string) => Object.entries(values).reduce((out, [key, value]) => out.split(key).join(value), text);
   const files = new Map<string, string>();
   const starter = join(STARTER_DIR, lang);
-  const subagentDir = subagentsDir(lang);
   const inStarter = filesIn(starter).filter((file) => !file.startsWith(".claude/"));
   for (const file of inStarter) files.set(RENAMED[file] ?? file, fill(readFileSync(join(starter, file), "utf8")));
   // After fill: a placeholder in the user's text stays as they wrote it.
   if (rules !== undefined) files.set("AGENTS.md", `${files.get("AGENTS.md")!}\n${commonSection(rules, date, lang)}`);
   for (const file of filesIn(AGENTS_DIR)) files.set(`agents/${file}`, readFileSync(join(AGENTS_DIR, file), "utf8"));
-  const ids = subagents ? subagentIds(loadCatalog(), subagentDir) : new Map<string, string>();
-  for (const file of subagents ? filesIn(subagentDir) : []) {
-    const text = readFileSync(join(subagentDir, file), "utf8").split(subagentProject(lang)).join(subagentProject(lang, name));
-    const id = ids.get(/^name: ([\w-]+)$/m.exec(text)?.[1] ?? "");
-    if (!id) throw new Error(`subagent without an agent: ${file}`);
-    files.set(`.claude/agents/${file}`, serverSubagent(text, id, lang));
-  }
+  for (const { file, text } of subagents ? subagentFiles(lang, name) : []) files.set(`.claude/agents/${file}`, text);
   const settings = claudeSettings(lang, options);
   if (settings) files.set(".claude/settings.json", settings);
   return files;
@@ -404,6 +420,8 @@ interface InitArgs {
   parts: Required<Pick<ProjectOptions, "subagents" | "reminder" | "confirm" | "stopCheck">>;
   /** What comes from the common settings: the values no option replaced, and the rules. */
   common: Common;
+  /** The subagents are there because «Agents as subagents» is on (F172-13). */
+  followed: boolean;
 }
 
 /** The common settings of a new project; a file that cannot be used throws, before anything is written. */
@@ -441,14 +459,17 @@ function initArgs(args: string[]): InitArgs {
   };
   const given = { lang: values.lang, subagents: asked("subagents"), reminder: asked("reminder"), stopCheck: asked("stop-check") };
   const existing = values.existing ?? false;
-  const common = notGiven(existing || link || values["no-common"] ? {} : commonSettings(), given);
+  const alone = existing || link !== null || values["no-common"] === true;
+  const common = notGiven(alone ? {} : commonSettings(), given);
+  // F172-13: with no choice, «Agents as subagents» on in the common settings needs the files.
+  const followed = !alone && given.subagents === undefined && common.subagents === undefined && commonSubagents(homedir());
   const parts = {
-    subagents: given.subagents ?? common.subagents ?? false,
+    subagents: given.subagents ?? common.subagents ?? followed,
     reminder: given.reminder ?? common.reminder ?? true,
     confirm: !values["no-confirm"],
     stopCheck: given.stopCheck ?? common.stopCheck ?? true,
   };
-  return { dir, name, link, existing, lang: given.lang ?? common.lang, parts, common };
+  return { dir, name, link, existing, lang: given.lang ?? common.lang, parts, common, followed };
 }
 
 /** Writes the files that are not already there; it never overwrites one. */
@@ -532,7 +553,7 @@ export function tokensaveNext(codeDir: string, state: TokensaveState = localStat
 export async function runInit(args: string[]): Promise<number> {
   try {
     const options = initArgs(args);
-    const { dir, name, link, existing, parts, common } = options;
+    const { dir, name, link, existing, parts, common, followed } = options;
     await projectLang(options.lang);
 
     // With --for the tokensave index is the code's: PROJECT_PATH (graph_root in AGENTS.md) is the code folder.
@@ -551,7 +572,7 @@ export async function runInit(args: string[]): Promise<number> {
         : [T.init.created(name, dir, files.size), initGit(dir), "", T.init.next, ...registration(), T.init.step1(dir), T.init.step2];
     }
     // The support folder is the project (its plan/); the code folder is not registered.
-    lines.splice(1, 0, registerProject(dir, name, serverLang), ...(Object.keys(common).length > 0 ? [T.init.commonUsed(shownCommonPath, common)] : []));
+    lines.splice(1, 0, registerProject(dir, name, serverLang), ...(Object.keys(common).length > 0 ? [T.init.commonUsed(shownCommonPath, common)] : []), ...(followed ? [T.init.subagentsFollowed] : []));
     lines.push(...tokensaveNext(link?.real ?? dir));
     process.stdout.write([...lines, ""].join("\n"));
     return 0;

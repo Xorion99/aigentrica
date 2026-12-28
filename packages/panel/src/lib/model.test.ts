@@ -8,6 +8,9 @@ import {
   chain,
   change,
   countByPriority,
+  FINDING_FILTERS,
+  openFindings,
+  sourceCounts,
   evalKey,
   armComparisons,
   evalSeries,
@@ -15,9 +18,6 @@ import {
   events,
   findFinding,
   findingKey,
-  baseStatus,
-  findingStatuses,
-  NO_STATUS,
   optionCounts,
   weeks,
   filterFindings,
@@ -169,7 +169,7 @@ test("phases, priorities and findings: completed status, reason, filters, groups
   assert.equal(isCompleted({ status: "in progress" }), false);
   assert.deepEqual(splitPriority("P1 — base"), ["P1", "base"]);
   assert.deepEqual(splitPriority("high"), ["high", ""]);
-  const f = (id: string, priority: string, source: string, department: string | null = "AISA"): Finding => ({ id, title: id, priority, department, source, status: null });
+  const f = (id: string, priority: string, source: string, department: string | null = "AISA"): Finding => ({ id, title: id, priority, department, source, status: null, state: "open" });
   const findings = [f("a", "P2", "2026-11-20-x/design.json", "AIWDA"), f("b", "P2", "F1"), f("c", "", "F1"), f("d", "P0", "F2")];
   assert.deepEqual(countByPriority(findings), { P0: 1, P1: 0, P2: 2, P3: 0, "": 1 });
   assert.deepEqual(filterFindings(findings, { dept: "AISA", prio: "", source: "F1" }).map((x) => x.id), ["b", "c"]);
@@ -239,7 +239,7 @@ test("latestByAgent and sessionMetrics: one count per agent, from the state (F76
     latestByAgent(chain(twice)).map((c) => [c.id, c.n]),
     [["AISA-02", 5], ["AISA-05", 4], ["AIWDA-03", 3], ["AISA-01", 1]],
   );
-  const findings = (["P0", "P1", "P2", ""] as const).map((priority, i) => ({ id: `R-${i}`, title: "t", priority, department: null, source: "F1", status: null }));
+  const findings = (["P0", "P1", "P2", ""] as const).map((priority, i) => ({ id: `R-${i}`, title: "t", priority, department: null, source: "F1", status: null, state: "open" as const }));
   const m = sessionMetrics(state({ questions: [question], project: { ...state().project, findings } }));
   assert.deepEqual(m, { used: 4, working: 1, waiting: 1, silent: 0, questions: 1, critical: 2 }, "the director coordinating counts as working");
   assert.deepEqual(sessionMetrics(state()), { used: 4, working: 2, waiting: 0, silent: 0, questions: 0, critical: 0 });
@@ -266,38 +266,46 @@ test("events: calls, reports by reportedAt (or the call time), questions with th
   assert.equal(early.find((e) => e.kind === "question")!.call, undefined, "a question before any call has no agent");
 });
 
-test("findings explorer (F78-03): keys for the inspector, search, status filter and counts per option", () => {
-  const f = (id: string, source: string, status: string | null, priority = "P2", title = id): Finding => ({ id, title, priority, department: "AISA", source, status });
-  const all = [f("", "F1", null, "P1", "Lento"), f("SEC-01", "2026-12-01-x/sec.json", "aperto"), f("", "F1", null, "P3", "Altro"), f("SEC-01", "2026-12-02-y/sec.json", "accettato", "P1")];
-  assert.deepEqual(all.map((x) => findingKey(x, all)), ["F1~1", "2026-12-01-x/sec.json~SEC-01", "F1~2", "2026-12-02-y/sec.json~SEC-01"]);
-  assert.equal(findFinding(all, "F1~2"), all[2]);
+test("findings explorer (F78-03, F172): keys for the inspector, search, status and source filters, counts per option", () => {
+  const f = (id: string, source: string, state: Finding["state"], priority = "P2", title = id): Finding => ({ id, title, priority, department: "AISA", source, status: null, state });
+  const all = [
+    f("", "F1", "open", "P1", "Lento"),
+    f("SEC-01", "2026-12-01-x/sec.json", "duplicate"),
+    f("", "F1", "completed", "P3", "Altro"),
+    f("SEC-01", "2026-12-02-y/sec.json", "open", "P1"),
+    f("UX-01", "2026-12-02-y/design.json", "not_planned"),
+    f("F12-R1", "F12", "open"),
+  ];
+  assert.deepEqual(all.slice(0, 4).map((x) => findingKey(x, all)), ["F1~1", "2026-12-01-x/sec.json~SEC-01", "F1~2", "2026-12-02-y/sec.json~SEC-01"]);
+  assert.equal(findFinding(all, "F1~2"), all[2], "the position counts the closed ones too, so it does not move");
   assert.equal(findFinding(all, "2026-12-02-y/sec.json~SEC-01"), all[3], "the same id in two audits");
   assert.equal(findFinding(all, "SEC-01"), all[1], "a bare id of 1.14 finds the first");
   assert.equal(findFinding(all, "F9~1"), undefined);
-  assert.deepEqual(findingStatuses(all), ["aperto", "accettato", NO_STATUS]);
   assert.deepEqual(filterFindings(all, { q: "lent" }).map((x) => x.title), ["Lento"]);
-  assert.deepEqual(filterFindings(all, { q: "12-02" }).map((x) => x.source), ["2026-12-02-y/sec.json"], "search on the source");
-  assert.deepEqual(filterFindings(all, { status: NO_STATUS }).map((x) => x.title), ["Lento", "Altro"]);
-  const filter = { q: "", dept: "", prio: "P1", status: "", source: "" };
-  assert.deepEqual(optionCounts(all, filter, "status", findingStatuses(all)), { "": 2, aperto: 0, accettato: 1, [NO_STATUS]: 1 }, "counts with the other filters on");
-  assert.deepEqual(optionCounts(all, filter, "prio", ["P1", "P2", "P3"]), { "": 4, P1: 2, P2: 1, P3: 1 }, "a filter's own value does not narrow its counts");
+  assert.deepEqual(filterFindings(all, { source: "2026-12-02-y" }).map((x) => x.id), ["SEC-01", "UX-01"], "an audit is its folder, not one of its files");
+  assert.deepEqual(filterFindings(all, { source: "F1" }).map((x) => x.title), ["Lento", "Altro"], "F1 is not F12");
+  assert.deepEqual(filterFindings(all, { status: "open" }).map((x) => x.id), ["", "SEC-01", "F12-R1"]);
+  assert.equal(filterFindings(all, { status: "all" }).length, 6);
+  const filter = { q: "", dept: "", prio: "P1", status: "open", source: "" } as const;
+  assert.deepEqual(optionCounts(all, { ...filter, prio: "" }, "status", FINDING_FILTERS), { "": 6, open: 3, completed: 1, not_planned: 1, duplicate: 1, all: 6 });
+  assert.deepEqual(optionCounts(all, filter, "prio", ["P1", "P2", "P3"]), { "": 3, P1: 2, P2: 1, P3: 0 }, "a filter's own value does not narrow its counts");
+  assert.deepEqual(Object.entries(sourceCounts(all, { ...filter, prio: "" })), [["", 3], ["F12", 1], ["F1", 1], ["2026-12-02-y", 1]], "phases first, the most recent on top; only sources with something to show");
+  assert.deepEqual(sourceCounts(all, { ...filter, status: "duplicate", source: "F12", prio: "" }), { "": 1, F12: 0, "2026-12-01-x": 1 }, "the chosen one stays, even with nothing");
 });
 
-test("status filter (F153-13): base statuses of sentences written by hand, apart from case; the full status stays", () => {
-  assert.equal(baseStatus("Condizionato: serve la prova su Windows"), "Condizionato");
-  assert.equal(baseStatus("Risolto (F66), con la prova"), "Risolto");
-  assert.equal(baseStatus("Rinviato,  alla fase dopo"), "Rinviato");
-  assert.equal(baseStatus("  Residuo   accettato in F153-04 "), "Residuo accettato in F153-04");
-  assert.equal(baseStatus("(vedi sotto)"), "(vedi sotto)", "nothing before the parenthesis: the whole status");
-  const f = (status: string | null): Finding => ({ id: "X", title: "x", priority: "P2", department: "AICA", source: "a/b.json", status });
-  const all = [f("Aperto: da provare"), f("Condizionato (F153-10)"), f("aperto"), f("not_verifiable"), f(null), f("Aperto")];
-  assert.deepEqual(findingStatuses(all), ["Aperto", "Condizionato", "not_verifiable", NO_STATUS]);
-  assert.deepEqual(filterFindings(all, { status: "Aperto" }).map((x) => x.status), ["Aperto: da provare", "aperto", "Aperto"]);
-  assert.deepEqual(filterFindings(all, { status: "aperto" }).length, 3, "an address written in another case");
-  assert.deepEqual(optionCounts(all, { q: "", dept: "", prio: "", status: "", source: "" }, "status", findingStatuses(all)), { "": 6, Aperto: 3, Condizionato: 1, not_verifiable: 1, [NO_STATUS]: 1 });
-  const blank = [f("  "), f("Aperto")];
-  assert.deepEqual(findingStatuses(blank), ["Aperto", NO_STATUS], "a status of spaces only counts as none (AISA-12, P3)");
-  assert.equal(filterFindings(blank, { status: NO_STATUS }).length, 1);
+test("one row for a finding of a phase and an audit (F172-06): found under both sources, counted once in all", () => {
+  const f: Finding = { id: "SEC-01", title: "t", priority: "P1", department: "AICA", source: "2026-12-01-x/sec.json", status: "open", state: "open", phases: ["F5"] };
+  assert.deepEqual(["F5", "2026-12-01-x", "F6"].map((source) => filterFindings([f], { source }).length), [1, 1, 0]);
+  assert.deepEqual(sourceCounts([f], { q: "", dept: "", prio: "", status: "open", source: "" }), { "": 1, F5: 1, "2026-12-01-x": 1 });
+});
+
+test("counts (F172): only the open findings ask for attention", () => {
+  const f = (id: string, state: Finding["state"], priority = "P0"): Finding => ({ id, title: id, priority, department: null, source: "F1", status: null, state });
+  const all = [f("F1-R1", "open"), f("F1-R2", "completed"), f("F1-R3", "not_planned", "P1"), f("F1-R4", "duplicate")];
+  assert.deepEqual(openFindings(all).map((x) => x.id), ["F1-R1"]);
+  assert.equal(countByPriority(all).P0, 1);
+  assert.equal(sessionMetrics(state({ project: { ...state().project, findings: all } })).critical, 1);
+  assert.deepEqual(citedFindings({ task: "chiude F1-R1 e F1-R2" }, all).map((x) => x.id), ["F1-R1"], "a task lists the open ones it cites");
 });
 
 test("weeks (F78-05): last 7 days against the 7 before, input and output apart, the 14 days with zeros", () => {
@@ -449,7 +457,7 @@ test("projects (F80): tasks of every phase, progress without cancelled, filters,
   assert.deepEqual(lanes(all, "phase").map((l) => [l.key, l.items.length]), [["F1", 2], ["F2", 2]]);
   assert.deepEqual(lanes(all, "dept").map((l) => [l.key, l.items.length]), [["AISA", 1], ["AIWDA", 1], ["", 3]], "two departments, two lanes; none last");
   assert.deepEqual(lanes(all, "").map((l) => l.items.length), [4]);
-  const finding = (id: string) => ({ id, title: id, priority: "P1", department: null, source: "a/b.json", status: null });
+  const finding = (id: string) => ({ id, title: id, priority: "P1", department: null, source: "a/b.json", status: null, state: "open" as const });
   assert.deepEqual(citedFindings(all[2]!, [finding("SEC-01"), finding("SEC-1"), finding("")]).map((f) => f.id), ["SEC-01"], "whole ids only, phase findings never");
   assert.deepEqual(plan.map((p) => phaseGroup(p, "F9")), ["completed", "open", "next"]);
   assert.equal(phaseGroup({ id: "F3", status: "da fare" }, "F3"), "open", "the server's open phase");

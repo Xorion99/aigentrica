@@ -11,7 +11,7 @@ import { agentIds } from "./catalog.ts";
 import { cellsOf } from "./cases.ts";
 import { localState, resolveState } from "./github.ts";
 import { approvedRevisions, listDesigns } from "./design.ts";
-import { ASSIGNEE, assignees, blockingDependencies, COLUMNS, doneEntry, hasEvidence, hasOutcome, HEADINGS, isClosedFinding, isInProgress, ISSUE_LINE, ISSUE_VALUE, linkTarget, phaseState, PRIORITY, readiness, readInside, readState, section, supersededBy, tableAt, taskState, type Issue, type PlanPhase, type State, type TaskState } from "./project.ts";
+import { ASSIGNEE, assignees, blockingDependencies, COLUMNS, doneEntry, findingItems, findingState, hasEvidence, hasOutcome, HEADINGS, isInProgress, ISSUE_LINE, ISSUE_VALUE, linkTarget, OPEN_CHALLENGE, phaseFinding, phaseState, PRIORITY, readFindings, readiness, readInside, readState, section, supersededBy, tableAt, taskState, type Issue, type PlanPhase, type State, type TaskState } from "./project.ts";
 import { T } from "./texts/index.ts";
 
 export type { Issue };
@@ -81,6 +81,18 @@ function checkPhaseFile(root: string, file: string, phase: PhaseRow, issues: Iss
   if (backlog) checkBacklog(backlog, section(text, HEADINGS.done) ?? [], path, phase, issues);
   // F141-05: with GitHub configured the backlog is on GitHub (F139 §7.2); a backlog still in the file is checked as before.
   else if (!github) error(T.check.noBacklog);
+  checkPhaseFindings(text, lines, path, phase, issues);
+}
+
+/** Warning (F172, R26): the findings of a phase without an id, with the first free one, counted on the closed ones too. */
+function checkPhaseFindings(text: string, lines: readonly string[], path: string, phase: PhaseRow, issues: Issue[]) {
+  const ids = findingItems(text).map((item) => phaseFinding(item).id);
+  const missing = ids.filter((id) => !id).length;
+  if (missing === 0) return;
+  const numbers = ids.filter((id) => id.startsWith(`${phase.id}-R`)).map((id) => Number(id.slice(phase.id.length + 2))).filter(Number.isInteger);
+  const wanted = new Set<string>(HEADINGS.findings.map((h) => `## ${h}`));
+  const line = lines.findIndex((l) => wanted.has(l.trim())) + 1;
+  issues.push({ file: path, line, message: T.check.findingsNoId(missing, phase.id, `${phase.id}-R${Math.max(0, ...numbers) + 1}`), kind: "warning" });
 }
 
 /** The rows of a phase's backlog, against its «Fatto» too. */
@@ -303,7 +315,6 @@ export function checkState(state: State): Issue[] {
 const nonEmpty = z.string().trim().min(1);
 // F63: an agent challenges another agent's finding with contrary evidence; the director of the department that issued
 // the finding proposes the outcome, the user confirms. A decided challenge says who decided it.
-const OPEN_CHALLENGE = /^(aperta|open)$/i;
 const DECIDED_CHALLENGE = /^(accolta|accepted|respinta|rejected)$/i;
 const ChallengeSchema = z
   .object({
@@ -453,7 +464,15 @@ function checkAuditFile(root: string, file: string, byId: FirstSeen, issues: Iss
     seen.set(finding.id, count + 1);
     checkFinding(finding, { file, line }, byId, issues);
   }
+  // F172 (R21): one warning a file, not one a finding: an existing project can have hundreds.
+  for (const problem of ["unknown", "extra"] as const) {
+    const ids = parsed.data.findings.filter((finding) => findingState(finding.status).problem === problem).map((finding) => finding.id);
+    if (ids.length > 0) issues.push({ file, message: T.check.findingStatus[problem](ids.length, someOf(ids)), kind: "warning" });
+  }
 }
+
+const MAX_IDS = 5;
+const someOf = (ids: readonly string[]) => ids.slice(0, MAX_IDS).join(", ") + (ids.length > MAX_IDS ? "…" : "");
 
 /** The finding, field and line of a problem of the schema at `path`: the id is empty for a field of the whole file. */
 function badField([top, index, field, nth, sub]: readonly PropertyKey[], findings: unknown[] | undefined, text: string): { id: string; field: string; line?: number | undefined } {
@@ -471,18 +490,22 @@ function badField([top, index, field, nth, sub]: readonly PropertyKey[], finding
 /** The contradictions of a finding: closed without evidence or while challenged, and different from the first with its id. */
 function checkFinding(finding: AuditFinding, at: { file: string; line: number | undefined }, byId: FirstSeen, issues: Issue[]) {
   const contradiction = (message: string) => issues.push({ ...at, message, kind: "contradiction" });
-  if (finding.status && isClosedFinding(finding.status)) {
-    if (isEmpty(finding.evidence)) contradiction(T.check.closedNoEvidence(finding.id));
+  const { state } = findingState(finding.status);
+  if (state !== "open") {
+    if (state === "completed" && isEmpty(finding.evidence)) contradiction(T.check.closedNoEvidence(finding.id));
     const open = (finding.challenges ?? []).filter((challenge) => OPEN_CHALLENGE.test(challenge.status));
     for (const challenge of open) contradiction(T.check.closedChallenged(finding.id, challenge.by, brief(finding.evidence), brief(challenge.evidence)));
   }
+  // F172 (contract §3): a copy marked `duplicate` is history; the finding of an id is the one that is not.
+  if (state === "duplicate") return;
   const first = byId.get(finding.id);
   if (!first) {
     byId.set(finding.id, { ...at, finding });
     return;
   }
   if (first.file === at.file) return;
-  const differs = (["title", "priority", "status"] as const).filter((key) => (first.finding[key] ?? "") !== (finding[key] ?? ""));
+  const value = (f: AuditFinding, key: "title" | "priority" | "status") => (key === "status" ? findingState(f.status).state : f[key]);
+  const differs = (["title", "priority", "status"] as const).filter((key) => value(first.finding, key) !== value(finding, key));
   if (differs.length === 0) return;
   const where = `${first.file}${first.line ? `:${first.line}` : ""}`;
   contradiction(T.check.sameIdDiffers(finding.id, where, differs.map((k) => FIELD_NAMES[k]!).join(", ")));
@@ -517,6 +540,8 @@ export function checkProject(root: string, state: State = readState(root)): Issu
   checkPlan(root, issues, state.github === true);
   issues.push(...(state.problems ?? []), ...checkState(state));
   checkAudit(root, issues);
+  // F172-06: the findings between phases, audits and their issues; without network (the hook) only the files are compared.
+  issues.push(...readFindings(root, state).problems);
   checkDesign(root, issues);
   return issues;
 }
@@ -539,7 +564,7 @@ function readinessLines(phases: readonly PlanPhase[]): string[] {
   ];
 }
 
-export function checkText(issues: readonly Issue[], state: Pick<State, "phases" | "notice" | "github"> = { phases: [], notice: null }): string {
+export function checkText(issues: readonly Issue[], state: Pick<State, "phases" | "notice" | "github" | "findings"> = { phases: [], notice: null }): string {
   // F141-05: only why a configured GitHub was not read; plan/'s own notices (no plan) are the panel's (F35).
   const notice = state.github ? state.notice : null;
   const errors = issues.filter((i) => i.kind === "error");
@@ -549,6 +574,7 @@ export function checkText(issues: readonly Issue[], state: Pick<State, "phases" 
   return [
     // F141-05: why the state is read from plan/ although GitHub is configured; information, as in the panel (F35).
     ...(notice ? [notice] : []),
+    ...(state.findings && "notice" in state.findings ? [state.findings.notice] : []),
     ...(hasProblems(issues) ? [] : [T.check.ok]),
     ...block(T.check.errors(errors.length), errors),
     ...block(T.check.contradictions(contradictions.length), contradictions),

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { checkProject, checkState, checkText, formatIssue, missingHandoff, stopDecision, type Issue } from "./check.ts";
 import { authorise, beginReview, decideReview, recordNotice, saveBrief, savePlanned, storeRevision } from "./design.ts";
-import { hasEvidence, readAllPhases, readState, type Task } from "./project.ts";
+import { hasEvidence, readAllPhases, readFindings, readState, type Task } from "./project.ts";
 import { uncheckedRealpath } from "../test-support.ts";
 
 const dirs: string[] = [];
@@ -36,7 +36,7 @@ test("a valid plan and audit pass, in Italian, in English and in the design form
     "plan/01-uno.md": PHASE("| F1-01 | A | P0 |\n| F1-02 | B `it\\|en` | P2 (per F6) |", "- **F1-01** fatto."),
     "audit/2026-01-01/sec.json": json({ agente: "AICA-02", rilievi: [{ id: "S-1", titolo: "Uno", priorita: "P1", stato: "Risolto in F1", evidenza: "file.ts:3" }] }),
     "audit/2026-01-01/en.json": json({ agent: "AICA-03", findings: [{ id: "E-1", title: "One", priority: "P2", status: null }] }),
-    "audit/2026-01-01/design.json": json({ agent: "AIWDA-02", observations: [{ id: "D-1", title: "Uno", priority: "P3", status: "Nuova", evidence: { url: "/" } }] }),
+    "audit/2026-01-01/design.json": json({ agent: "AIWDA-02", observations: [{ id: "D-1", title: "Uno", priority: "P3", status: "open", evidence: { url: "/" } }] }),
   });
   assert.deepEqual(checkProject(root), []);
   assert.match(checkText([]), /nessun problema/);
@@ -292,10 +292,11 @@ test("contradictions: both places are reported, without choosing", () => {
   const root = project({
     "plan/README.md": README("| F1 | [01-uno.md](01-uno.md) | Uno | completata (0.1.0) |"),
     "plan/01-uno.md": PHASE("| F1-01 | A | P0 |\n| F1-02 | B | P0 — la più grande |\n| F1-03 | C | P1 |", "- **F1-01** fatto."),
-    "audit/a/uno.json": json({ agente: "AICA-02", rilievi: [{ id: "S-1", titolo: "Uno", priorita: "P1", stato: "Nuova", evidenza: "x" }, { id: "S-2", titolo: "Due", priorita: "P2", stato: "Chiuso", evidenza: "" }] }),
+    "audit/a/uno.json": json({ agente: "AICA-02", rilievi: [{ id: "S-1", titolo: "Uno", priorita: "P1", stato: "open", evidenza: "x" }, { id: "S-2", titolo: "Due", priorita: "P2", stato: "Chiuso", evidenza: "" }] }),
     "audit/b/due.json": json({ agente: "AICA-03", rilievi: [{ id: "S-1", titolo: "Uno", priorita: "P0", stato: "Risolto", evidenza: ["y"] }, { id: "S-3", titolo: "Tre", priorita: "P2", stato: "non risolto" }] }),
   });
-  const issues = checkProject(root);
+  // «non risolto» is not closed: only a warning since F172.
+  const issues = checkProject(root).filter((i) => i.kind !== "warning");
   assert.ok(issues.every((i) => i.kind === "contradiction"));
   assert.deepEqual(where(issues), [
     "plan/01-uno.md:10: la fase F1 è completata (plan/README.md:7), ma l'attività P0 F1-02 non è in «Fatto».",
@@ -303,6 +304,77 @@ test("contradictions: both places are reported, without choosing", () => {
     "audit/b/due.json:5: il rilievo S-1 c'è anche in audit/a/uno.json:5, con valori diversi in priorita/priority, stato/status.",
   ]);
   assert.match(checkText(issues), /^3 contraddizioni \(entrambe le posizioni/);
+});
+
+// F172: the four states of a finding are GitHub's own; what check says of the others never makes it fail.
+test("finding states (F172): one warning a file for the statuses out of the list, resolved and completed are the same", () => {
+  const root = project({
+    "audit/a/it.json": json({ agente: "AICA-02", rilievi: [
+      { id: "S-1", titolo: "Uno", priorita: "P1", stato: "Risolto", evidenza: "x" },
+      { id: "S-2", titolo: "Due", priorita: "P2", stato: "Aperto" },
+      { id: "S-3", titolo: "Tre", priorita: "P2", stato: "Condizionato: strada 4" },
+      { id: "S-4", titolo: "Quattro", priorita: "P2", stato: "not_planned (F3, utente)" },
+      { id: "S-5", titolo: "Cinque", priorita: "P3", stato: "duplicate" },
+    ] }),
+    "audit/b/en.json": json({ agent: "AICA-03", findings: [
+      { id: "S-1", title: "Uno", priority: "P1", status: "completed", evidence: "y" },
+      { id: "S-5", title: "Another title", priority: "P0", status: "open" },
+    ] }),
+  });
+  const issues = checkProject(root);
+  assert.ok(issues.every((i) => i.kind === "warning"));
+  assert.deepEqual(where(issues), [
+    "audit/a/it.json: 2 rilievi hanno uno stato fuori elenco e valgono «aperto»: S-2, S-3. Usa open, completed, not_planned o duplicate, e sposta il resto in nota.",
+    "audit/a/it.json: 1 rilievo ha altro testo dopo lo stato: S-4. Spostalo in nota.",
+  ]);
+});
+
+test("finding states (F172): a challenged finding stays open whatever closes it; only completed needs the evidence", () => {
+  const contestazioni = [{ da: "AISA-09", evidenza: "b.ts:8", stato: "aperta" }];
+  const root = project({
+    "audit/a/it.json": json({ agente: "AICA-02", rilievi: [
+      { id: "S-1", titolo: "Uno", priorita: "P1", stato: "not_planned", evidenza: "a.ts:1", contestazioni },
+      { id: "S-2", titolo: "Due", priorita: "P2", stato: "not_planned" },
+      { id: "S-3", titolo: "Tre", priorita: "P2", stato: "completed" },
+    ] }),
+  });
+  assert.deepEqual(checkProject(root).map((i) => [i.kind, /rilievo (S-\d)/.exec(i.message)?.[1]]), [["contradiction", "S-1"], ["contradiction", "S-3"]]);
+});
+
+test("phase findings (F172): one warning a phase for the items without an id, with the first free one, closed ones counted", () => {
+  const root = project({
+    "plan/README.md": README("| F1 | [01-uno.md](01-uno.md) | Uno | in corso |"),
+    "plan/01-uno.md": `${PHASE("| F1-01 | A | P1 |", "- niente")}\n## Rilievi aperti\n\n- **F1-R4** (P3, AISA, completed): uno.\n- P2: due.\n- **F1-01** tre.\n- Nessuno altro.\n`,
+  });
+  const found = checkProject(root).filter((i) => i.message.includes("id. Il primo"));
+  assert.deepEqual(found.map((i) => [i.file, i.kind, i.message]), [["plan/01-uno.md", "warning", "2 rilievi di F1 non hanno un id. Il primo libero è F1-R5."]]);
+});
+
+test("one id, one finding (F172, contract §3): the audit leads over the phase, a copy is no row, two findings stay two", () => {
+  const audit = (...findings: [id: string, status: string][]) => json({ agent: "AICA-02", findings: findings.map(([id, status]) => ({ id, title: id, priority: "P1", status, evidence: "x" })) });
+  const phase = (items: string) => `${PHASE("| F1-01 | A | P1 |", "- niente")}\n## Rilievi aperti\n\n${items}\n`;
+  const root = project({
+    "plan/README.md": README("| F1 | [1.md](1.md) | Uno | in corso |\n| F2 | [2.md](2.md) | Due | da fare |"),
+    "plan/1.md": phase("- **A-1** (P1): same.\n- **A-2** (P1): different.\n- **CR-F1-01** (P3, not_planned): first."),
+    "plan/2.md": phase("- **A-1** (P1): again.\n- **CR-F1-01** (P3, duplicate): the copy.").replaceAll("F1-01 |", "F2-01 |"),
+    "audit/a/one.json": audit(["A-1", "open"], ["A-2", "completed"], ["A-3", "duplicate"], ["A-4", "open"], ["A-5", "duplicate"]),
+    "audit/b/two.json": audit(["A-3", "open"], ["A-4", "open"], ["A-5", "duplicate"]),
+  });
+  const { findings, problems } = readFindings(root, readState(root));
+  assert.deepEqual(findings.map((f) => [f.id, f.source, f.state, f.phases, f.unmatched]), [
+    ["CR-F1-01", "F1", "not_planned", undefined, undefined],
+    ["A-1", "a/one.json", "open", ["F1", "F2"], undefined],
+    ["A-2", "a/one.json", "completed", ["F1"], undefined],
+    ["A-4", "a/one.json", "open", undefined, "repeated"],
+    ["A-5", "a/one.json", "duplicate", undefined, undefined],
+    ["A-3", "b/two.json", "open", undefined, undefined],
+    ["A-4", "b/two.json", "open", undefined, "repeated"],
+  ]);
+  // The repeated id is said only with GitHub linked, where it matters.
+  assert.deepEqual(problems, [{ file: "plan/1.md", message: "il rilievo A-2 è «open» nella fase e «completed» in audit/a/one.json: vale l'audit.", kind: "warning" }]);
+  const found = checkProject(root);
+  assert.deepEqual(found, problems, "nothing else to say");
+  assert.equal(stopDecision(found, false), null);
 });
 
 // F63: a challenge lives in the challenged finding; a closed finding with an open challenge shows both positions.
@@ -359,7 +431,7 @@ test("challenges: valid in both languages, open on a closed finding is a contrad
       rilievi: [
         { id: "Q-1", titolo: "Uno", priorita: "P1", stato: "Risolto", evidenza: "a.ts:3", contestazioni: [{ da: "AISA-09", evidenza: "b.ts:8 copre il caso", stato: "aperta" }] },
         { id: "Q-2", titolo: "Due", priorita: "P2", stato: "Chiuso", evidenza: "a.ts:4", contestazioni: [{ da: "AISA-09", evidenza: "c.ts:1", stato: "respinta", deciso_da: "AISA-01", motivo: "c.ts non è usato" }] },
-        { id: "Q-3", titolo: "Tre", priorita: "P2", stato: "Nuovo", evidenza: "a.ts:5", contestazioni: [{ da: "AISA-09", evidenza: "d.ts:2", stato: "aperta" }] },
+        { id: "Q-3", titolo: "Tre", priorita: "P2", stato: "open", evidenza: "a.ts:5", contestazioni: [{ da: "AISA-09", evidenza: "d.ts:2", stato: "aperta" }] },
       ],
     }),
     "audit/a/en.json": json({

@@ -10,7 +10,8 @@ import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { T } from "./texts/index.ts";
-import { markBlocked, taskState, type OpenPhase, type Phase, type PhaseIssue, type PlanPhase, type State, type Task } from "./state.ts";
+import { citedIn, reconcile, type Cited, type Entry } from "./findings.ts";
+import { markBlocked, taskState, type OpenPhase, type Issue, type Phase, type PhaseIssue, type PlanPhase, type State, type Task } from "./state.ts";
 
 export * from "./state.ts";
 
@@ -35,7 +36,18 @@ export interface Finding {
   department: string | null;
   /** The phase («F13») or the audit with the file («2026-11-15-mcp/sec-release.json»). */
   source: string;
+  /** As the file writes it; `state` is what it means. */
   status: string | null;
+  /** Of its issue when it has one on the state repository (F172, R24), else of the file. */
+  state: FindingState;
+  /** The phases that list it too: with an audit it is one row (F172, contract §3). */
+  phases?: string[];
+  /** Why it is not matched with GitHub: its id is in more than one place, none a copy, or it cites more than one issue. */
+  unmatched?: "repeated" | "cites";
+  /** Its issue on the state repository. */
+  onGitHub?: { number: number; url: string };
+  /** What the file says, when GitHub says something else. */
+  fileState?: FindingState;
 }
 
 export interface GitState {
@@ -89,13 +101,43 @@ export function pickOpenPhase<P extends Pick<Phase, "id" | "status">>(phases: re
 }
 /** The first word of a phase status, in lowercase: «completata (0.10.0)» is «completata» (F46-UX-01). */
 export const phaseState = (status: string) => /^\p{L}+/u.exec(status.trim().toLowerCase())?.[0] ?? "";
-// A finding is closed when the text (phases) or the status (audits) says «risolto» or «chiuso», in any gender and
-// number, and not «non risolto» (in English «resolved» or «closed», not «not resolved»): the entry stays in the plan as
-// history but the panel does not show it among the open ones.
+/** The states of a finding, GitHub's own for an issue (F172, R18): the one list, for check, the server and the agents' rules. */
+export const FINDING_STATES = ["open", "completed", "not_planned", "duplicate"] as const;
+export type FindingState = (typeof FINDING_STATES)[number];
+const LEADING_STATE = new RegExp(`^(${FINDING_STATES.join("|")})(?![\\p{L}\\p{N}_-])`, "iu");
+// Before F172 a finding was closed when its text (phases) or status (audits) said «risolto» or «chiuso», in any gender
+// and number, and not «non risolto» (in English «resolved» or «closed», not «not resolved»): it is `completed` (R21).
 const CLOSED_FINDING = [/(?<!\bnon )\b(risolt|chius)[oaie]\b/i, /(?<!\bnot )\b(resolved|closed)\b/i];
 
-/** true if the text says the finding is resolved or closed (package README, «Format»). */
-export const isClosedFinding = (text: string) => CLOSED_FINDING.some((pattern) => pattern.test(text));
+/**
+ * The state a finding's text means (aigentrica-state docs/f172-contratto.md §1), first match wins; `problem` is what
+ * check warns about: «extra» text after a state of the list, or a status that is «unknown» and counts as open.
+ */
+export function findingState(text: string | null | undefined): { state: FindingState; problem?: "extra" | "unknown" } {
+  const written = (text ?? "").trim();
+  if (!written) return { state: "open" };
+  const leading = LEADING_STATE.exec(written)?.[1];
+  if (leading) return { state: leading.toLowerCase() as FindingState, ...(leading.length < written.length ? { problem: "extra" as const } : {}) };
+  return CLOSED_FINDING.some((pattern) => pattern.test(written)) ? { state: "completed" } : { state: "open", problem: "unknown" };
+}
+
+/** The id a phase finding starts with, in bold (F172, R26): «F164-R1» or the finding's own, «CR-158-01»; never a task's. */
+const PHASE_FINDING = /^\*\*(?!F\d{1,4}-\d{1,4}\*\*)([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[A-Z]*\d+)\*\*\s*(?:\(([^)]*)\))?\s*:?\s*/;
+
+/** One item of «Rilievi aperti»: «**F164-R1** (P3, AISA, not_planned): text»; the state in brackets wins over the words of the text. */
+export function phaseFinding(item: string): Pick<Finding, "id" | "title" | "state"> {
+  const match = PHASE_FINDING.exec(item);
+  const words = CLOSED_FINDING.some((pattern) => pattern.test(item)) ? "completed" : "open";
+  if (!match) return { id: "", title: item, state: words };
+  const parts = (match[2] ?? "").split(",").map((part) => part.trim());
+  const written = FINDING_STATES.find((state) => parts.some((part) => part.toLowerCase() === state));
+  // Brackets that say something else too stay in the title: nothing of the text is lost.
+  const known = parts.every((part) => part === "" || /^P[0-3]$/.test(part) || ASSIGNEE.test(part) || part.toLowerCase() === written);
+  return { id: match[1]!, title: known ? item.slice(match[0].length) : item.slice(item.indexOf("(")), state: written ?? words };
+}
+
+/** The items of a phase's «Rilievi aperti», closed ones too, without «none». */
+export const findingItems = (text: string) => bullets(section(text, HEADINGS.findings) ?? []).filter((item) => !/^(nessuno|none)\b/i.test(item));
 
 /** The headings of the plan sections, in Italian and in English. */
 export const HEADINGS = {
@@ -274,8 +316,8 @@ function readOpenPhase(root: string, plan: string, phase: Phase): OpenPhase | nu
   return { id: phase.id, title, goal, issue: readIssue(text), status: phase.status, tasks, criteria: bullets(section(text, HEADINGS.criteria) ?? []) };
 }
 
-/** The «Rilievi aperti» (open findings) of the phase files, which are the curated list of findings still to close. */
-function readPhaseFindings(root: string, plan: string, phases: readonly Phase[]): Finding[] {
+/** The «Rilievi aperti» (open findings) of the phase files, with those closed since. */
+function readPhaseFindings(root: string, plan: string, phases: readonly Phase[]): Entry[] {
   return phases.flatMap((phase) => {
     if (!phase.file) return [];
     let text: string;
@@ -284,16 +326,12 @@ function readPhaseFindings(root: string, plan: string, phases: readonly Phase[])
     } catch {
       return [];
     }
-    return bullets(section(text, HEADINGS.findings) ?? [])
-      .filter((item) => !/^(nessuno|none)\b/i.test(item) && !isClosedFinding(item))
-      .map((item) => ({
-        id: "",
-        title: item,
-        priority: priorityOf(item),
-        department: DEPARTMENT.exec(item)?.[1] ?? null,
-        source: phase.id,
-        status: null,
-      }));
+    return findingItems(text).map((item) => ({
+      finding: { ...phaseFinding(item), priority: priorityOf(item), department: DEPARTMENT.exec(item)?.[1] ?? null, source: phase.id, status: null },
+      file: `plan/${phase.file}`,
+      audit: false,
+      cites: citedIn(item),
+    }));
   });
 }
 
@@ -340,16 +378,28 @@ const toFinding = (item: Record<string, unknown>, department: string | null, sou
   department,
   source,
   status: asText(item.stato ?? item.status) || null,
+  state: findingState(asText(item.stato ?? item.status)).state,
 });
 
-function readAuditFindings(root: string): Finding[] {
+function readAuditFindings(root: string): Entry[] {
   return auditFiles(root).flatMap((source) => {
     const file = readAuditFile(root, source);
     if (!file) return [];
-    return file.items.filter((item) => !isClosedFinding(asText(item.stato ?? item.status))).map((item) => toFinding(item, file.department, source));
+    return file.items.map((item) => ({ finding: toFinding(item, file.department, source), file: `audit/${source}`, audit: true, cites: citedBy(asText(item.issue).trim()) }));
   });
 }
 
+/** The issue an audit finding names in its `issue` field: «owner/repo#12», the full address or «#12». */
+const citedBy = (issue: string): Cited[] => (/^#\d+$/.test(issue) ? [{ repository: null, number: Number(issue.slice(1)) }] : citedIn(issue));
+
+/** The findings of the plan and of audit/, one row for each id, with what `check` says of them (F172-06, findings.ts). */
+export function readFindings(root: string, state: Pick<State, "phases" | "findings">): { findings: Finding[]; problems: Issue[] } {
+  const entries = [...readPhaseFindings(root, join(root, "plan"), state.phases), ...readAuditFindings(root)];
+  return reconcile(entries, state.findings && "issues" in state.findings ? state.findings : undefined);
+}
+
+/** The state of a challenge not decided yet: its finding stays open (F63). */
+export const OPEN_CHALLENGE = /^(aperta|open)$/i;
 /** A challenge to a finding (F45, `check.ts`): who raised it, with what evidence, and how it was decided. */
 export interface Challenge {
   by: string;
@@ -361,6 +411,8 @@ export interface Challenge {
 
 /** The whole of an audit finding for the panel's inspector (F78-01): only text fields, in either language. */
 export interface FindingDetail extends Finding {
+  /** Date, phase, reason, who decided (F172, R19). Only here: the page reads the list every ten seconds. */
+  note: string;
   description: string;
   /** One or more pieces of evidence: the format allows a text or a list. */
   evidence: string[];
@@ -398,6 +450,7 @@ export async function readAuditFinding(root: string, source: string, id: string)
   const challenges = item.contestazioni ?? item.challenges;
   return {
     ...toFinding(item, file.department, known!),
+    note: first(item, "nota", "note"),
     description: first(item, "descrizione", "description"),
     evidence: texts(item.evidenza ?? item.evidenze ?? item.evidence),
     rationale: first(item, "motivazione", "rationale", "impatto", "impact"),
@@ -514,7 +567,8 @@ export function readPlan(root: string, taskId?: string, state: State = readState
     name: basename(root),
     phases,
     openPhase: pickOpenPhase(state.phases, taskId)?.detail ?? null,
-    findings: [...readPhaseFindings(root, join(root, "plan"), phases), ...readAuditFindings(root)],
+    // Of every state: whoever counts them takes the open ones, the Findings view has its filter (F172, R7).
+    findings: readFindings(root, state).findings,
     notice: state.github ? null : state.notice,
   };
 }

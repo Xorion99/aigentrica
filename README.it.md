@@ -8,7 +8,7 @@
 
 Questo repository contiene:
 
-1. **Il server MCP** `@aigentrica/mcp`: gli agenti usabili come strumenti in qualsiasi progetto (Claude Code o un altro client MCP), senza copiarne a mano i prompt. Si installa una volta per computer con `npx -y @aigentrica/mcp@2.27.0 install` e dalla 2.13.0 si aggiorna da sola (vedi [packages/mcp/README.it.md](packages/mcp/README.it.md)). Chi non usa il terminale scarica l'installatore per Mac o Windows da [aigentrica.it/it/scarica](https://aigentrica.it/it/scarica).
+1. **Il server MCP** `@aigentrica/mcp`: gli agenti usabili come strumenti in qualsiasi progetto (Claude Code o un altro client MCP), senza copiarne a mano i prompt. Si installa una volta per computer con `npx -y @aigentrica/mcp@2.28.0 install` e dalla 2.13.0 si aggiorna da sola (vedi [packages/mcp/README.it.md](packages/mcp/README.it.md)). Chi non usa il terminale scarica l'installatore per Mac o Windows da [aigentrica.it/it/scarica](https://aigentrica.it/it/scarica).
 2. **Il catalogo**: i file di ruolo in [`agents/`](agents/) e il pacchetto `packages/catalog` che li legge. Il sito https://aigentrica.it presenta gli agenti a partire da questo catalogo.
 
 Sito e server MCP leggono la **stessa fonte**: i file Markdown di [`agents/`](agents/). Un ruolo si modifica in un solo punto e cambia in entrambi. Da F17 il codice del sito è in un repository privato, che legge il catalogo da `@aigentrica/mcp/catalog`: un ruolo modificato arriva sul sito con la versione successiva del pacchetto.
@@ -157,6 +157,7 @@ Le agenzie servono due volte: sono il **contenuto** del prodotto e sono anche il
 | F169 | Design in Studio Design, sviluppo nella Dev Room: approvazioni di design solo nello studio, con la schermata sulla tela; tool `ask_user_design`; Dev Room con le schede Domande, Conversazione e Decisioni; anteprima a tutta vista a grandezza reale | completata (2.25.0) |
 | F170 | Un repository o due, a scelta: attività e rilievi su GitHub nel repository del codice, se è privato, o in uno separato; gli agenti sanno dove aprire le issue; con un repository pubblico restano nei file | completata (2.26.0) |
 | F171 | Le fasi su GitHub: obiettivo, attività e dipendenze di una fase portati con una sola approvazione, ripresa dopo un'interruzione; le attività non ancora su GitHub si leggono dal file, con il segno «Solo nel file» | completata (2.27.0) |
+| F172 | Stati dei rilievi: aperto, completato, non pianificato e duplicato, gli stessi di una issue di GitHub, da cui vengono se il progetto è collegato; rilievi portati, chiusi e riaperti dal pannello; impostazione «Agenti come subagent» | in corso (2.28.0) |
 | F119 | Repository pubblico pulito: storia fino a F86 più un commit, licenza MIT, CI su Linux, Mac e Windows, rilascio con provenance, `@aigentrica/mcp` 2.0.0 | completata (2.0.0) |
 | F118 | Pannello: Sistema nell'header, barra di Progetto in basso sugli schermi stretti, aggiornamento della versione dal pannello, Studio Design con stato e attivazione di Stitch | completata |
 

@@ -68,8 +68,16 @@ export function tokenLink(name: string, state: string, now = Date.now(), write =
   return `https://github.com/settings/personal-access-tokens/new?${query}`;
 }
 
-// ponytail: quotes only when needed, with double quotes, which sh, PowerShell and cmd all read; a root with " or $ is not escaped.
-const shellArg = (path: string) => (/^[\w./:\\-]+$/.test(path) ? path : `"${path}"`);
+/**
+ * A path or a name in a command to copy; quotes only when needed. Double ones, which sh, PowerShell and cmd all read,
+ * unless the value holds what they would run or expand: a cloned folder can be called «a$(id)» (SEC-172-01).
+ * ponytail: on Windows such a value is escaped for PowerShell; Git Bash there would still read it.
+ */
+export function shellArg(value: string, platform: NodeJS.Platform = process.platform): string {
+  if ((platform === "win32" ? /^[\w./:\\-]+$/ : /^[\w./:-]+$/).test(value)) return value;
+  if (platform === "win32") return `"${value.replace(/[$`"\u201C-\u201E]/g, "`$&")}"`;
+  return /["$`\\!]/.test(value) ? `'${value.replaceAll("'", "'\\''")}'` : `"${value}"`;
+}
 
 /** The expiry date of a token created today from tokenLink, as YYYY-MM-DD in UTC like credentials.ts daysLeft. */
 export const tokenExpiry = (now = Date.now(), days = TOKEN_DAYS) => new Date(now + days * 86_400_000).toISOString().slice(0, 10);
@@ -320,7 +328,7 @@ export function setProjectLang(home: string, target: string, lang: Lang | undefi
 }
 
 /**
- * F166-04: the one way a project gets or loses its own squad or panel, for `projects` and the panel's page; null goes
+ * F166-04: the one way a project gets or loses its own squad, panel or (F172-13) «Agents as subagents», for `projects` and the panel's page; null goes
  * back to the common value (R3). The registry is not written. Turning the panel off keeps the history if it is active
  * now: the same choice as `panel --off` (F165), written first, so a failure leaves the panel on. Entries of projects no
  * longer in the registry go. Throws SettingsError when the file, or the lock of config.json, stops it.
@@ -333,7 +341,8 @@ export function setProjectSettings(home: string, target: string, change: { [K in
     const before = saved[project.id] ?? {};
     const agents = change.agents === undefined ? before.agents : (change.agents ?? undefined);
     const panel = change.panel === undefined ? before.panel : (change.panel ?? undefined);
-    if (agents === before.agents && panel === before.panel) return { project, changed: false };
+    const subagents = change.subagents === undefined ? before.subagents : (change.subagents ?? undefined);
+    if (agents === before.agents && panel === before.panel && subagents === before.subagents) return { project, changed: false };
     // The user's registration, not the nearest one: a repository's .mcp.json must not decide a choice kept for the whole computer.
     if (change.panel === false && choices(home, fixedEntries(home), project.root).history === "on") {
       const release = takeLock(configLockPath(configPath(home)));
@@ -345,7 +354,7 @@ export function setProjectSettings(home: string, target: string, change: { [K in
       }
     }
     const others = projects.flatMap(({ id }) => (id !== project.id && saved[id] ? [[id, saved[id]] as const] : []));
-    const own: ProjectSettings = { ...(agents === undefined ? {} : { agents }), ...(panel === undefined ? {} : { panel }) };
+    const own: ProjectSettings = { ...(agents === undefined ? {} : { agents }), ...(panel === undefined ? {} : { panel }), ...(subagents === undefined ? {} : { subagents }) };
     writeProjectSettings(home, Object.fromEntries(Object.keys(own).length > 0 ? [...others, [project.id, own]] : others));
     return { project, changed: true };
   });
@@ -384,7 +393,7 @@ interface Options {
 /** What a subcommand works on: the folder, name or id, its options, and where. */
 interface Call {
   target: string | undefined;
-  /** The second positional, for `lang`, `panel` and `agents` only. */
+  /** The second positional, for `lang`, `panel`, `agents` and `subagents` only. */
   value?: string | undefined;
   values: Options;
   home: string;
@@ -510,6 +519,23 @@ function projectAgents(call: Call): number {
   return 0;
 }
 
+/** `projects subagents <name|id> <on|off|common>` (F172-13); with the setting on, also how many files the project lacks. */
+async function projectSubagents(call: Call): Promise<number> {
+  const p = T.projects;
+  const { value, home } = call;
+  if (value !== "on" && value !== "off" && value !== "common") return (err(p.usage), 2);
+  const project = setOwn(call, { subagents: value === "common" ? null : value === "on" });
+  if (typeof project === "number") return project;
+  const on = nextSession(home, project).subagents.value;
+  out(value === "common" ? p.asCommon.subagents(project.name, on) : p.subagentsSet(project.name, on));
+  if (!on) return 0;
+  // Imported here: subagents.ts imports init.ts, which imports this module.
+  const { subagentState } = await import("./subagents.ts");
+  const { missing, command } = subagentState(home, project.root);
+  if (missing.length > 0) out(p.subagentsMissing(missing.length, command));
+  return 0;
+}
+
 /** By id or name; with --history also the history and the question files of that id, even if the entry is gone. */
 async function remove(call: Call): Promise<number> {
   const { target, values, home } = call;
@@ -546,6 +572,7 @@ const COMMANDS = new Map<string | undefined, { fits: (target: string | undefined
   ["lang", { fits: (target, v) => target !== undefined && v.name === undefined && !v.history && !forGitHub(v), run: projectLang, values: 1 }],
   ["panel", { fits: (target, v) => target !== undefined && v.name === undefined && !v.history && !forGitHub(v), run: projectPanel, values: 1 }],
   ["agents", { fits: (target, v) => target !== undefined && v.name === undefined && !v.history && !forGitHub(v), run: projectAgents, values: 1 }],
+  ["subagents", { fits: (target, v) => target !== undefined && v.name === undefined && !v.history && !forGitHub(v), run: projectSubagents, values: 1 }],
   [
     "github",
     {
@@ -555,7 +582,7 @@ const COMMANDS = new Map<string | undefined, { fits: (target: string | undefined
   ],
 ]);
 
-/** `projects list | add [folder] [--name <name>] | remove <name|id> [--history] | lang <name|id> <it|en|common> | panel <name|id> <on|off|common> | agents <name|id> <squad|all|common> | github <name|id> (--code o/r [--state o/r] | --remove)`. `chain`: no
+/** `projects list | add [folder] [--name <name>] | remove <name|id> [--history] | lang <name|id> <it|en|common> | panel <name|id> <on|off|common> | agents <name|id> <squad|all|common> | subagents <name|id> <on|off|common> | github <name|id> (--code o/r [--state o/r] | --remove)`. `chain`: no
  * default, so that no test opens the system's keychain (F143). */
 export async function runProjects(args: string[], home = homedir(), cwd = process.cwd(), chain?: Keychain): Promise<number> {
   const p = T.projects;

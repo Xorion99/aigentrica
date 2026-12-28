@@ -1,9 +1,10 @@
 // Pure logic of «Common settings» (F161-23): the three sections of the page over the two files, what the user has changed
 // and not saved, what a save sends, what stays after a save or a change made elsewhere. Contract of the routes and texts:
 // aigentrica-state docs/f161-impostazioni.md §3-§4 and docs/f161-impostazioni-design.md.
+import type { CatalogEntry } from "../../../mcp/src/panel.ts";
 import type { SettingsView } from "../../../mcp/src/settings-api.ts";
 
-export const CONFIG_KEYS = ["lang", "agents", "updateCheck", "autoUpdate", "updateWaitHours", "panel", "history", "terminal"] as const;
+export const CONFIG_KEYS = ["lang", "agents", "subagents", "updateCheck", "autoUpdate", "updateWaitHours", "panel", "history", "terminal"] as const;
 export const PROJECT_KEYS = ["parent", "lang", "owner", "stateRepo", "subagents", "reminder", "stopCheck"] as const;
 export type ConfigKey = (typeof CONFIG_KEYS)[number];
 export type ProjectKey = (typeof PROJECT_KEYS)[number];
@@ -29,6 +30,8 @@ export interface FileState {
   changedAt: string | null;
   /** F165-07: the history is on in the file but not recorded, because the panel is off and the user never chose it. */
   historyUnchosen: boolean;
+  /** F172-14: the file says nothing about the subagents of new projects, which follow «Agents as subagents». */
+  subagentsFollow: boolean;
 }
 /** `file`: what the user started from, so a save over a file changed since is refused. `edits`: only the entries changed. */
 export interface Section {
@@ -46,12 +49,14 @@ export const configFile = ({ state, values, fingerprint, fixed, historyUnchosen 
   fixed: asText(fixed),
   changedAt: null,
   historyUnchosen,
+  subagentsFollow: false,
 });
 
-const TODAY: Values = { parent: "", lang: "", owner: "", stateRepo: false, subagents: false, reminder: true, stopCheck: true, rules: "" };
-export function commonFile({ state, values, fingerprint }: SettingsView["newProjects"]): FileState {
+const TODAY: Values = { parent: "", lang: "", owner: "", stateRepo: false, reminder: true, stopCheck: true, rules: "" };
+/** `subagentsOn`: «Agents as subagents» as config.json says, not yet as the user would like it. */
+export function commonFile({ state, values, fingerprint }: SettingsView["newProjects"], subagentsOn: boolean): FileState {
   const { rulesChangedAt = null, ...rest } = values ?? {};
-  return { state, values: values && { ...TODAY, ...asText(rest) }, fingerprint, fixed: {}, changedAt: rulesChangedAt, historyUnchosen: false };
+  return { state, values: values && { ...TODAY, subagents: subagentsOn, ...asText(rest) }, fingerprint, fixed: {}, changedAt: rulesChangedAt, historyUnchosen: false, subagentsFollow: rest.subagents === undefined };
 }
 
 /** The entry before the user's change: the file's, but the history never chosen is off as long as the panel is (PRIV-165-04). */
@@ -90,7 +95,8 @@ export const rebase = ({ edits }: Section, file: FileState): Section => ({ file,
 export function adopt(id: SectionId, section: Section | undefined, file: FileState): Section {
   if (!section || !dirty(section)) return { file, edits: {} };
   const before = section.file.values;
-  const same = !before || !file.values || SECTION_KEYS[id].every((key) => before[key] === file.values![key]);
+  const follow = section.file.subagentsFollow && file.subagentsFollow;
+  const same = !before || !file.values || SECTION_KEYS[id].every((key) => before[key] === file.values![key] || (key === "subagents" && follow));
   return same ? rebase(section, file) : section;
 }
 
@@ -110,7 +116,9 @@ export function requestOf(id: SectionId, section: Section): { path: string; body
   const { fingerprint, values } = section.file;
   const sent = changes(section);
   if (id === "config") return { path: "/api/settings/config", body: { fingerprint, changes: typeof sent.updateWaitHours === "string" ? { ...sent, updateWaitHours: Number(sent.updateWaitHours) } : sent } };
-  return { path: "/api/settings/new-projects", body: { fingerprint, values: without({ ...values, ...sent }, (_, value) => value === "" || value === null) } };
+  // Not a choice of the user, so it is not sent as one.
+  const follows = section.file.subagentsFollow && sent.subagents === undefined;
+  return { path: "/api/settings/new-projects", body: { fingerprint, values: without({ ...values, ...sent }, (key, value) => value === "" || value === null || (key === "subagents" && follows)) } };
 }
 
 export type LocalError = "squadEmpty" | "wait" | "rulesLong";
@@ -128,7 +136,13 @@ export function localErrors(section: Section): Partial<Record<Key, LocalError>> 
 export function optionOf(key: ConfigKey, value: Value): string {
   if (key === "lang" || key === "agents") return `--${key}`;
   if (key === "panel") return value ? "--panel" : "--no-panel";
-  return { updateCheck: "--no-update-check", autoUpdate: "--no-auto-update", history: "--no-history", updateWaitHours: "", terminal: "" }[key];
+  return { updateCheck: "--no-update-check", autoUpdate: "--no-auto-update", history: "--no-history", updateWaitHours: "", terminal: "", subagents: "" }[key];
+}
+
+/** F172-14: the specialists of a squad («aisa,aiwda-02», empty for every agent) that work with Fable, by id. */
+export function fableIn(catalog: readonly CatalogEntry[], squad: string): string[] {
+  const names = squad.toUpperCase().split(",").map((name) => name.trim()).filter(Boolean);
+  return catalog.filter(({ id, director, model }) => model === "fable" && !director && (names.length === 0 || names.includes(id) || names.includes(id.split("-")[0]!))).map(({ id }) => id);
 }
 
 /** Where a line (from 1) starts and ends in the text, for the selection of «Go to line»; the last one if there are fewer. */

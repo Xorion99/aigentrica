@@ -10,7 +10,7 @@ import { join, parse } from "node:path";
 import { after, test } from "node:test";
 import { clientWriter, STITCH_URL } from "./client-config.ts";
 import { newSessionId, openHistory, projectKey } from "./history.ts";
-import { cachedState, checkFolder, clientWrite, panelState, projectAnswers, projectRoute, registerFolder, registerSession, writtenPath, resolveProject, signature, workspace, type ApiContext } from "./panel-api.ts";
+import { cachedState, checkFolder, clientWrite, panelState, projectAnswers, projectRoute, registerFolder, registerSession, writtenPath, resolveProject, signature, stateWritten, workspace, type ApiContext } from "./panel-api.ts";
 import { readState, type State } from "./project.ts";
 import { addProject, readRegistry, updateRegistry } from "./projects.ts";
 import { askThroughFile } from "./questions.ts";
@@ -261,6 +261,44 @@ test("F141-06: /api/state says the source; the state is read once per plan/ chan
   const after = cachedState(home, remote, false, now + 400_003, read);
   assert.notEqual(after, before);
   assert.equal(after.github, false);
+});
+
+test("F172-07: after an approved write «Refresh» reads GitHub again, also within 15 seconds of the last read", async () => {
+  const { home, folder } = place();
+  const root = folder("written");
+  const id = projectKey(root);
+  updateRegistry(() => [{ id, name: "written", root, addedAt: "2026-12-20T10:00:00Z", github: { state: "owner/state", code: "owner/code" } }], home);
+  let reads = 0;
+  const read = async (at: string): Promise<State> => (reads++, { ...readState(at), github: true });
+  const now = Date.now();
+  const first = cachedState(home, root, false, now, read);
+  await first.state;
+  assert.equal(cachedState(home, root, true, now + 1_000, read), first);
+  for (const other of [undefined, 3, "unknown"]) stateWritten(home, other);
+  assert.equal(cachedState(home, root, true, now + 1_000, read), first, "an id that is not a project marks nothing");
+  stateWritten(home, id);
+  assert.equal(cachedState(home, root, false, now + 2_000, read), first, "only when the page asks");
+  const second = cachedState(home, root, true, now + 2_000, read);
+  await second.state;
+  assert.notEqual(second, first);
+  assert.equal(cachedState(home, root, true, now + 3_000, read), second, "one read for one write");
+  assert.equal(reads, 2);
+});
+
+test("F172 (contract §5): the Workspace counts the open findings after GitHub, from the last read of the project, and calls no network itself", async () => {
+  const { home, folder } = place();
+  const root = folder("counted");
+  mkdirSync(join(root, "audit", "a"), { recursive: true });
+  const finding = (id: string) => ({ id, title: id, priority: "P1", status: "open", evidence: "x" });
+  writeFileSync(join(root, "audit", "a", "sec.json"), JSON.stringify({ agent: "AICA-02", findings: [finding("S-1"), finding("S-2")] }));
+  const link = (state: string) => updateRegistry(() => [{ id: projectKey(root), name: "counted", root, addedAt: "2026-12-20T10:00:00Z", github: { state, code: "owner/code" } }], home);
+  link("owner/state");
+  assert.deepEqual(workspace(home)[0]!.findings, { P1: 2 }, "never open in this panel: the files");
+  const issues = [{ number: 1, title: "S-1 — S-1", url: "", state: "completed" as const }];
+  await cachedState(home, root, false, Date.now(), async (at) => ({ ...readState(at), github: true, findings: { repository: "owner/state", own: false, issues } })).state;
+  assert.deepEqual(workspace(home)[0]!.findings, { P1: 1 });
+  link("owner/other");
+  assert.deepEqual(workspace(home)[0]!.findings, { P1: 2 }, "SEC-170-04: never those of another repository");
 });
 
 test("registerSession: the folder of a live unregistered session, through the command's refusals; a session file naming another folder writes nothing", () => {

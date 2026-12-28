@@ -2,6 +2,27 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.28.0 — 2026-12-28
+
+### Added
+- **Four states for the findings, the same as a GitHub issue**: open, completed, not planned, duplicate. Accepted, excluded and copied findings no longer look like findings still to fix. Your files do not change: «resolved» and «closed» still count as completed. F172.
+- **The state of a finding comes from its issue**, when the project is linked to GitHub: close it or reopen it there and the panel follows. A finding is matched by its id at the start of the issue's title, or by the issue it cites. F172.
+- **Findings on GitHub with one approval.** In Findings, choose a phase or an audit and bring all its open findings, or one at a time from the inspector. There you can also close an issue, saying why, or reopen it. F172.
+- **Agents as subagents**, a new choice in the Common settings, for every project, or in the settings of one: the specialists work as Claude Code subagents, each with its recommended model, and the director stays in the conversation. It is off until you turn it on. F172.
+- If a project lacks the subagents' files, the panel lists them and adds them after your confirmation. It never changes a file that is already there. F172.
+- `aigentrica-mcp projects subagents <name or id> <on|off|common>`, and `status` and `doctor` say what is in effect and how many files are missing. F172.
+
+### Changed
+- The Findings view opens on the open findings, with a filter for the status and one for the phase or the audit they come from. A finding written in both a phase and an audit is one row. F172.
+- Findings of a phase have an id too, for example `F4-R1`, with their state in the brackets. `check` suggests the first free id, and warns about states outside the list and about findings that differ between the files and GitHub. F172.
+- For a project linked to GitHub the panel also reads the issues without a milestone, up to 2,000: title, state, address and author's role. Beyond that, the states are those of the files, with a notice. F172.
+
+### Fixed
+- An issue closed as a duplicate counted as a task done: it is now cancelled. F172.
+- After an approved write, «Refresh» always reads GitHub again: it could take up to 5 minutes to show. F172.
+- The command to copy with the name or the path of a project no longer runs what is hidden in the name of a folder, for example `$(…)`. F172.
+- On a phone, long lines no longer leave the approval window. F172.
+
 ## 2.27.0 — 2026-12-28
 
 ### Added

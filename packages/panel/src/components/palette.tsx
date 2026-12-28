@@ -9,7 +9,7 @@ import { usePanelContext } from "@/components/panel-context";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import { t } from "@/lib/i18n";
-import { chain, findingKey, latestByAgent, usedDepartments, type PanelState } from "@/lib/model";
+import { chain, findingKey, latestByAgent, openFindings, usedDepartments, type PanelState } from "@/lib/model";
 import { href, navigate, VIEWS, type Inspect } from "@/lib/route";
 
 interface Entry {
@@ -50,7 +50,7 @@ function groups(state: PanelState | null, ctx: ReturnType<typeof usePanelContext
   const phases = state.project.phases.map((p) => ({ value: `phase:${p.id}`, label: p.id, hint: p.summary.replace(/[`*]/g, ""), run: inspect({ kind: "phase", id: p.id }) }));
   // F78: the key carries the source, so the same id in two audits opens the right one, and phase findings open too.
   const all = state.project.findings;
-  const findings = all.map((f) => {
+  const findings = openFindings(all).map((f) => {
     const key = findingKey(f, all);
     return { value: `finding:${key}`, label: `${f.id} ${f.title}`.trim(), hint: f.priority, run: inspect({ kind: "finding", id: key }) };
   });

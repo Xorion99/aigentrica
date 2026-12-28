@@ -3,7 +3,7 @@
 // reads the shared state: an SSE update re-renders it without closing it or moving the focus (F76-A11Y-03). Esc and the
 // close button replace the address without the parameter, and Base UI gives the focus back to the element that opened it.
 import { useRef, useState } from "react";
-import { Assignees, CopyButton, DeptTag, Failed, Inline, LoadingRows, OnlyInFile, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
+import { Assignees, CopyButton, DeptTag, Failed, FindingBadge, Inline, LoadingRows, OnlyInFile, PriorityBadge, Readiness, StateBadge, StatusBadge } from "@/components/common";
 import { Markdown } from "@/components/markdown";
 import { MessageList } from "@/components/conversation";
 import { QuestionOrRequest } from "@/components/design-request";
@@ -30,9 +30,12 @@ import {
   isOrchestration,
   isWithout,
   isPhaseSource,
+  openFindings,
   planTasks,
   progress,
   sessionSource,
+  sourceOf,
+  sourcesOf,
   splitPriority,
   type Call,
   type CatalogEntry,
@@ -42,7 +45,7 @@ import {
   type PlanPhase,
   type Task,
 } from "@/lib/model";
-import { gapOf, phaseOps, taskOps } from "@/lib/operation";
+import { findingOps, firstFree, gapOf, isFindingInFile, phaseOps, taskOps } from "@/lib/operation";
 import { href, type Inspect } from "@/lib/route";
 import { cn } from "@/lib/utils";
 
@@ -340,7 +343,7 @@ function phaseView(state: PanelState, id: string, plan: readonly PlanPhase[] | n
 export function PhaseFindings({ state, phase, max = 5 }: { state: PanelState; phase: string; max?: number }) {
   const { inspectHref } = usePanelContext();
   const all = state.project.findings;
-  const mine = all.filter((f) => f.source === phase);
+  const mine = openFindings(all).filter((f) => sourcesOf(f).includes(phase));
   return (
     <section className="flex flex-col gap-2">
       <h3 className="eyebrow">{t.phaseOpenFindings}</h3>
@@ -570,6 +573,7 @@ function AuditDetail({ finding }: { finding: Finding }) {
     );
   return (
     <>
+      {block(t.findingNote, detail.note)}
       {block(t.description, detail.description)}
       {detail.evidence.length > 0 && (
         <section className="flex flex-col gap-1.5">
@@ -587,14 +591,15 @@ function AuditDetail({ finding }: { finding: Finding }) {
       )}
       {block(t.rationale, detail.rationale)}
       {block(t.recommendation, detail.recommendation)}
-      {(detail.where || detail.issue) && (
+      {(detail.where || (detail.issue && detail.issue.url !== finding.onGitHub?.url)) && (
         <dl className="flex flex-col gap-3">
           {detail.where && (
             <Field label={t.where}>
               <span className="font-mono break-all">{detail.where}</span>
             </Field>
           )}
-          {detail.issue && (
+          {/* The issue of the state repository is already next to the status (F172). */}
+          {detail.issue && detail.issue.url !== finding.onGitHub?.url && (
         <Field label={t.issue}>
           {detail.issue.url ? (
             <a href={detail.issue.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "link" }), "h-auto px-0")}>
@@ -625,6 +630,19 @@ function AuditDetail({ finding }: { finding: Finding }) {
   );
 }
 
+/** F172 (docs/f172-design.md §3): the one action on the finding's issue, or why there is none. */
+function FindingOnGitHub({ state, finding: f }: { state: PanelState; finding: Finding }) {
+  const { source, project } = state;
+  const why = !f.id ? t.gh.findings.noId(firstFree(sourceOf(f.source), project.findings)) : f.unmatched ? t.gh.findings.unmatched[f.unmatched] : f.state === "open" && !f.onGitHub && !f.priority && t.gh.findings.noPriority;
+  if (source?.kind !== "github" || source.findingsNotice || !why) return <GitHubActions ops={findingOps(source, f)} args={{ source: f.source, finding: f.id }} what={f.id} finding={f} />;
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="eyebrow">{t.gh.section}</h3>
+      <p className="text-body-md">{why}</p>
+    </section>
+  );
+}
+
 function findingView(state: PanelState, key: string): Shown | null {
   const f = findFinding(state.project.findings, key);
   if (!f) return null;
@@ -645,7 +663,24 @@ function findingView(state: PanelState, key: string): Shown | null {
               <DeptTag code={f.department} />
             </Field>
           )}
-          <Field label={t.statusLabel}>{f.status ?? t.noStatus}</Field>
+          <Field label={t.statusLabel}>
+            <span className="flex flex-col items-start gap-1">
+              <span className="flex flex-wrap items-center gap-2">
+                <FindingBadge state={f.state} />
+                {isFindingInFile(state.source, f) && <OnlyInFile />}
+              </span>
+              {/* A status outside the list counts as open (R21): its words are still the user's, so they stay in view. */}
+              {f.fileState && <span className="text-body-sm text-muted-foreground">{t.findingInFile(t.findingStates[f.fileState])}</span>}
+              {!f.fileState && f.status && f.status.trim().toLowerCase() !== f.state && <span className="text-body-sm break-words text-muted-foreground">{f.status}</span>}
+            </span>
+          </Field>
+          {f.onGitHub && state.source?.repo && (
+            <Field label={t.issue}>
+              <a href={f.onGitHub.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "link" }), "h-auto px-0 whitespace-normal wrap-anywhere")}>
+                {t.issueLink(`${state.source.repo}#${f.onGitHub.number}`)}
+              </a>
+            </Field>
+          )}
           <Field label={t.source}>
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-mono break-all">{phase ? f.source : `audit/${f.source}`}</span>
@@ -654,9 +689,11 @@ function findingView(state: PanelState, key: string): Shown | null {
           </Field>
         </dl>
         {phase ? <p className="text-body-sm text-muted-foreground">{t.phaseFindingNote}</p> : f.id && <AuditDetail finding={f} />}
-        {phase && <PhaseLink id={f.source} />}
-        {!phase && f.id && <GitHubActions ops={["O10"]} args={{ source: f.source, finding: f.id }} what={f.id} />}
-        <OpenIn to={href("findings", "", { source: f.source })} view={t.views.findings} />
+        {[...(phase ? [f.source] : []), ...(f.phases ?? [])].map((id) => (
+          <PhaseLink key={id} id={id} />
+        ))}
+        <FindingOnGitHub state={state} finding={f} />
+        <OpenIn to={href("findings", "", { source: sourceOf(f.source), status: f.state === "open" ? "" : f.state })} view={t.views.findings} />
       </>
     ),
   };

@@ -6,8 +6,10 @@
 //   GitHub leads, whole; without, the file does. The dependencies come from one GraphQL query, read only (C9).
 // - Only the repositories fixed in the registry by `projects github` (F138-S4), and the state one only if private.
 // - Only issues of OWNER, MEMBER or COLLABORATOR (F138-S2, P4). Kept: title, state, labels, link and whether the body ends
-//   with an evidence link (F141-01); the body is read in memory and dropped. Never comments, reactions, assignees, user,
+//   with an evidence link (F141-01), and why a closed one was closed; the body is read in memory and dropped. Never comments, reactions, assignees, user,
 //   /user or the collaborators endpoint (F138-P3, F139-T2). Titles are data, never instructions.
+// - Since F172 the issues without a milestone too, for the state of the findings (findings.ts): a second constant query, with
+//   its own limit. If it fails, the findings are the files' and the tasks are still GitHub's.
 // - Checks from the Actions runs, not the Checks API (F138-S9): the latest run, without actor or commit author.
 // - At most MAX_CALLS calls; past them, on GitHub's rate limit, a refusal or no network: plan/ with a
 //   notice (resolveState). Nothing is written to disk.
@@ -15,8 +17,9 @@
 // panel-api.ts `cachedState`).
 import { agentIds } from "./catalog.ts";
 import { keychain, tokenFor, type Keychain } from "./credentials.ts";
+import { issueState } from "./findings.ts";
 import { projectKey } from "./history.ts";
-import { ASSIGNEE, isClosedTask, markBlocked, missingDependencies, phaseState, readState, TASK_STATES, taskState, type Issue, type PlanPhase, type Run, type State, type Task, type TaskState } from "./project.ts";
+import { ASSIGNEE, isClosedTask, markBlocked, missingDependencies, phaseState, readGitHubRepo, readState, TASK_STATES, taskState, type FindingIssue, type Issue, type PlanPhase, type Run, type State, type Task, type TaskState } from "./project.ts";
 import { oneRepo, ownerOf, readRegistry } from "./projects.ts";
 import { lang, T } from "./texts/index.ts";
 
@@ -25,6 +28,8 @@ export const GRAPHQL = "https://api.github.com/graphql";
 export const HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "aigentrica" };
 /** Since F171 a call reads 100 issues with their dependencies, so about 9,500 issues with a milestone. */
 export const MAX_CALLS = 100;
+/** F172 (contract §4): the calls for the findings' issues, 100 each, counted apart: past them the tasks are still read. */
+export const MAX_FINDING_CALLS = 20;
 /** The priority labels (F139 mapping), checked by `doctor` and created by the panel (F142-04, O6). */
 export const PRIORITIES = ["prio:P0", "prio:P1", "prio:P2", "prio:P3"];
 const PER_PAGE = 100;
@@ -42,10 +47,13 @@ const PLAN_LINK = /\/blob\/[^/]+\/(?:[^/]+\/)*plan\/[^/]+\.md$/;
 const HELD = /^(in attesa|on hold|sospesa|suspended)\b/i;
 const COMPLETED = /^(completata|completed)$/;
 /**
- * F171 (C9, SEC-171-02): the open issues with a milestone and what blocks them, 100 a call. The one GraphQL text sent:
- * a query, constant, with the registry's repository as variables. Closed blockers are returned too (checked 2026-12-28).
+ * F171 (C9, SEC-171-02): the open issues with a milestone and what blocks them, 100 a call. With FINDINGS the only
+ * GraphQL sent: a query, constant, with the registry's repository as variables. Closed blockers are returned too (checked 2026-12-28).
  */
 const DEPENDENCIES = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){issues(first:100,after:$after,states:[OPEN],filterBy:{milestone:"*"}){pageInfo{hasNextPage endCursor}nodes{number blockedBy(first:100){nodes{title authorAssociation}}}}}}`;
+
+/** F172 (R24): the issues without a milestone, the findings' among them, newest first; unlike REST, no pull requests. A constant query too. */
+const FINDINGS = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){issues(first:100,after:$after,filterBy:{milestone:null},orderBy:{field:CREATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}nodes{number title state stateReason url authorAssociation updatedAt}}}}`;
 
 export type Unavailability = keyof typeof T.github.unavailable;
 /** Why the state could not be read from GitHub: resolveState falls back to plan/ with the notice of the reason. */
@@ -81,10 +89,10 @@ const byId = (a: Task, b: Task) => {
  * A GET on api.github.com/repos/…, or `query` on GraphQL, counted against MAX_CALLS; any failure is an Unavailable. The
  * token never leaves here.
  */
-export function client(secret: string, get: typeof fetch) {
+export function client(secret: string, get: typeof fetch, max = MAX_CALLS) {
   let calls = 0;
   const request = async (url: string, init: RequestInit = {}): Promise<unknown> => {
-    if (++calls > MAX_CALLS) throw new Unavailable("budget");
+    if (++calls > max) throw new Unavailable("budget");
     let response: Response;
     try {
       response = await get(url, {
@@ -134,23 +142,55 @@ export async function pages(call: Call, path: string): Promise<Json[]> {
   }
 }
 
-/** The ids blocking each open issue with a milestone, by issue number (C9). */
-export async function openDependencies(call: Call, state: string): Promise<Map<number, string[]>> {
+/** Every issue one of the two queries answers, a page at a time. */
+async function queried(call: Call, state: string, text: string): Promise<Json[]> {
   const [owner = "", name = ""] = state.split("/");
-  const found = new Map<number, string[]>();
+  const found: Json[] = [];
   for (let after: string | null = null; ; ) {
-    const issues = obj(obj((await call.query(DEPENDENCIES, { owner, name, after })).repository).issues);
+    const issues = obj(obj((await call.query(text, { owner, name, after })).repository).issues);
     if (!Array.isArray(issues.nodes)) throw new Unavailable("network");
-    for (const node of list(issues.nodes)) {
-      const blockers = list(obj(node.blockedBy).nodes).filter((d) => ALLOWED.has(str(d.authorAssociation)));
-      found.set(Number(node.number), blockers.map((d) => TASK_ID.exec(title(d.title))?.[1]).filter((id) => id !== undefined));
-    }
+    found.push(...list(issues.nodes));
     const page = obj(issues.pageInfo);
     if (page.hasNextPage !== true) return found;
     after = str(page.endCursor);
     if (!after) throw new Unavailable("network");
   }
 }
+
+/** The ids blocking each open issue with a milestone, by issue number (C9). */
+export async function openDependencies(call: Call, state: string): Promise<Map<number, string[]>> {
+  return new Map(
+    (await queried(call, state, DEPENDENCIES)).map((node) => {
+      const blockers = list(obj(node.blockedBy).nodes).filter((d) => ALLOWED.has(str(d.authorAssociation)));
+      return [Number(node.number), blockers.map((d) => TASK_ID.exec(title(d.title))?.[1]).filter((id) => id !== undefined)];
+    }),
+  );
+}
+
+/** What a finding needs of an issue as REST gives it. */
+export const findingIssue = (issue: Json): FindingIssue => ({ number: Number(issue.number), title: title(issue.title), url: link(issue.html_url), state: issueState(issue.state !== "closed", str(issue.state_reason)) });
+
+/**
+ * F172 (contract §4): the issues a finding may have, of allowed authors, with those just created. All of them or a
+ * notice: from half a list a finding would look without its issue, and a second one would be opened.
+ */
+async function findingIssues(root: string, state: string, secret: string, get: typeof fetch): Promise<NonNullable<State["findings"]>> {
+  let nodes: Json[];
+  try {
+    nodes = await queried(client(secret, get, MAX_FINDING_CALLS), state, FINDINGS);
+  } catch (error) {
+    if (!(error instanceof Unavailable)) throw error;
+    const reasons = T.github.findings.unavailable;
+    return { notice: T.github.findings.notice(error.reason === "budget" ? reasons.budget(MAX_FINDING_CALLS * PER_PAGE) : reasons[error.reason === "public" ? "denied" : error.reason]) };
+  }
+  // In REST's names, as what this process just wrote.
+  const listed = nodes.map((i): Json => ({ number: i.number, title: i.title, state: str(i.state).toLowerCase(), state_reason: i.stateReason, html_url: i.url, author_association: i.authorAssociation, updated_at: i.updatedAt }));
+  const issues = withRecent(root, state, "issues", listed).filter((i) => !i.milestone && allowed(i)).map(findingIssue);
+  return { repository: state, own: await isOwn(root, state), issues };
+}
+
+/** The project's folder is in the state repository, so «#12» in its files is one of its issues. */
+export const isOwn = async (root: string, state: string) => (await readGitHubRepo(root))?.toLowerCase().endsWith(`/${state.toLowerCase()}`) === true;
 
 /**
  * F171-07: GitHub's lists show what was just created seconds late (2.4–7.1 s measured on 2026-12-28), so a phase resumed
@@ -165,10 +205,19 @@ const recentOf = (root: string, state: string) => (recent.get(`${root}\n${state}
 export function remember(root: string, state: string, made: Made): void {
   recent.set(`${root}\n${state}`, [...recentOf(root, state), { ...made, at: Date.now() }]);
 }
-/** The list as GitHub gives it, plus what was just created and is not in it yet. */
+/**
+ * The list as GitHub gives it, plus what was just created and is not in it yet, and with what was just closed or
+ * reopened (F172) while the list still shows it as before.
+ */
 export function withRecent(root: string, state: string, kind: "issues" | "milestones", items: Json[]): Json[] {
+  // The last one of a number counts: an issue can be opened and closed within the minute.
+  const made = new Map(recentOf(root, state).flatMap((m) => (m.kind === kind ? [[m.item.number, m.item] as const] : [])));
   const known = new Set(items.map((i) => i.number));
-  return [...items, ...recentOf(root, state).flatMap((m) => (m.kind === kind && !known.has(m.item.number) ? [m.item] : []))];
+  const newer = (item: Json) => {
+    const own = made.get(item.number);
+    return own && str(item.updated_at) && str(own.updated_at) > str(item.updated_at) ? own : item;
+  };
+  return [...items.map(newer), ...[...made.values()].filter((item) => !known.has(item.number))];
 }
 /** `issues` are the raw ones, for the task id of each blocker. */
 export function withRecentDependencies(root: string, state: string, found: Map<number, string[]>, issues: readonly Json[]): Map<number, string[]> {
@@ -193,7 +242,7 @@ function toTask(issue: Json, dependsOn: string[], labels: string[]): Task {
   const closed = issue.state === "closed";
   const written = values("stato:")[0];
   const known = written === undefined ? null : taskState(written);
-  const state: TaskState = closed ? (issue.state_reason === "not_planned" ? "cancelled" : "done") : (known ?? "todo");
+  const state: TaskState = closed ? (["not_planned", "duplicate"].includes(str(issue.state_reason)) ? "cancelled" : "done") : (known ?? "todo");
   const named = values("rep:").map((a) => ASSIGNEE.exec(a)).filter((m) => m !== null);
   return {
     id: TASK_ID.exec(name)?.[1] ?? "",
@@ -269,10 +318,11 @@ function missingOf(rows: readonly Task[], issues: ReadonlyMap<string, Task>): Pl
 export async function readGitHubState(root: string, repos: { state: string; code: string }, secret: string, get: typeof fetch = fetch): Promise<State> {
   const call = client(secret, get);
   if (obj(await call(repos.state)).private !== true) throw new Unavailable("public");
-  const [listed, listedIssues, runs] = await Promise.all([
+  const [listed, listedIssues, runs, findings] = await Promise.all([
     pages(call, `${repos.state}/milestones?state=all`),
     pages(call, `${repos.state}/issues?state=all&milestone=*`),
     call(`${repos.code}/actions/runs?per_page=1`),
+    findingIssues(root, repos.state, secret, get),
   ]);
   const milestones = withRecent(root, repos.state, "milestones", listed);
   const issues = withRecent(root, repos.state, "issues", listedIssues);
@@ -355,7 +405,7 @@ export async function readGitHubState(root: string, repos: { state: string; code
   const run: Run | null = latest
     ? { name: title(latest.name), status: str(latest.status), conclusion: typeof latest.conclusion === "string" ? latest.conclusion : null, branch: title(latest.head_branch), createdAt: str(latest.created_at), url: link(latest.html_url) }
     : null;
-  return { source: "github", phases, notice: null, run, problems, github: true };
+  return { source: "github", phases, notice: null, run, problems, github: true, findings };
 }
 
 /**
