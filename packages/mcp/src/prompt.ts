@@ -4,7 +4,7 @@ import { isExpired, type Agent, type Card, type Department, type Section } from 
 import { T } from "./texts/index.ts";
 
 /** Server version, equal to the one in package.json (prompt.test.ts checks it). */
-export const VERSION = "2.25.0";
+export const VERSION = "2.26.0";
 
 /**
  * A department of the --agents team. It has no `director`: with a filtered department the director may be outside the
@@ -185,11 +185,12 @@ export type Component = (typeof COMPONENTS)[number];
 /**
  * `known` (F41-01): the department's common rules and library index were already sent in this session with another
  * agent; in their place a reference that says how to get them in full (full_rules of the agent tool).
+ * `issues` (F170, R42): the repository for the issues of tasks and findings, null if none is linked; without it, no line.
  */
-export type TextOptions = { report?: boolean; date?: string; known?: boolean };
+export type TextOptions = { report?: boolean; date?: string; known?: boolean; issues?: string | null };
 
 /** An agent's text split by component: each entry has its paragraphs, then joined by agentText. */
-export function agentParts(found: Found, task?: string, { report = false, date = today(), known = false }: TextOptions = {}): [Component, string[]][] {
+export function agentParts(found: Found, task?: string, { report = false, date = today(), known = false, issues }: TextOptions = {}): [Component, string[]][] {
   const { department, agent } = found;
   const advice = modelAdvice(agent);
   const trimmed = task?.trim();
@@ -202,6 +203,7 @@ export function agentParts(found: Found, task?: string, { report = false, date =
         hierarchy(found),
         ...(advice ? [T.prompt.subagent(advice)] : []),
         T.prompt.present(introLine(found)),
+        ...(issues === undefined ? [] : [issues ? T.prompt.issues(issues) : T.prompt.noIssues]),
       ],
     ],
     ["rules", [`## ${T.prompt.rules}`, ...(known ? [T.prompt.rulesKnown(department.code, agent.id)] : block(department.rules.intro, department.rules.sections))]],

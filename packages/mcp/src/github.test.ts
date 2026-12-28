@@ -129,6 +129,24 @@ test("F141-04: a public state repository is refused before any other call", asyn
   assert.equal(urls.length, 1);
 });
 
+test("F170 (R44): in a single repository the code's milestones and issues are ignored; a task written badly in a phase is still said", async () => {
+  const milestones = [
+    { number: 1, title: "F1 — Uno", state: "open", html_url: "https://github.com/owner/app/milestone/1" },
+    { number: 9, title: "v1.0", state: "open", html_url: "https://github.com/owner/app/milestone/9" },
+  ];
+  const issues = [issue(10, "F1-01 — Task", 1, { labels: labels("prio:P1") }), issue(90, "Login crashes", 9), issue(91, "Typo", 1)];
+  const routes = (state: string) => ({
+    [state]: { private: true },
+    [`${state}/milestones?state=all&per_page=100&page=1`]: milestones,
+    [`${state}/issues?state=all&milestone=*&per_page=100&page=1`]: issues,
+  });
+  const single = await readGitHubState(project("single"), { state: "Owner/app", code: "owner/App" }, SECRET, fakeGitHub(routes("Owner/app")).get);
+  assert.deepEqual(single.phases.find((p) => p.id === "F1")!.detail!.tasks.map((t) => t.id), ["F1-01"]);
+  assert.deepEqual(single.problems!.map((p) => p.message), [T.github.problems.taskNoId("Typo")]);
+  const separate = await readGitHubState(project("separate"), REPOS, SECRET, fakeGitHub(routes("owner/state")).get);
+  assert.deepEqual(separate.problems!.map((p) => p.message), [T.github.problems.milestoneNoId("v1.0"), T.github.problems.taskNoId("Typo")]);
+});
+
 test("F141-04: rate limit, refusal, network error and the call budget are Unavailable with their reason", async () => {
   const root = project("errors");
   const cases: [ReturnType<typeof fakeGitHub>["get"], string][] = [

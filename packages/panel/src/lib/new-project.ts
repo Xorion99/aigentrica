@@ -13,7 +13,7 @@ export interface NewProjectForm {
   /** null: it follows the project's name, until the user writes it. */
   repo: string | null;
   visibility: "private" | "public";
-  /** Also a repository for the plan and the findings. */
+  /** A second repository, for the tasks and the findings; false: one for everything (F170). */
   stateRepo: boolean;
   /** null: it follows the code repository's name. */
   state: string | null;
@@ -71,10 +71,20 @@ export function parseForm(text: string | null): NewProjectForm | null {
   return { name, folder, lang, github, owner, repo, visibility, stateRepo, state };
 }
 
-/** The commands of the steps, in their order: the project, its code on GitHub, its plan and findings on GitHub. */
 export type CommandKey = keyof NewProject["commands"];
-export const STEPS: readonly (readonly CommandKey[])[] = [["create"], ["repo", "main", "develop"], ["state", "link"]];
-export const stepsOf = ({ github, stateRepo }: NewProjectForm): readonly (readonly CommandKey[])[] => STEPS.slice(0, !github ? 1 : stateRepo ? 3 : 2);
+/** The groups of the steps, each with its title: the project, its code on GitHub, then the issues' repository or only the link to the code's. */
+export interface StepGroup {
+  title: "create" | "code" | "state" | "link";
+  keys: readonly CommandKey[];
+}
+/** As the server gives the commands: a single repository is linked only if private (F170, C3). */
+export function stepsOf({ github, stateRepo, visibility }: NewProjectForm): readonly StepGroup[] {
+  const create: StepGroup = { title: "create", keys: ["create"] };
+  if (!github) return [create];
+  const code: StepGroup = { title: "code", keys: ["repo", "main", "develop"] };
+  if (stateRepo) return [create, code, { title: "state", keys: ["state", "link"] }];
+  return visibility === "private" ? [create, code, { title: "link", keys: ["link"] }] : [create, code];
+}
 
 /**
  * A command in its arguments, so it wraps between them and not inside an option; joined with a space they are the command

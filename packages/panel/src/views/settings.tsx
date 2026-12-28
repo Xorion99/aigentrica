@@ -5,7 +5,7 @@ import { LockIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Failed, Inline } from "@/components/common";
 import { lastProject, usePanelContext } from "@/components/panel-context";
-import { Choices, FieldError, HINT, ids, OFF, Reveal } from "@/components/form-parts";
+import { Choices, FieldError, HINT, ids, OFF, RepoChoice, Reveal } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
 import { RestartButton } from "@/components/upgrade";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -37,11 +37,13 @@ function labelOf(id: SectionId, key: Key): string {
   const s = t.settings;
   if (id === "config") return s.form[key as ConfigKey];
   if (key === "rules") return s.rulesField;
-  return key === "lang" ? s.projectLang : s[key as Exclude<ProjectKey, "lang">];
+  if (key === "stateRepo") return t.repoChoice.title;
+  return key === "lang" ? s.projectLang : s[key as Exclude<ProjectKey, "lang" | "stateRepo">];
 }
 
 function valueText(id: SectionId, key: Key, value: Value): string {
   const s = t.settings;
+  if (key === "stateRepo") return value === true ? t.repoChoice.two : t.repoChoice.one;
   if (typeof value === "boolean") return value ? s.on : s.off;
   if (key === "lang") return value === "it" ? s.form.langNames[0]! : value === "en" ? s.form.langNames[1]! : s.eachTime;
   return value || (key === "agents" && value === "" ? s.allAgents : "—");
@@ -265,7 +267,7 @@ function TextEntry({ k, section, outcome, help, mono = false, maxLength }: { k: 
   );
 }
 
-function CheckEntry({ k, section, help }: { k: "stateRepo" | "subagents" | "reminder" | "stopCheck"; section: Section; help: string }) {
+function CheckEntry({ k, section, help }: { k: "subagents" | "reminder" | "stopCheck"; section: Section; help: string }) {
   const base = fieldId("projects", k);
   const value = shown(section, k);
   if (section.file.state === "locked")
@@ -316,7 +318,14 @@ function ProjectEntries({ section, outcome }: Omit<EntryProps, "id">) {
           )}
         </div>
         <TextEntry k="owner" section={section} outcome={outcome} help={s.ownerHelp} maxLength={100} />
-        <CheckEntry k="stateRepo" section={section} help={s.stateRepoHelp} />
+        {section.file.state === "locked" ? (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-sm font-medium">{t.repoChoice.title}</p>
+            <p className="text-sm">{valueText("projects", "stateRepo", shown(section, "stateRepo"))}</p>
+          </div>
+        ) : (
+          <RepoChoice base={fieldId("projects", "stateRepo")} separate={shown(section, "stateRepo") === true} onChange={(separate) => editEntry("projects", "stateRepo", separate)} />
+        )}
       </Group>
       <Group legend={s.inFiles} hint={s.inFilesHint}>
         <CheckEntry k="subagents" section={section} help={s.subagentsHelp} />

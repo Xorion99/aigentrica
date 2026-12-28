@@ -13,7 +13,8 @@ import type { Keychain } from "./credentials.ts";
 import { writeChoice } from "./history-choice.ts";
 import { clearPreview, KEY, MAX_DAYS, projectKey, realRoot, shownHistoryPath } from "./history.ts";
 import { safeDir, takeLock, writePrivate } from "./local-files.ts";
-import { MAX_PROJECTS } from "./project-lang.ts";
+import { readCodeLink } from "./project.ts";
+import { MAX_PROJECTS, registeredAbove, within } from "./project-lang.ts";
 import { effective, readProjectSettings, SettingsError, writeProjectSettings, type ProjectSettings } from "./project-settings.ts";
 import { squadProblem, VERSION } from "./prompt.ts";
 import { fixedEntries, fixedIn } from "./setup.ts";
@@ -36,6 +37,10 @@ const owner = (repo: string) => repo.split("/")[0]!.toLowerCase();
  * the two have different owners, which linkGitHub refuses but a registry written by hand can hold: no token is used (K4).
  */
 export const ownerOf = ({ state, code }: { state: string; code: string }): string | undefined => (owner(state) === owner(code) ? owner(state) : undefined);
+/** F170 (C1): one repository for the code, the tasks and the findings: the registry names it twice, and GitHub ignores the case. */
+export const oneRepo = ({ state, code }: { state: string; code: string }): boolean => state.toLowerCase() === code.toLowerCase();
+/** F170 (C2): the options of `projects github` for these repositories, as doctor and the panel suggest them. */
+export const repoOptions = (repos: { state: string; code: string }): string => (oneRepo(repos) ? `--code ${repos.code}` : `--state ${repos.state} --code ${repos.code}`);
 
 /** Days of the token the setup path proposes (F143-01, the user's choice of 2026-12-20). */
 export const TOKEN_DAYS = 90;
@@ -145,6 +150,42 @@ const inside = (child: string, parent: string) => {
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 };
 
+/**
+ * F170 (R46, the user's choice of 2026-12-27): the projects registered twice, a support folder (`init --for`) and the code
+ * its aigentrica.json names: questions and agents are split between the two. Said only, never removed here.
+ */
+export function doubles(projects: readonly Project[]): { plan: Project; code: Project }[] {
+  return projects.flatMap((plan) => {
+    const link = readCodeLink(plan.root);
+    const code = link && "path" in link ? projects.find((p) => p.id === projectKey(realRoot(link.path))) : undefined;
+    return code ? [{ plan, code }] : [];
+  });
+}
+
+/**
+ * F170 (C5, C6): the repository for the issues of the project a session works on, only from the registry (SEC-170-05),
+ * never from git's remote: the closest registered folder's, or the one of the support folder whose aigentrica.json names
+ * this code. Undefined without one, for any doubt, or when several would do. Whether it is private is not known here.
+ */
+export function issueRepo(home = homedir(), cwd = process.cwd()): string | undefined {
+  const read = readRegistry(home);
+  const projects = "projects" in read ? read.projects.filter((p) => p.github && ownerOf(p.github)) : [];
+  const closest = registeredAbove(home, cwd)[0]?.id;
+  const own = projects.find((p) => p.id === closest);
+  if (own) return own.github!.state;
+  let here: string;
+  try {
+    here = realRoot(cwd);
+  } catch {
+    return undefined;
+  }
+  const support = projects.filter((p) => {
+    const link = readCodeLink(p.root);
+    return link !== null && "path" in link && within(here, realRoot(link.path));
+  });
+  return support.length === 1 ? support[0]!.github!.state : undefined;
+}
+
 type RootProblem = "notDir" | "system" | "home" | "data";
 
 /** Why a folder cannot be registered (F138-S3, F140-A-03), or null; `real` is its real path. */
@@ -252,12 +293,13 @@ export function addProject(folder: string, name: string | undefined, home = home
 export function linkGitHub(home: string, target: string, github: { state: string; code: string } | undefined): Project | "ambiguous" | "badRepo" | "otherOwner" | undefined {
   if (github && !(isRepo(github.state) && isRepo(github.code))) return "badRepo";
   if (github && owner(github.state) !== owner(github.code)) return "otherOwner";
+  const repos = github && oneRepo(github) ? { state: github.code, code: github.code } : github;
   let found: Project | "ambiguous" | undefined;
   updateRegistry((projects) => {
     found = findProject(projects, target);
     if (!found || found === "ambiguous") return projects;
     const id = found.id;
-    return projects.map((x) => (x.id !== id ? x : github ? { ...x, github } : (({ github: _, ...rest }) => rest)(x)));
+    return projects.map((x) => (x.id !== id ? x : repos ? { ...x, github: repos } : (({ github: _, ...rest }) => rest)(x)));
   }, home);
   return found;
 }
@@ -391,13 +433,17 @@ function add({ target, values, home, cwd }: Call): number {
 async function github(call: Call): Promise<number> {
   const { target, values, home } = call;
   const p = T.projects;
-  const repos = values.remove ? undefined : { state: values.state!, code: values.code! };
+  // One repository written twice, also with another case, is said as one.
+  const separate = values.state !== undefined && values.code !== undefined && !oneRepo({ state: values.state, code: values.code });
+  const repos = values.remove ? undefined : { state: separate ? values.state! : values.code!, code: values.code! };
   const found = linkGitHub(home, target!, repos);
   if (found === "badRepo") return (err(p.badRepo), 2);
   if (found === "otherOwner") return (err(p.otherOwner(repos!.state, repos!.code)), 2);
   if (found === "ambiguous") return (err(p.ambiguous(target!)), 1);
   if (!found) return (err(p.notFound(target!)), 1);
   out(repos ? p.githubSet(found.name, repos.state, repos.code, tokenLink(found.name, repos.state), repos.state.split("/")[0]!, tokenExpiry(), shellArg(found.root)) : p.githubRemoved(found.name));
+  // C10: without a count, which needs the network and the token; the panel has it.
+  if (repos && found.github && !oneRepo({ state: found.github.state, code: repos.state })) out(p.githubMoved(found.github.state));
   await sayTokensLeft(call, found);
   return 0;
 }
@@ -503,13 +549,13 @@ const COMMANDS = new Map<string | undefined, { fits: (target: string | undefined
   [
     "github",
     {
-      fits: (target, v) => target !== undefined && v.name === undefined && !v.history && (v.remove ? v.state === undefined && v.code === undefined : v.state !== undefined && v.code !== undefined),
+      fits: (target, v) => target !== undefined && v.name === undefined && !v.history && (v.remove ? v.state === undefined && v.code === undefined : v.code !== undefined),
       run: github,
     },
   ],
 ]);
 
-/** `projects list | add [folder] [--name <name>] | remove <name|id> [--history] | lang <name|id> <it|en|common> | panel <name|id> <on|off|common> | agents <name|id> <squad|all|common> | github <name|id> (--state o/r --code o/r | --remove)`. `chain`: no
+/** `projects list | add [folder] [--name <name>] | remove <name|id> [--history] | lang <name|id> <it|en|common> | panel <name|id> <on|off|common> | agents <name|id> <squad|all|common> | github <name|id> (--code o/r [--state o/r] | --remove)`. `chain`: no
  * default, so that no test opens the system's keychain (F143). */
 export async function runProjects(args: string[], home = homedir(), cwd = process.cwd(), chain?: Keychain): Promise<number> {
   const p = T.projects;

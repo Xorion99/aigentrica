@@ -167,7 +167,8 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 /** Copies a text (a code, file:line places, a note); «Copied» for two seconds. */
-export function CopyButton({ text, label = t.copy }: { text: string; label?: string }) {
+/** `name`: what is copied, for who hears the button out of its place. */
+export function CopyButton({ text, label = t.copy, name }: { text: string; label?: string; name?: string }) {
   const [result, setResult] = useState<"" | "done" | "failed">("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -181,6 +182,7 @@ export function CopyButton({ text, label = t.copy }: { text: string; label?: str
     <Button variant="outline" size="sm" onClick={() => void copy()}>
       {result === "done" ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
       <span aria-live="polite">{result === "done" ? t.copied : result === "failed" ? t.copyFailed : label}</span>
+      {name && <span className="sr-only">: {name}</span>}
     </Button>
   );
 }

@@ -75,6 +75,9 @@ test("four read-only tools and eval, which writes only locally; no tool opens a 
   const specialist = await client.callTool({ name: "agent", arguments: { id: "AISA-02" } });
   const text = (result: typeof director) => (result.content as { text: string }[])[0]!.text;
   assert.match(text(director), format);
+  // F170 (R42): no registered project here, so no repository for the issues.
+  assert.match(text(specialist), /Nessun repository GitHub collegato/);
+  assert.match(client.getInstructions() ?? "", /Issue di attività e rilievi solo nel repository indicato da agent\./);
   assert.doesNotMatch(text(specialist), format);
   assert.match(client.getInstructions() ?? "", /Pianificare è una sessione a sé: solo plan\/.+proponi \/clear senza sviluppare\. Una fase per sessione; alla chiusura proponi \/clear/);
   // F87-05: every /clear comes with the message to paste after it, in the instructions and in the director's text.

@@ -186,12 +186,10 @@ function githubCommands(root: string, id: string, { owner, repo, visibility, sta
     ["main", push("main")],
     ["develop", push("develop")],
   ];
-  if (state === undefined) return code;
-  return [
-    ...code,
-    ["state", ["gh", "repo", "create", `github.com/${owner}/${state}`, "--private"]],
-    ["link", [...aigentrica, "projects", "github", id, "--state", `${owner}/${state}`, "--code", `${owner}/${repo}`]],
-  ];
+  const link = (...options: string[]): [Command, string[]] => ["link", [...aigentrica, "projects", "github", id, ...options, "--code", `${owner}/${repo}`]];
+  // F170 (C3): one repository is linked only if private; the issues of a public one are never used.
+  if (state === undefined) return visibility === "private" ? [...code, link()] : code;
+  return [...code, ["state", ["gh", "repo", "create", `github.com/${owner}/${state}`, "--private"]], link("--state", `${owner}/${state}`)];
 }
 
 export interface NewProject {

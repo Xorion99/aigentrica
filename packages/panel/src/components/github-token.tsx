@@ -21,6 +21,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useResource } from "@/hooks/use-panel";
 import { NoKeychain } from "@/components/no-keychain";
+import { Inline } from "@/components/common";
+import { ids, OFF, RepoChoice, Reveal } from "@/components/form-parts";
 import { usePanelContext } from "@/components/panel-context";
 import { getJson, post } from "@/lib/api";
 import { currentProject, href } from "@/lib/route";
@@ -178,6 +180,7 @@ function SaveDialog({ tool, status, open, onOpenChange: change, onSaved }: { too
   const projects = status.owners.find((each) => each.owner === owner)?.projects ?? [];
   // The token serves every project of the owner, so its repositories are all theirs.
   const repos = projects.flatMap(({ state, code }) => (tool === "github" ? [state, code] : [state]));
+  const shared = [...new Set(projects.filter(({ state, code }) => same(state, code)).map(({ state }) => state))];
   const [step, setStep] = useState<"replace" | "form" | "done">(present ? "replace" : "form");
   const [token, setToken] = useState("");
   const [expires, setExpires] = useState(status.expiry[tool]);
@@ -256,6 +259,8 @@ function SaveDialog({ tool, status, open, onOpenChange: change, onSaved }: { too
               )}{" "}
               {(projects.length > 1 ? g.scopeOwner : g.scope)[tool]}
             </p>
+            {/* F170 (SEC-170-06): with one repository the write permission reaches the code's issues too. */}
+            {tool === "github.write" && shared.length > 0 && <p className="text-body-md wrap-anywhere">{g.writeOne(list(shared))}</p>}
             {/* F142-07: GitHub's link cannot preselect repositories, and a read token on the state repository only passed unnoticed in the real test. */}
             {repos.length > 0 && (
               <Alert>
@@ -324,38 +329,112 @@ function SaveDialog({ tool, status, open, onOpenChange: change, onSaved }: { too
 }
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
+/** GitHub ignores the case: written twice, it is one repository (as projects.ts oneRepo). */
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** What POST /api/github/link/check says of the destination; `left`, the open issues staying in the one before. */
+interface Found {
+  visibility: "private" | "public" | "unknown";
+  before?: string;
+  left?: number | null;
+}
+
+function LinkNote({ bad = false, text }: { bad?: boolean; text: string }) {
+  return (
+    <Alert role="none" className={`transition-opacity duration-(--duration-enter) starting:opacity-0 ${bad ? "border-destructive/50" : "border-warn/50"}`}>
+      {bad ? <CircleXIcon aria-hidden className="text-destructive" /> : <CircleAlertIcon aria-hidden className="text-warn" />}
+      <AlertDescription className="text-body-md wrap-anywhere text-foreground">
+        <Inline text={text} />
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+/** The outcome of the check, in the only status region of the step (F170, A5). */
+function Outcome({ repo, found }: { repo: string; found: Found | null }) {
+  const g = t.ghToken;
+  if (!found)
+    return (
+      <p className="flex items-center gap-2 text-body-md text-muted-foreground">
+        <Spinner aria-hidden />
+        {g.checkingRepos}
+      </p>
+    );
+  const { visibility, before, left } = found;
+  if (visibility === "public") return <LinkNote bad text={g.publicRepo(repo)} />;
+  return (
+    <>
+      {before && (left ? <LinkNote text={g.left(left, before)} /> : left === 0 ? <p className="text-body-md text-muted-foreground"><Inline text={g.noneLeft(before)} /></p> : <LinkNote text={g.notCounted(before)} />)}
+      {visibility === "unknown" && <LinkNote text={g.notVerified(repo)} />}
+    </>
+  );
+}
+
+function RepoField({ id, label, help, value, invalid, onChange }: { id: string; label: string; help?: string; value: string; invalid: boolean; onChange: (value: string) => void }) {
+  return (
+    <Field data-invalid={invalid ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder="owner/repo" spellCheck={false} autoCapitalize="off" autoComplete="off" aria-invalid={invalid ? true : undefined} aria-describedby={ids(help && `${id}-help`, invalid && "gh-link-error")} className="font-mono" />
+      {help && <FieldDescription id={`${id}-help`}>{help}</FieldDescription>}
+    </Field>
+  );
+}
 
 /**
- * «Link the repositories» (F142-09 L1, L3): two fields, then a confirmation with what goes into the registry. `last`: the
+ * «Link» (F142-09 L1, L3): one repository or two (F170), then a confirmation that says where the tasks and findings will
+ * go, whether that repository is private and what stays in the one before. A public one is not linked (C3). `last`: the
  * owner left without projects by a change to another one, with tokens of their own to delete or leave (F166-07).
  */
 function LinkDialog({ project, repos, last, open, onOpenChange, onDone }: { project: string; repos: TokenStatus["repos"]; last: Owner | null; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
   const g = t.ghToken;
-  const [state, setState] = useState(repos?.state ?? "");
+  const [separate, setSeparate] = useState(repos !== null && !same(repos.state, repos.code));
+  const [second, setSecond] = useState(repos && !same(repos.state, repos.code) ? repos.state : "");
   const [code, setCode] = useState(repos?.code ?? "");
   const [step, setStep] = useState<"form" | "confirm">("form");
+  const [found, setFound] = useState<Found | null>(null);
   const [drop, setDrop] = useState(false);
-  const leaving = last !== null && state.split("/")[0]!.toLowerCase() !== last.owner ? last : null;
   const [invalid, setInvalid] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
+  // Each «Next» is a check of its own: a late answer about other repositories is dropped.
+  const attempt = useRef(0);
+  const state = separate ? second : code;
+  const leaving = last !== null && !same(state.split("/")[0]!, last.owner) ? last : null;
   useEffect(() => {
     if (open) title.current?.focus();
   }, [open, step]);
 
-  const next = (event: FormEvent) => {
+  const back = () => {
+    attempt.current++;
+    setFailed(null);
+    setStep("form");
+  };
+  const next = async (event: FormEvent) => {
     event.preventDefault();
-    const s = state.trim();
     const c = code.trim();
-    if (!REPO.test(s) || !REPO.test(c)) return setInvalid(g.badRepo);
-    if (s.split("/")[0]!.toLowerCase() !== c.split("/")[0]!.toLowerCase()) return setInvalid(g.otherOwner);
+    const s = separate ? second.trim() : c;
+    if (!REPO.test(s) || !REPO.test(c)) return setInvalid(separate ? g.badRepo : g.badOne);
+    if (!same(s.split("/")[0]!, c.split("/")[0]!)) return setInvalid(g.otherOwner);
     setInvalid(null);
-    setState(s);
     setCode(c);
+    if (separate) setSecond(s);
+    setFound(null);
     setStep("confirm");
+    const n = ++attempt.current;
+    const reply = await post("/api/github/link/check", { state: s, code: c });
+    if (n !== attempt.current) return;
+    const result = reply.json as (Found & { ok: true }) | { ok: false; reason: string } | null;
+    if (result?.ok) return setFound(result);
+    if (result && !result.ok && result.reason === "badRepo") {
+      setInvalid(separate ? g.badRepo : g.badOne);
+      return setStep("form");
+    }
+    // Without an answer it says so and lets the user go on.
+    setFound({ visibility: "unknown", ...(repos && !same(repos.state, s) ? { before: repos.state, left: null } : {}) });
   };
   const link = async () => {
+    if (busy || !found) return;
     setBusy(true);
     setFailed(null);
     const reply = await post("/api/github/link", { state, code });
@@ -368,29 +447,36 @@ function LinkDialog({ project, repos, last, open, onOpenChange, onDone }: { proj
     } else setFailed(result?.reason ?? (reply.status === 0 ? "offline" : "failed"));
     setBusy(false);
   };
+  const isPublic = found?.visibility === "public";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg" initialFocus={title}>
         {step === "form" ? (
-          <form onSubmit={next} className="grid gap-4" noValidate>
+          <form onSubmit={(event) => void next(event)} className="grid gap-4" noValidate>
             <DialogHeader>
               <DialogTitle ref={title} tabIndex={-1} className="outline-none">
                 {g.linkTitle(project)}
               </DialogTitle>
               <DialogDescription className="text-body-md">{g.linkText}</DialogDescription>
             </DialogHeader>
-            <Field data-invalid={invalid ? true : undefined}>
-              <FieldLabel htmlFor="gh-state">{g.stateLabel}</FieldLabel>
-              <Input id="gh-state" value={state} onChange={(e) => setState(e.target.value)} placeholder="owner/repo" spellCheck={false} autoCapitalize="off" autoComplete="off" aria-invalid={invalid ? true : undefined} aria-describedby={invalid ? "gh-state-help gh-link-error" : "gh-state-help"} className="font-mono" />
-              <FieldDescription id="gh-state-help">{g.stateHelp}</FieldDescription>
-            </Field>
-            <Field data-invalid={invalid ? true : undefined}>
-              <FieldLabel htmlFor="gh-code">{g.codeLabel}</FieldLabel>
-              <Input id="gh-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="owner/repo" spellCheck={false} autoCapitalize="off" autoComplete="off" aria-invalid={invalid ? true : undefined} aria-describedby={invalid ? "gh-code-help gh-link-error" : "gh-code-help"} className="font-mono" />
-              <FieldDescription id="gh-code-help">{g.codeHelp}</FieldDescription>
+            <RepoChoice
+              base="gh-choice"
+              separate={separate}
+              onChange={(on) => {
+                setSeparate(on);
+                setInvalid(null);
+              }}
+            />
+            {separate && (
+              <Reveal>
+                <RepoField id="gh-state" label={g.stateLabel} value={second} invalid={invalid !== null} onChange={setSecond} />
+              </Reveal>
+            )}
+            <div className="grid gap-2">
+              <RepoField id="gh-code" label={separate ? g.codeLabel : g.oneLabel} {...(separate ? { help: g.sameOwner } : {})} value={code} invalid={invalid !== null} onChange={setCode} />
               {invalid && <FieldError id="gh-link-error">{invalid}</FieldError>}
-            </Field>
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 {g.cancel}
@@ -402,34 +488,33 @@ function LinkDialog({ project, repos, last, open, onOpenChange, onDone }: { proj
           <>
             <DialogHeader>
               <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-                {g.linkConfirmTitle}
+                {isPublic ? g.publicRepoTitle : g.linkConfirmTitle}
               </DialogTitle>
-              <DialogDescription className="text-body-md">{g.linkConfirm(project)}</DialogDescription>
+              {!isPublic && (
+                <DialogDescription className="text-body-md wrap-anywhere">
+                  <Inline text={g.linkConfirm(project, state)} />
+                </DialogDescription>
+              )}
             </DialogHeader>
-            <dl className="grid gap-1 text-body-md">
-              <div className="flex flex-wrap gap-2">
-                <dt className="text-muted-foreground">{g.stateLabel}</dt>
-                <dd className="font-mono break-all">{state}</dd>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <dt className="text-muted-foreground">{g.codeLabel}</dt>
-                <dd className="font-mono break-all">{code}</dd>
-              </div>
-            </dl>
-            {leaving && <DropBox owner={leaving.owner} checked={drop} onChange={setDrop} />}
+            <div role="status" className="grid gap-2">
+              <Outcome repo={state} found={found} />
+            </div>
+            {leaving && !isPublic && <DropBox owner={leaving.owner} checked={drop} onChange={setDrop} />}
             {failed && (
               <p role="alert" className="text-body-md text-destructive">
                 {g.linkFailed(failed)}
               </p>
             )}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setStep("form")} disabled={busy}>
+              <Button variant="outline" onClick={back} disabled={busy}>
                 {g.back}
               </Button>
-              <Button onClick={() => void link()} disabled={busy}>
-                {busy && <Spinner aria-hidden />}
-                {g.link}
-              </Button>
+              {!isPublic && (
+                <Button onClick={() => void link()} focusableWhenDisabled disabled={busy || !found} className={OFF}>
+                  {busy && <Spinner aria-hidden />}
+                  {g.link}
+                </Button>
+              )}
             </DialogFooter>
           </>
         )}
@@ -439,6 +524,9 @@ function LinkDialog({ project, repos, last, open, onOpenChange, onDone }: { proj
 }
 
 const HEAD = "gh-tokens-head";
+/** «Change in GitHub» of the project's settings leads here (F170). */
+export const focusGitHub = () => document.getElementById(HEAD)?.focus();
+
 /**
  * A change confirmed in the page (F142-09 L3): «Unlink» and «Remove» say what they change before doing it. `last`: the
  * owner left without projects, whose tokens can go too. Once done, the button that opened it may be gone with its row:
@@ -624,7 +712,7 @@ function CheckNow({ checks, onCheck }: { checks: Checked; onCheck: () => void })
 /** The GitHub card of System: the project's repositories, one row per token, «Check»; each change after a confirmation. */
 export function GitHubTokens() {
   const g = t.ghToken;
-  const { state } = usePanelContext();
+  const { state, refresh } = usePanelContext();
   const status = useResource<TokenStatus>("/api/github/token", true);
   // The Dialogs stay mounted, so they close with their animation; a new opening is a new component (round).
   const [tool, setTool] = useState<Tool>("github");
@@ -655,6 +743,7 @@ export function GitHubTokens() {
   // After a change of the tokens the last «Check» is no longer about them.
   const changed = () => {
     status.reload();
+    void refresh(); // F170 (C11): the state of the new repository, at once
     setChecks(null);
   };
   const owner = data?.owner ?? null;

@@ -14,7 +14,8 @@ import { isLang, type Lang } from "./texts/index.ts";
 const MAX_BYTES = 200_000;
 export const MAX_PROJECTS = 100;
 const key = (root: string) => createHash("sha256").update(root).digest("hex").slice(0, 32);
-const within = (child: string, parent: string) => {
+/** `child` is `parent` or inside it. */
+export const within = (child: string, parent: string) => {
   const rel = relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };

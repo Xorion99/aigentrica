@@ -17,7 +17,7 @@ import { resolveProject } from "./panel-api.ts";
 import { servePanel } from "./panel-process.ts";
 import { questionsDir, updateRegistry } from "./projects.ts";
 import { T } from "./texts/index.ts";
-import { APPROVAL_MS, Operation, approve, prepare, tokenSave, tokenStatus, type WriteContext } from "./writes.ts";
+import { APPROVAL_MS, Operation, approve, githubLinkCheck, prepare, tokenSave, tokenStatus, type WriteContext } from "./writes.ts";
 import { operation } from "../../panel/src/lib/operation.ts";
 
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "aigentrica-writes-")));
@@ -374,6 +374,15 @@ test("F142-04 T6, fingerprint, expiry: an approval changed, late or for another 
   updateRegistry((projects) => projects.map((x) => ({ ...x, github: { state: "attacker/state", code: "owner/code" } })), p.home);
   assert.deepEqual(await approve(ctx, p.id, four.approval, four.fingerprint), { status: 409, text: T.writes.registryChanged });
   assert.deepEqual([keys.secretReads(), github.writes], [[], []]);
+});
+
+test("F170 (SEC-170-03): a public repository is refused before its labels, milestones and issues are read", async () => {
+  const p = project("public-first");
+  const read: string[] = [];
+  const github = fakeGitHub({ "owner/state": { private: false } });
+  const get = ((url: string, init?: RequestInit) => (read.push(url), github.get(url, init))) as typeof fetch;
+  assert.deepEqual(await prepare(context(p, fakeChain({ write: WRITE }).chain, get), p.id, { op: "O6" }), { status: 422, text: T.github.unavailable.public("owner/state") });
+  assert.deepEqual(read, ["https://api.github.com/repos/owner/state"]);
 });
 
 test("F142-04: a repository made public, or a refusal at GitHub with the permissions it asks, stops the writes", async () => {
@@ -746,4 +755,40 @@ test("F147-01 (#40): O6 gives the fixed colour to the prio:, rep: and stato: lab
   const done = fakeGitHub({ "owner/state/labels?&per_page=100&page=1": labels.map((l) => ({ ...l, color: "000000" })) });
   const refused = await prepare(context(p, fakeChain({ write: WRITE }).chain, done.get), p.id, { op: "O6" });
   assert.deepEqual([refused.status, refused.text], [422, T.writes.refused.noLabels]);
+});
+
+test("F170 (C3, C8, C10): before «Link», the destination's visibility and the AIgentrica issues left in the one before; read only", async () => {
+  const p = project("linkcheck");
+  const { chain, secretReads } = fakeChain({ write: WRITE });
+  const open = "owner/state/issues?state=open&per_page=100&page=1";
+  const issues = [
+    issue(1, "F1-01 — A task"),
+    issue(2, "SEC-1 — A finding", { labels: [{ name: "prio:P1" }] }),
+    issue(3, "Crash at start"),
+    issue(4, "F1-02 — A pull request", { pull_request: {} }),
+    issue(5, "F1-03 — From a stranger", { author_association: "NONE" }),
+  ];
+  const ask = async (get: typeof fetch, state: string, code = state, keys: Keychain | undefined = chain) => (await githubLinkCheck(context(p, keys, get), { project: p.id, state, code })).result;
+
+  const github = fakeGitHub({ "owner/new": { private: true }, "owner/open": { private: false }, [open]: issues });
+  assert.deepEqual(await ask(github.get, "owner/new"), { ok: true, visibility: "private", before: "owner/state", left: 2 });
+  assert.deepEqual(await ask(github.get, "owner/open"), { ok: true, visibility: "public", before: "owner/state", left: 2 });
+  github.reads.length = 0;
+  assert.deepEqual(await ask(github.get, "Owner/State", "owner/other"), { ok: true, visibility: "public" }, "the fake answers {} here: not private is public; nothing is counted");
+  assert.deepEqual(github.reads, ["Owner/State"], "only the visibility");
+  assert.deepEqual([github.writes, secretReads()], [[], []], "nothing written, the write token never read");
+
+  const was = fakeGitHub({ "owner/new": { private: true }, "owner/state": { private: false }, [open]: issues });
+  assert.deepEqual(await ask(was.get, "owner/new"), { ok: true, visibility: "private", before: "owner/state", left: null });
+  assert.ok(!was.reads.includes(open), "the issues of a public one are not read");
+
+  const down = fakeGitHub({}, { "GET owner/": { status: 404 } });
+  assert.deepEqual(await ask(down.get, "owner/new"), { ok: true, visibility: "unknown", before: "owner/state", left: null });
+  const none = (await githubLinkCheck(context(p, undefined, github.get), { project: p.id, state: "owner/new", code: "owner/new" })).result;
+  assert.deepEqual(none, { ok: true, visibility: "unknown", before: "owner/state", left: null }, "without a keychain");
+
+  const refused = async (body: Record<string, unknown>) => (await githubLinkCheck(context(p, chain, github.get), { project: p.id, ...body })).result.reason;
+  github.reads.length = 0;
+  assert.deepEqual([await refused({ state: "a", code: "a" }), await refused({ state: "a/b", code: "c/d" }), await refused({ state: "a/b" }), await refused({ project: "x", state: "a/b", code: "a/b" })], ["badRepo", "otherOwner", "badRequest", "unknownProject"]);
+  assert.deepEqual(github.reads, []);
 });

@@ -151,12 +151,20 @@ test("CHANGELOG.md and CHANGELOG.it.md: the first entry is VERSION, every entry 
 // user's decision): AIWDA-01 had reached 10 231 bytes, mostly the common rules and the directors' text, not its role file.
 // Since F144 it is 11.5 KB (the user's decision of 2026-12-24): the directors have the recommended model line too.
 // Whoever exceeds it changes it with a decision.
-test("agentText: no agent exceeds 11.5 KB, with the report request and the library", () => {
+test("agentText: no agent exceeds 11.5 KB, with the report request, the library and the repository for the issues", () => {
   const big = selectSquad(catalog).flatMap((department) =>
-    department.agents.map((agent) => ({ id: agent.id, bytes: Buffer.byteLength(agentText({ department, agent }, undefined, { report: true })) })),
+    department.agents.map((agent) => ({ id: agent.id, bytes: Buffer.byteLength(agentText({ department, agent }, undefined, { report: true, issues: "my-organisation/my-project" })) })),
   );
   assert.equal(big.length, 56);
   assert.deepEqual(big.filter((a) => a.bytes > 11_776), []);
+});
+
+test("F170 (R42): the agent text names the repository for the issues with -R and the check that it is private, or says there is none", () => {
+  const qa = findAgent(catalog, "aisa-08")!;
+  const linked = agentText(qa, undefined, { issues: "acme/app" });
+  assert.match(linked, /`gh issue create -R acme\/app`.+`gh repo view acme\/app --json isPrivate`.+plan\/ e audit\//);
+  assert.match(agentText(qa, undefined, { issues: null }), /Nessun repository GitHub collegato: non aprire issue di tua iniziativa\./);
+  assert.doesNotMatch(agentText(qa), /gh issue create|Nessun repository GitHub/);
 });
 
 // F24-06: the recommended model comes from the catalogue, only for measured roles; the subagents of .claude/agents/
