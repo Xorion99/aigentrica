@@ -2,8 +2,12 @@
 // folder imports only node:* and its siblings (launcher.test.ts checks it). The identity a release must carry is here, in
 // the code, never read from configuration, the environment or the package (SEC-150-01).
 
-/** Raised when the launcher's protocol with the package changes; a package declares the lowest one it needs (ADR D7). */
-export const LAUNCHER_CONTRACT = 1;
+/**
+ * Raised when the launcher's protocol with the package changes, and when a fix in this folder must reach the computers
+ * that already have a launcher: a downloaded version replaces its code only with a higher number (2: #89, #120). A package
+ * declares the lowest one it needs (ADR D7).
+ */
+export const LAUNCHER_CONTRACT = 2;
 
 export const PACKAGE = "@aigentrica/mcp";
 export const REGISTRY = "https://registry.npmjs.org/";
@@ -21,6 +25,12 @@ export const MIN_NPM = "11.12.0";
 /** `inactive` of update.json for an older npm: readers recognise it with OLD_NPM. */
 export const oldNpmReason = (version: string) => `npm ${version} is older than ${MIN_NPM}, which the verification needs (Node 24.15 or newer carries it)`;
 export const OLD_NPM = /^npm \S+ is older than /;
+
+/**
+ * #89: up to 2.28.0 a version was refused with these words also when only the home folder went through a symbolic link.
+ * No longer written: found in update.json, that version may be tried again; a package that really differs gets others.
+ */
+export const LINKED_HOME_REFUSAL = "installed package differs from the registry's integrity";
 
 export const RELEASE = {
   repository: "https://github.com/flgisimone/aigentrica",
@@ -49,6 +59,9 @@ export const STOP_GRACE_MS = 5_000;
 
 /** Set in the child's environment: the server knows a launcher runs it and leaves the registry to it. */
 export const LAUNCHER_ENV = "AIGENTRICA_LAUNCHER";
+
+/** The id of the client's initialize when the launcher repeats it to a server that takes over an open session (#90). */
+export const INIT_ID = "aigentrica-launcher-init";
 
 /** The launcher's own flags, taken out before the arguments reach the server. */
 export const NO_AUTO_UPDATE = "--no-auto-update";

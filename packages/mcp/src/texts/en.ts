@@ -328,7 +328,6 @@ export const en: Texts = {
     command: (command: string) => `Server command: ${command}`,
     otherScope: (scope: string, name: string, other: string) =>
       `Warning: AIgentrica is also registered with ${scope}, with a command that may differ. Claude Code uses the registration closest to the project (local, then project, then user). If you do not need it, remove it with: claude mcp remove ${name} --scope ${other}`,
-    legacyRemoved: (scope: string) => `Removed the old «agentrica» registration (${scope}): AIgentrica is the new name of Agentrica.`,
     restart: "Restart Claude Code (or use /mcp) and check with: claude mcp list",
     same: "AIgentrica was already registered in Claude Code with this command: the registration stays as it is.",
     kept: (flags: string) => `Options of the previous registration kept: ${flags}. To remove one: aigentrica-mcp install --drop <name>`,
@@ -1164,7 +1163,6 @@ export const en: Texts = {
     updateNew: (latest: string, v: string) => `${latest} is out (this is ${v}).`,
     registered: (scopes: string) => `Registered in Claude Code (${scopes}); with more than one scope the closest to the project applies.`,
     notRegistered: "AIgentrica is not registered in Claude Code for this folder.",
-    legacy: (scope: string) => `The registration with the old name «agentrica» is still there (${scope}).`,
     configOk: (path: string) => `Configuration ${path} is valid.`,
     /** F166-08 (K11): the repository's .mcp.json. */
     repositoryOptions: (options: string) => `The repository's .mcp.json registers AIgentrica with ${options}: here they take precedence over your common settings.`,

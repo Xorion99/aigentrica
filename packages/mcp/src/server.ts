@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The package's command, `aigentrica-mcp`: it chooses the language, then loads only the module of the command asked for,
 // or the MCP server (mcp-server.ts) without a command (F145: before, every command loaded the server and the MCP SDK).
-import { canUseConfig, configPath, migrateLegacyConfig, readConfig } from "./config.ts";
+import { canUseConfig, configPath, readConfig } from "./config.ts";
 import { registeredLang } from "./project-lang.ts";
 import { chooseLang, isLang, setLang } from "./texts/index.ts";
 
@@ -14,7 +14,6 @@ import { chooseLang, isLang, setLang } from "./texts/index.ts";
   const at = args.findIndex((arg) => arg === "--lang" || arg.startsWith("--lang="));
   const value = at === -1 ? undefined : args[at]!.includes("=") ? args[at]!.slice("--lang=".length) : args[at + 1];
   const flag = isLang(value) ? value : undefined;
-  migrateLegacyConfig();
   const file = configPath();
   const read = canUseConfig(file) ? readConfig(file) : undefined;
   const isServer = args.length === 0 || args[0]!.startsWith("-");

@@ -216,16 +216,6 @@ test("add with AIgentrica also registered in a project: it registers and warns w
   assert.ok(!single.output().includes("Attenzione"));
 });
 
-test("rename (F54): the «agentrica» entry in the same scope is removed, in another it is reported", async () => {
-  const { deps, calls, output } = fake("darwin");
-  deps.registered = (name) => (name === "agentrica" ? ["user", "project"] : ["user"]);
-  assert.equal(await runSetup("add", [], deps), 0);
-  assert.deepEqual(calls.at(-1), ["claude", "mcp", "remove", "agentrica", "--scope", "user"]);
-  assert.match(output(), /Tolta la vecchia registrazione «agentrica» \(ambito user/);
-  assert.match(output(), /claude mcp remove agentrica --scope project/);
-  assert.ok(!calls.some((c) => c.includes("agentrica") && c.includes("project")), "the project's .mcp.json is not touched");
-});
-
 const ROOT = "/opt/homebrew/lib/node_modules";
 const START = "/casa/.aigentrica/launcher/start.mjs";
 /** install with a fake launcher: what it was given and what it answers. */

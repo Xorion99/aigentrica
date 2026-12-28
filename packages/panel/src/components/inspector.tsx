@@ -766,7 +766,7 @@ export function InspectorSheet() {
   const view = state && inspecting ? shown(state, inspecting, catalog, plan) : null;
   return (
     <Sheet open={asked !== null} onOpenChange={(open) => !open && closeInspect()}>
-      <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl" initialFocus={title}>
+      <SheetContent side="right" className="w-full gap-0 sm:max-w-xl" initialFocus={title}>
         <SheetHeader className="border-b" data-dept={view?.dept}>
           <SheetTitle ref={title} tabIndex={-1} className="flex flex-wrap items-center gap-2 pr-8 text-headline-md outline-none">
             {view ? view.title : inspecting ? <span className="font-mono">{inspecting.id}</span> : null}

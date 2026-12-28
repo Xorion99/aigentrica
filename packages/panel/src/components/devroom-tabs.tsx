@@ -153,7 +153,7 @@ export function DevRoomColumn() {
             <TabsTrigger value="questions" id={QUESTIONS_TAB} className={tab} aria-label={asked.length > 0 ? t.devroom.questionsOpen(asked.length) : undefined}>
               <span className="@max-[21.25rem]:hidden">{t.devroom.questions}</span>
               <span className="@min-[21.25rem]:hidden">{t.devroom.questionsShort}</span>
-              {/* A new key: the number enters again when it changes (R36). */}
+              {/* The space keeps the words apart, as in the tab's name (2.5.3). A new key: the number enters again when it changes (R36). */}{" "}
               {asked.length > 0 && (
                 <Badge key={asked.length} className="h-4.5 min-w-4.5 bg-warn px-1 text-background tabular-nums animate-in zoom-in-50">
                   {asked.length}

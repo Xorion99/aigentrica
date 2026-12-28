@@ -171,7 +171,6 @@ test("F140-06 sessionPanel: calls and reports in the history, questions only thr
     const asked = panel.ask(question, new AbortController().signal, { kind: "design", expiresAt: new Date(Date.now() + 60_000) });
     assert.equal(await answerFile(home, "B", "ok"), "Quale strada?");
     assert.deepEqual(await asked, { choices: ["B"], note: "ok" });
-    await history.flush();
     const past = projectHistory(project, home).session(session)!;
     assert.deepEqual(past.activity.map((a) => [a.id, a.taskId, a.report]), [["AISA-02", "F99-01", "Esito: fatto."]]);
     assert.deepEqual(past.questions.map((q) => [q.question, q.answer?.choices]), [["Quale strada?", ["B"]]]);

@@ -2,6 +2,27 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.28.1 — 2026-12-28
+
+### Cambiato
+- Tolta la compatibilità con il vecchio nome, Agentrica (fino alla 0.22.0): AIgentrica non copia più `~/.agentrica/config.json` e non cerca né toglie la registrazione `agentrica`. Se arrivi da una di quelle versioni, il README ha i passi da fare a mano. F173.
+
+### Corretto
+- **L'aggiornamento automatico funziona di nuovo se la cartella personale passa da un collegamento simbolico.** Ogni versione nuova era rifiutata. In quel caso la correzione non può arrivare da sola: esegui una volta `npx -y @aigentrica/mcp@latest install`, poi gli aggiornamenti tornano automatici. Un pacchetto diverso da quello del registro resta rifiutato. F173.
+- `aigentrica-mcp update --help` mostra l'aiuto invece di eseguire l'aggiornamento. Un'opzione sconosciuta o un argomento in più è un errore e non cambia niente. F173.
+- `aigentrica-mcp` come dipendenza di un progetto usa la versione del progetto, non più quella in uso sul computer. Il comando globale non cambia. F173.
+- Dopo un cambio di versione a sessione aperta, un agente caricato prima può mandare il suo resoconto. F173.
+- Un resoconto mandato appena prima di chiudere la sessione resta sempre nella cronologia. F173.
+- Nel pannello un resoconto non compare più dopo la chiamata dell'agente successivo quando hanno la stessa ora. F173.
+- Nella Dev Room una domanda nuova è annunciata una volta sola al lettore di schermo; dopo una risposta è annunciata la successiva. F173.
+- Quando si apre lo Studio Design il fuoco resta al suo interno, e il suggerimento del progetto non copre più i Livelli. F173.
+- I pulsanti primari e quelli rossi mantengono il contrasto al passaggio del mouse, nei due temi. F173.
+- Sul telefono «Serve da te» usa tutta la larghezza, e il menu la sua. F173.
+- Nel Kanban le colonne hanno il livello di titolo giusto e, raggruppate per reparto, nomi propri. F173.
+- Con il browser allo zoom 200% la Dev Room scorre e il terminale mantiene la sua altezza anche con una domanda aperta, e lo Studio Design mantiene i pulsanti dello zoom. F173.
+- Se la connessione condivisa fra le pagine del pannello non parte, un terminale già chiesto si apre lo stesso. F173.
+- Su Windows l'installatore aspetta qualche secondo prima di dire che la copia di Node di AIgentrica è in uso: Windows può tenere il file ancora per un momento dopo la fine del programma. F173.
+
 ## 2.28.0 — 2026-12-28
 
 ### Nuovo

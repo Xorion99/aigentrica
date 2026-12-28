@@ -43,7 +43,6 @@ test("append: one JSON Lines file per session in ~/.aigentrica/history/<key>/, f
   history.append({ type: "report", id: "AISA-02", report: "Confini rivisti." });
   history.append({ type: "question", qid: "8f6a2c1e-1111-4222-8333-444455556666", header: "Strada", question: "Quale?", options: [{ label: "A", description: "" }], multiple: false });
   history.append({ type: "answer", qid: "8f6a2c1e-1111-4222-8333-444455556666", choices: ["A"], note: "va bene" });
-  await history.flush();
   const [name] = readdirSync(dir);
   assert.match(name!, /^\d{8}T\d{6}Z-[0-9a-f]{8}\.jsonl$/);
   // Windows has no POSIX permission bits, as in config.test.ts.
@@ -88,7 +87,6 @@ test("session(id): only listed sessions of this project, never the current one, 
   writeFileSync(join(other, "20261201T100000Z-bbbbbbbb.jsonl"), line({ type: "call", agent, task: "Altro progetto" }));
   const history = openHistory(root, home);
   history.append({ type: "call", agent, task: "Adesso" });
-  await history.flush();
   assert.deepEqual(history.sessions(), [], "the current session and other projects are not listed");
   assert.equal(history.session("20261201T100000Z-bbbbbbbb"), null);
   assert.equal(history.session(`../${projectKey(join(temp, "altro"))}/20261201T100000Z-bbbbbbbb`), null);
@@ -180,7 +178,6 @@ test("a write that fails does not throw and does not stop the session (PRIV-HIST
   writeFileSync(blocked, "un file al posto della cartella");
   const history = openHistory(root, blocked);
   history.append({ type: "call", agent, task: "x" });
-  await history.flush();
   assert.deepEqual(history.sessions(), []);
 });
 
@@ -190,9 +187,7 @@ test("lastTaskId (F87-01): the last task_id of the most recent session that has 
   const older = openHistory(root, home, new Date("2026-12-01T10:00:00Z"));
   older.append({ type: "call", agent, task: "Prima", taskId: "F1-01" });
   older.append({ type: "call", agent, task: "Poi", taskId: "F2-03" });
-  await older.flush();
   const newer = openHistory(root, home, new Date("2026-12-02T10:00:00Z"));
   newer.append({ type: "call", agent, task: "Senza task" });
-  await newer.flush();
   assert.equal(lastTaskId(root, home), "F2-03", "a newer session without task_id leaves the older one");
 });

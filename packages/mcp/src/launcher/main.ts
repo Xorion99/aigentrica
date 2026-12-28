@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { parseArgs } from "node:util";
 import { Bridge, processSpawner, type Message } from "./bridge.ts";
 import { CHECK_EVERY_MS, LAUNCHER_CONTRACT, LAUNCHER_ENV, MAX_WAIT_HOURS, NO_AUTO_UPDATE, NO_UPDATE_CHECK, REREAD_MS, WAIT_HOURS } from "./contract.ts";
 import { clearStarts, launcherPaths, logLine, markInUse, readState, serverScript, slowStart, unmarkInUse, updateState, versionDir, versionProblem, type LauncherPaths, type UpdateState } from "./files.ts";
@@ -64,6 +65,25 @@ export function usableVersion(paths: LauncherPaths, state: UpdateState, below?: 
  */
 export const startVersion = (paths: LauncherPaths, state = readState(paths)) => usableVersion(paths, state) ?? usableVersion(paths, state, undefined, undefined, true);
 
+const UPDATE_USAGE = `Usage: aigentrica-mcp update
+
+Checks the npm registry now and installs the newest version of AIgentrica, if there is one. It skips the wait after
+publication, never the verification of the package, and works with the automatic update off too.
+
+  -h, --help          shows this text and changes nothing
+  --no-update-check   does not contact the registry, so nothing is installed
+`;
+
+/** #120: what `update` answers without starting the cycle, for the help or wrong arguments; undefined: it can start. */
+export function updateAnswer(args: readonly string[]): { code: number; text: string } | undefined {
+  try {
+    const options = { help: { type: "boolean", short: "h" }, lang: { type: "string" }, [NO_AUTO_UPDATE.slice(2)]: { type: "boolean" }, [NO_UPDATE_CHECK.slice(2)]: { type: "boolean" } } as const;
+    return parseArgs({ args: [...args], options }).values.help ? { code: 0, text: UPDATE_USAGE } : undefined;
+  } catch (error) {
+    return { code: 1, text: `aigentrica: ${(error as Error).message}\n\n${UPDATE_USAGE}` };
+  }
+}
+
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const home = homedir();
   const paths = launcherPaths(home);
@@ -86,6 +106,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   const command = argv[0] !== undefined && !argv[0].startsWith("-") ? argv[0] : undefined;
 
   if (command === "update") {
+    const answer = updateAnswer(argv.slice(1));
+    if (answer) {
+      process[answer.code === 0 ? "stdout" : "stderr"].write(answer.text);
+      process.exit(answer.code);
+    }
     // «Update now»: skips the 6 hours and the wait, never the verification (SEC-150-05); also with the automatic update off.
     const result = settings.updateCheck ? await cycle(true, true) : { message: "update check off (--no-update-check or updateCheck false)" };
     process.stdout.write(`${result.message}\n`);

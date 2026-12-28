@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { post } from "@/lib/api";
+import { focusViewTitle, sheetInAddress } from "@/lib/focus";
 import { t } from "@/lib/i18n";
 import { preparation, prepare } from "@/lib/preparation";
 import { href, navigate, newProjectHref } from "@/lib/route";
@@ -33,10 +34,9 @@ function opener(from: HTMLElement | null): HTMLElement | null {
 }
 
 /** A151-06: the title of the view opened after the addition takes the focus, also from Operations to another project's. */
-function focusViewTitle(): void {
-  const focus = () => document.getElementById("view-title")?.focus();
+function focusNextTitle(): void {
   // ponytail: the new view renders after the hashchange, sometimes inside a view transition; a frame later it is there.
-  window.addEventListener("hashchange", () => requestAnimationFrame(() => requestAnimationFrame(focus)), { once: true });
+  window.addEventListener("hashchange", () => requestAnimationFrame(() => requestAnimationFrame(focusViewTitle)), { once: true });
 }
 
 function folderTexts(found: Found | null): { title: string; text: string } {
@@ -219,9 +219,9 @@ export function AddProjectDialog() {
     closeAddProject();
     if (name) toast(t.ws.added(name));
     void refresh();
-    if (id === project) document.getElementById("view-title")?.focus();
+    if (id === project) focusViewTitle();
     else {
-      focusViewTitle();
+      focusNextTitle();
       navigate(href("overview", "", { project: id }));
     }
   };
@@ -264,7 +264,7 @@ export function AddProjectDialog() {
       <DialogContent
         className="sm:max-w-lg"
         initialFocus={() => (tab === "new" ? document.getElementById("new-project-name") : input.current)}
-        finalFocus={() => (leaving.current === "view" ? false : opener(addFrom))}
+        finalFocus={() => (leaving.current === "view" || sheetInAddress() ? false : opener(addFrom))}
       >
         <DialogHeader>
           <DialogTitle ref={title} tabIndex={-1} className="outline-none">

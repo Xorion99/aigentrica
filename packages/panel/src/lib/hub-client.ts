@@ -1,10 +1,11 @@
 // F158-09: the page's side of the hub: the messages it listens to, the opening of a terminal, the notice of an opening.
-import { browserEnv, createHub, type FromHub, type OpenTerminal, type Port, type ToHub } from "@/lib/hub";
+import { browserEnv, createHub, type FromHub, type OpenTerminal, type Port, type ToHub } from "./hub.ts";
 
 type Kind = FromHub["t"];
 type Message<K extends Kind> = Extract<FromHub, { t: K }>;
 const listeners = new Map<Kind, Set<(message: never) => void>>();
-const answers = new Map<number, (reply: Message<"opened">) => void>();
+/** The terminals asked for and not answered yet: the request, to send it again if the worker does not load (#104). */
+const waiting = new Map<number, { message: ToHub; resolve: (reply: Message<"opened">) => void }>();
 let port: MessagePort | null = null;
 let heard = false;
 let next = 1;
@@ -12,18 +13,21 @@ let next = 1;
 function receive({ data }: MessageEvent<FromHub>): void {
   heard = true;
   if (data.t === "opened") {
-    answers.get(data.n)?.(data);
-    answers.delete(data.n);
+    waiting.get(data.n)?.resolve(data);
+    waiting.delete(data.n);
   }
   listeners.get(data.t)?.forEach((listener) => listener(data as never));
 }
 
-/** The hub is told of the page only once the page holds its lock: asked first, the hub would believe the page closed. */
-function join(to: MessagePort): void {
+/**
+ * The hub is told of the page only once the page holds its lock: asked first, the hub would believe the page closed.
+ * `again`: what the hub before this one never received.
+ */
+function join(to: MessagePort, again: readonly ToHub[] = []): void {
   port = to;
   to.onmessage = receive;
   const lock = `aigentrica-page-${crypto.randomUUID()}`;
-  const hello = () => to.postMessage({ t: "hello", lock } satisfies ToHub);
+  const hello = () => [{ t: "hello", lock } satisfies ToHub, ...again].forEach((message) => to.postMessage(message));
   if (!navigator.locks) return hello();
   void navigator.locks.request(lock, () => {
     hello();
@@ -34,7 +38,10 @@ function join(to: MessagePort): void {
 function here(): void {
   const { port1, port2 } = new MessageChannel();
   createHub(browserEnv)(port1 as unknown as Port);
-  join(port2);
+  join(
+    port2,
+    [...waiting.values()].map(({ message }) => message),
+  );
 }
 
 function start(): void {
@@ -62,8 +69,9 @@ export function openTerm(key: string, body: OpenTerminal): Promise<Message<"open
   start();
   const n = next++;
   return new Promise((resolve) => {
-    answers.set(n, resolve);
-    send({ t: "open", n, key, body });
+    const message: ToHub = { t: "open", n, key, body };
+    waiting.set(n, { message, resolve });
+    send(message);
   });
 }
 

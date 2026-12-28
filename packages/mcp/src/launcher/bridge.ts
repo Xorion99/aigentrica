@@ -5,7 +5,7 @@
 // one that falls in its first minute gives way to the previous one.
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { LAUNCHER_CONTRACT, LAUNCHER_ENV, PREPARE_TIMEOUT_MS, READY_MAX_MS, ROLLBACK_WINDOW_MS, STOP_GRACE_MS } from "./contract.ts";
+import { INIT_ID, LAUNCHER_CONTRACT, LAUNCHER_ENV, PREPARE_TIMEOUT_MS, READY_MAX_MS, ROLLBACK_WINDOW_MS, STOP_GRACE_MS } from "./contract.ts";
 
 export type Message = Record<string, unknown>;
 type Id = string | number;
@@ -54,7 +54,6 @@ interface Child {
   timer?: NodeJS.Timeout;
 }
 
-const INIT_ID = "aigentrica-launcher-init";
 const TOOLS_ID = "aigentrica-launcher-tools";
 const LIST_CHANGED = ["notifications/tools/list_changed", "notifications/prompts/list_changed"];
 const MAX_RESTARTS = 3;

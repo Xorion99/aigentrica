@@ -635,3 +635,14 @@ test("F168 (R63): the selector counts the questions of the other projects and of
   assert.equal(waitingElsewhere(panel, ""), 7, "the Workspace: all of them");
   assert.equal(waitingElsewhere(null, "a"), 0);
 });
+
+test("#88: with calls in the same millisecond, a report stays before the call of the agent that came next", () => {
+  const time = "2026-12-01T10:00:00.000Z";
+  const at = (id: string, report?: string) => ({ ...call(id, 1), time, ...(report ? { report, reportedAt: time } : {}) });
+  // The most recent first, as the server gives them.
+  const activity = [at("AISA-08"), at("AISA-05", "done"), at("AISA-01", "go")];
+  const asked = { ...question, askedAt: time };
+  const order = ["AISA-01 task", "AISA-01 report", "AISA-05 task", "AISA-05 report", "AISA-08 task", "AISA-08 question"];
+  assert.deepEqual(conversation({ activity, questions: [asked] }).map((m) => `${m.call!.id} ${m.kind}`), order);
+  assert.deepEqual(events({ activity, questions: [asked] }).map((e) => `${e.call!.id} ${e.kind.replace("call", "task")}`), order.toReversed());
+});
