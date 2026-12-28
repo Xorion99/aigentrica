@@ -1,5 +1,5 @@
-// The approved writes on GitHub (F142-04): the closed list O1–O10 of aigentrica-state plan/142-scritture-approvate.md
-// («Operazioni (F142-01)»), prepared and executed by the panel only.
+// The approved writes on GitHub (F142-04): the closed list O1–O13 of aigentrica-state plan/142-scritture-approvate.md
+// («Operazioni (F142-01)») and, for the findings, docs/f172-contratto.md §6; prepared and executed by the panel only.
 // - The arguments are ids only (T9): the text written on GitHub comes from plan/, audit/ and fixed names, written here,
 //   never from the request. Only title, state, priority, department, milestone and a link; never comments, assignees,
 //   deletions of issues, renames or another repository.
@@ -18,10 +18,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { agentIds } from "./catalog.ts";
 import { daysLeft, expiryOf, keychain, ownerName, saveToken, slotFor, slotOf, TOKEN, tokenFor, verifyRegistry, WRITE_READ_MS, type Keychain, type Slot, type Tool } from "./credentials.ts";
-import { allowed, API, client, configured, EVIDENCE, HEADERS, MAX_CALLS, openDependencies, pages, PHASE_ID, PRIORITIES, remember, TASK_ID, title, Unavailable, withRecent, withRecentDependencies } from "./github.ts";
-import { readAuditFinding, readFileLink, readState } from "./project.ts";
+import { allowed, API, client, configured, EVIDENCE, findingIssue, HEADERS, isOwn, MAX_CALLS, MAX_FINDING_CALLS, openDependencies, pages, PHASE_ID, PRIORITIES, remember, TASK_ID, title, Unavailable, withRecent, withRecentDependencies } from "./github.ts";
+import { titleHasId } from "./findings.ts";
+import { OPEN_CHALLENGE, readAuditFinding, readFileLink, readFindings, readState, type FileLink, type Finding } from "./project.ts";
 import { isRepo, linkGitHub, ownerOf, readRegistry, tokenExpiry, tokenLink, TOKEN_DAYS, WRITE_TOKEN_DAYS } from "./projects.ts";
-import { isClosedTask, missingDependencies, TASK_STATES, taskState, type PlanPhase, type Task, type TaskState } from "./state.ts";
+import { isClosedTask, missingDependencies, TASK_STATES, taskState, type FindingIssue, type PlanPhase, type Task, type TaskState } from "./state.ts";
 import { lang, T } from "./texts/index.ts";
 
 /** How long an approval prepared and not approved stays valid. */
@@ -42,19 +43,28 @@ const colourOf = (name: string) => (name in COLOURS ? COLOURS[name as keyof type
 const CONTROL = /[\p{Cc}\p{Cf}]/u;
 const TASK = z.string().regex(/^F\d{1,4}-\d{1,4}$/);
 const PHASE = z.string().regex(/^F\d{1,4}$/);
+const LINK = z.string().max(500).regex(/^https:\/\/github\.com\/[^\s)>\]]+$/);
+/** A finding's id, and where it is: a phase, a file of audit/ or, for O13, its folder; only compared with what is read. */
+const FINDING = z.string().min(1).max(100);
+const SOURCE = z.string().min(1).max(300);
 
 /** The closed list (F142-01): one shape per operation, no other field (T9). */
 export const Operation = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("O1"), task: TASK }),
   z.strictObject({ op: z.literal("O2"), task: TASK, state: z.enum(OPEN_STATES) }),
-  z.strictObject({ op: z.literal("O3"), task: TASK, evidence: z.string().max(500).regex(/^https:\/\/github\.com\/[^\s)>\]]+$/) }),
+  z.strictObject({ op: z.literal("O3"), task: TASK, evidence: LINK }),
   z.strictObject({ op: z.literal("O4"), task: TASK }),
   z.strictObject({ op: z.literal("O5"), task: TASK }),
   z.strictObject({ op: z.literal("O6") }),
   z.strictObject({ op: z.literal("O7"), phase: PHASE }),
   z.strictObject({ op: z.literal("O8"), phase: PHASE }),
   z.strictObject({ op: z.literal("O9"), phase: PHASE }),
-  z.strictObject({ op: z.literal("O10"), source: z.string().max(300), finding: z.string().min(1).max(100) }),
+  z.strictObject({ op: z.literal("O10"), source: SOURCE, finding: FINDING }),
+  z
+    .strictObject({ op: z.literal("O11"), source: SOURCE, finding: FINDING, reason: z.enum(["completed", "not_planned", "duplicate"]), evidence: LINK.optional(), original: FINDING.optional() })
+    .refine((o) => (o.evidence !== undefined) === (o.reason === "completed") && (o.original !== undefined) === (o.reason === "duplicate")),
+  z.strictObject({ op: z.literal("O12"), source: SOURCE, finding: FINDING }),
+  z.strictObject({ op: z.literal("O13"), source: SOURCE }),
 ]);
 export type Operation = z.infer<typeof Operation>;
 
@@ -80,6 +90,8 @@ interface Snapshot {
   /** F171 (C5): the ids blocking each open issue with a milestone; read for O8 only. */
   dependencies: Map<number, string[]>;
   issues: { number: number; dbId: number; title: string; open: boolean; labels: string[]; milestone: number | null }[];
+  /** F172: those without a milestone, for the findings. */
+  findings: FindingIssue[];
 }
 
 interface Pending {
@@ -132,6 +144,8 @@ async function settled(ctx: WriteContext, root: string, state: string): Promise<
 /** What GitHub confirmed of a write, kept for the reads of the next minute (github.ts, `remember`). */
 async function confirmed(p: Pending, method: string, path: string, body: Record<string, unknown> | undefined, response: Response): Promise<Json> {
   const made = obj(await response.json().catch(() => null));
+  // F172 (contract §6): the issue of a finding just closed or reopened, which the lists show late as well.
+  if (method === "PATCH" && body?.state !== undefined && !made.milestone && Number.isInteger(made.number)) remember(p.root, p.state, { kind: "issues", item: made });
   if (method !== "POST") return made;
   const [, blocked] = /^issues\/(\d+)\/dependencies\/blocked_by$/.exec(path) ?? [];
   if (blocked) remember(p.root, p.state, { kind: "dependency", issue: Number(blocked), blocker: Number(body?.issue_id) });
@@ -156,7 +170,7 @@ async function snapshot(root: string, state: string, secret: string, get: typeof
   if (obj(await call(state)).private !== true) throw new Unavailable("public");
   const [labels, listed, listedIssues] = await Promise.all([pages(call, `${state}/labels?`), pages(call, `${state}/milestones?state=all`), pages(call, `${state}/issues?state=all`)]);
   const milestones = withRecent(root, state, "milestones", listed);
-  const issues = withRecent(root, state, "issues", listedIssues);
+  const issues = withRecent(root, state, "issues", listedIssues).filter((i) => !("pull_request" in i) && allowed(i));
   return {
     dependencies: withDependencies ? withRecentDependencies(root, state, await openDependencies(call, state), issues) : new Map(),
     labels: labels.map((l) => title(l.name)),
@@ -165,21 +179,20 @@ async function snapshot(root: string, state: string, secret: string, get: typeof
       const id = PHASE_ID.exec(title(m.title))?.[1];
       return id ? [{ number: Number(m.number), id, open: m.state !== "closed" }] : [];
     }),
-    issues: issues
-      .filter((i) => !("pull_request" in i) && allowed(i))
-      .map((i) => ({
-        number: Number(i.number),
-        dbId: Number(i.id),
-        title: title(i.title),
-        open: i.state !== "closed",
-        labels: list(i.labels).map((l) => title(l.name)),
-        milestone: typeof obj(i.milestone).number === "number" ? (obj(i.milestone).number as number) : null,
-      })),
+    issues: issues.map((i) => ({
+      number: Number(i.number),
+      dbId: Number(i.id),
+      title: title(i.title),
+      open: i.state !== "closed",
+      labels: list(i.labels).map((l) => title(l.name)),
+      milestone: typeof obj(i.milestone).number === "number" ? (obj(i.milestone).number as number) : null,
+    })),
+    findings: issues.filter((i) => !i.milestone).map(findingIssue),
   };
 }
 
 /** The issue whose title starts with `id` and the separator, as the reader and the title of O1 and O10 write it. */
-const issueOf = (s: Snapshot, id: string) => s.issues.find((i) => i.title === id || new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*[—–:-]\\s`).test(i.title));
+const issueOf = (s: Snapshot, id: string) => s.issues.find((i) => titleHasId(i.title, id));
 const milestoneOf = (s: Snapshot, phase: string) => s.milestones.find((m) => m.id === phase);
 const stateLabels = (labels: readonly string[]) => labels.filter((l) => l.startsWith("stato:"));
 /** The repository's own label for a state, in either language, or the server's word for it. */
@@ -229,6 +242,8 @@ interface Texts {
   issue?: string;
   /** `left`: the open rows over MAX_ROWS, for the next approval. */
   counts?: { tasks: number; dependencies: number; labels: number; left: number };
+  /** O13: the same for the findings. */
+  findings?: { findings: number; labels: number; left: number };
   /** On the link to the phase file (C3), and the rows left for the next approval. */
   warnings: string[];
 }
@@ -268,13 +283,18 @@ async function phaseTexts(root: string, phase: PlanPhase, repos: Repos): Promise
   const w = T.writes.link;
   const file = phase.file && `plan/${phase.file}`;
   const link = file ? await readFileLink(root, file) : null;
-  const linked = link && [repos.state, repos.code].some((r) => r.toLowerCase() === link.repo.toLowerCase());
   return {
     description: [goalText(phase.detail?.goal ?? ""), link?.url].filter(Boolean).join("\n\n"),
     issue: link ? w.issue(phase.id, link.url) : undefined,
-    // SEC-171-04: `origin` is git's configuration, not the registry's.
-    warnings: !file ? [] : !link ? [w.none] : [...(linked ? [] : [w.elsewhere(link.repo)]), ...(link.published ? [] : [w.unpublished(file)])],
+    warnings: !file ? [] : !link ? [w.none] : linkWarnings(link, file, repos),
   };
+}
+
+/** What the approval says of a link: SEC-171-04, `origin` is git's configuration, not the registry's; and a file not pushed. */
+function linkWarnings(link: FileLink, file: string, repos: Repos): string[] {
+  const w = T.writes.link;
+  const linked = [repos.state, repos.code].some((r) => r.toLowerCase() === link.repo.toLowerCase());
+  return [...(linked ? [] : [w.elsewhere(link.repo)]), ...(link.published ? [] : [w.unpublished(file)])];
 }
 
 function openIssue(s: Snapshot, id: string): Refusal | Snapshot["issues"][number] {
@@ -488,20 +508,145 @@ function closeMilestone(s: Snapshot, { phase }: Of<"O9">): Refusal | Built {
   return one([{ method: "PATCH", path: `milestones/${milestone.number}`, body: { state: "closed" } }], T.writes.line.closeMilestone(phase));
 }
 
-/** O10: the issue of an audit finding, with the link to its file. */
-async function findingIssue(root: string, s: Snapshot, { source, finding: id }: Of<"O10">): Promise<Refusal | Built> {
+/** The findings as the panel shows them (F172), with the issues of this read. */
+async function findingRows(root: string, s: Snapshot, repos: Repos): Promise<Refusal | Finding[]> {
+  // Past this limit the panel reads the states from the files: a write on what it does not show is refused (contract §4).
+  if (s.findings.length > MAX_FINDING_CALLS * 100) return refuse(422, T.github.findings.unavailable.budget(MAX_FINDING_CALLS * 100));
+  return readFindings(root, { phases: readState(root).phases, findings: { repository: repos.state, own: await isOwn(root, repos.state), issues: s.findings } }).findings;
+}
+
+const isIn = (finding: Finding, source: string) => finding.source === source || finding.phases?.includes(source) === true;
+
+/** One finding and all of them, or why it cannot be written: not there, or not matched with one issue. */
+async function findingOf(root: string, s: Snapshot, repos: Repos, { source, finding: id }: { source: string; finding: string }): Promise<Refusal | { finding: Finding; all: Finding[] }> {
+  const all = await findingRows(root, s, repos);
+  if (isRefusal(all)) return all;
+  const finding = all.find((f) => f.id === id && isIn(f, source));
+  if (!finding) return refuse(422, T.writes.refused.noFinding(id));
+  return finding.unmatched ? refuse(422, T.writes.refused.unmatched[finding.unmatched](id)) : { finding, all };
+}
+
+/** The title of a finding's issue: an audit's as written; a phase's is its first sentence, cut at a whole word (contract §6). */
+function findingTitle({ id, title: text, source }: Finding): string {
+  if (source.includes("/")) return `${id} — ${text}`;
+  const plain = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replaceAll("**", "");
+  // A full stop ends the sentence only before a capital letter or a mark: «es. uno» goes on.
+  const name = `${id} — ${(/^.+?(?=[.!?]\s+[\p{Lu}`«"([])/u.exec(plain)?.[0] ?? plain).replace(/[.:]\s*$/, "")}`;
+  return name.length <= MAX_GITHUB_TITLE ? name : `${name.slice(0, MAX_GITHUB_TITLE - 1).replace(/\s+\S*$/, "")}…`;
+}
+
+/** The address of the file a finding is written in, with the notices on the link; null without a GitHub `origin`. */
+async function findingLink(root: string, source: string, repos: Repos): Promise<{ url: string; warnings: string[] } | null> {
+  const phase = source.includes("/") ? undefined : readState(root).phases.find((p) => p.id === source);
+  const file = phase ? `plan/${phase.file}` : `audit/${source}`;
+  const link = CONTROL.test(file) ? null : await readFileLink(root, file);
+  return link && { url: link.url, warnings: linkWarnings(link, file, repos) };
+}
+
+/** The issue of one finding, without a link yet, or why it has none. */
+function issueForFinding(finding: Finding): Refusal | { title: string; labels: string[] } {
   const r = T.writes.refused;
-  const finding = await readAuditFinding(root, source, id);
-  if (!finding) return refuse(422, r.noFinding(id));
-  if (issueOf(s, id)) return refuse(422, r.onGitHub(id));
-  if (!/^P[0-3]$/.test(finding.priority)) return refuse(422, r.priority(id, finding.priority));
-  const found = await readFileLink(root, `audit/${source}`);
-  if (!found) return refuse(422, r.noOrigin);
-  const name = `${id} — ${finding.title}`;
-  if (!clean(name) || CONTROL.test(source)) return refuse(422, r.title(id));
-  const link = found.url;
-  const labels = [`prio:${finding.priority}`, ...(finding.department ? [`rep:${finding.department}`] : [])];
-  return after(newLabels(s, labels), one([{ method: "POST", path: "issues", body: { title: name, labels, body: link } }], T.writes.line.finding(name, labels.join(", "), link)));
+  if (!/^P[0-3]$/.test(finding.priority)) return refuse(422, r.priority(finding.id, finding.priority));
+  const name = findingTitle(finding);
+  if (!clean(name)) return refuse(422, r.title(finding.id));
+  return { title: name, labels: [`prio:${finding.priority}`, ...(finding.department ? [`rep:${finding.department}`] : [])] };
+}
+
+/** O10: the issue of an open finding, with the link to its file. */
+async function newFinding(root: string, s: Snapshot, op: Of<"O10">, repos: Repos): Promise<Refusal | Built> {
+  const r = T.writes.refused;
+  const found = await findingOf(root, s, repos, op);
+  if (isRefusal(found)) return found;
+  const { finding } = found;
+  if (finding.onGitHub || issueOf(s, finding.id)) return refuse(422, r.onGitHub(finding.id));
+  if (finding.state !== "open") return refuse(422, r.closedFinding(finding.id));
+  const made = issueForFinding(finding);
+  if (isRefusal(made)) return made;
+  const link = await findingLink(root, finding.source, repos);
+  if (!link) return refuse(422, r.noOrigin);
+  return { ...after(newLabels(s, made.labels), one([{ method: "POST", path: "issues", body: { ...made, body: link.url } }], T.writes.line.finding(made.title, made.labels.join(", "), link.url))), texts: { warnings: link.warnings } };
+}
+
+/** The issue of a finding to close or reopen, with the line naming the other findings that cite it (contract §6). */
+async function issueOfFinding(root: string, s: Snapshot, op: Of<"O11" | "O12">, repos: Repos) {
+  const found = await findingOf(root, s, repos, op);
+  if (isRefusal(found)) return found;
+  const issue = s.issues.find((i) => i.number === found.finding.onGitHub?.number);
+  if (!issue) return refuse(422, T.writes.refused.notOnGitHub(op.finding));
+  const others = found.all.filter((f) => f.onGitHub?.number === issue.number && f !== found.finding).map((f) => f.id);
+  return { ...found, issue, shared: others.length > 0 ? [T.writes.line.shared(others.length, others.join(", "))] : [] };
+}
+
+/** O11: the issue of a finding closed, with why: `completed` wants the evidence, `duplicate` the original's issue. */
+async function closeFinding(root: string, s: Snapshot, op: Of<"O11">, repos: Repos): Promise<Refusal | Built> {
+  const { refused: r, line } = T.writes;
+  if (op.evidence !== undefined && !EVIDENCE.test(op.evidence)) return refuse(422, r.evidence);
+  const found = await issueOfFinding(root, s, op, repos);
+  if (isRefusal(found)) return found;
+  const { finding, issue, all, shared } = found;
+  if (!issue.open) return refuse(422, r.closed(finding.id));
+  // Contract §1: a finding with an open challenge stays open.
+  const challenged = finding.source.includes("/") && (await readAuditFinding(root, finding.source, finding.id))?.challenges.some((c) => OPEN_CHALLENGE.test(c.status));
+  if (challenged) return refuse(422, r.challenged(finding.id));
+  const close = (body: Record<string, unknown>, text: string, append?: string): Built => ({
+    calls: [{ method: "PATCH", path: `issues/${issue.number}`, body: { state: "closed", state_reason: op.reason, ...body }, ...(append ? { append } : {}) }],
+    lines: [text, ...shared],
+    skipped: [],
+  });
+  if (op.reason === "completed") return close({}, line.done(issue.title, op.evidence!, ""), op.evidence);
+  if (op.reason === "not_planned") return close({}, line.notPlanned(issue.title));
+  const original = all.find((f) => f.id === op.original)?.onGitHub?.number;
+  const target = s.issues.find((i) => i.number === original && i.number !== issue.number);
+  if (!target) return refuse(422, r.original(op.original!));
+  // GitHub wants the id of the original, not its number (REST documentation, read on 2026-12-28).
+  return close({ duplicate_issue_id: target.dbId }, line.duplicate(issue.title, target.title));
+}
+
+/** O12: the issue of a finding open again. */
+async function reopenFinding(root: string, s: Snapshot, op: Of<"O12">, repos: Repos): Promise<Refusal | Built> {
+  const found = await issueOfFinding(root, s, op, repos);
+  if (isRefusal(found)) return found;
+  if (found.issue.open) return refuse(422, T.writes.refused.alreadyOpen(op.finding));
+  return { calls: [{ method: "PATCH", path: `issues/${found.issue.number}`, body: { state: "open" } }], lines: [T.writes.line.reopen(found.issue.title), ...found.shared], skipped: [] };
+}
+
+/** O13: the open findings of a phase or of an audit's folder that have no issue, P0 first, with those left out and why. */
+async function allFindings(root: string, s: Snapshot, { source }: Of<"O13">, repos: Repos): Promise<Refusal | Built> {
+  const { refused: r, line } = T.writes;
+  const all = await findingRows(root, s, repos);
+  if (isRefusal(all)) return all;
+  const open = all.filter((f) => (isIn(f, source) || f.source.startsWith(`${source}/`)) && f.state === "open").sort((a, b) => (a.priority || "P9").localeCompare(b.priority || "P9"));
+  const built: Built = { calls: [], lines: [], skipped: [] };
+  const labels: string[] = [];
+  const warnings = new Set<string>();
+  const links = new Map<string, Awaited<ReturnType<typeof findingLink>>>();
+  let left = 0;
+  for (const finding of open) {
+    const skip = (why: string) => built.skipped.push(line.leftOut(finding.id || findingTitle(finding).slice(3), why));
+    if (!finding.id) skip(r.why.noId);
+    else if (finding.onGitHub || issueOf(s, finding.id)) skip(r.why.present);
+    else if (finding.unmatched) skip(r.why[finding.unmatched]);
+    else if (!/^P[0-3]$/.test(finding.priority)) skip(r.why.noPriority);
+    else if (built.lines.length === MAX_ROWS) left++;
+    else {
+      const made = issueForFinding(finding);
+      if (isRefusal(made)) {
+        skip(r.why.title);
+        continue;
+      }
+      if (!links.has(finding.source)) links.set(finding.source, await findingLink(root, finding.source, repos));
+      const link = links.get(finding.source);
+      if (!link) return refuse(422, r.noOrigin);
+      for (const warning of link.warnings) warnings.add(warning);
+      labels.push(...made.labels);
+      built.calls.push({ method: "POST", path: "issues", body: { ...made, body: link.url } });
+      built.lines.push(line.finding(made.title, made.labels.join(", "), link.url));
+    }
+  }
+  const findings = built.calls.length;
+  if (findings === 0) return refuse(422, [r.noFindings(source), ...built.skipped].join("\n"));
+  const fresh = newLabels(s, labels);
+  return { ...after(fresh, built), texts: { findings: { findings, labels: fresh.calls.length, left }, warnings: [...warnings, ...(left > 0 ? [line.left(MAX_ROWS, left)] : [])] } };
 }
 
 /** The calls and lines of one operation, or why it is refused (F142-01, «Validazioni prima dell'approvazione»). */
@@ -516,7 +661,10 @@ async function build(root: string, s: Snapshot, op: Operation, repos: Repos): Pr
     case "O7": return newMilestone(root, s, op, repos);
     case "O8": return wholePhase(root, s, op, repos);
     case "O9": return closeMilestone(s, op);
-    case "O10": return findingIssue(root, s, op);
+    case "O10": return newFinding(root, s, op, repos);
+    case "O11": return closeFinding(root, s, op, repos);
+    case "O12": return reopenFinding(root, s, op, repos);
+    case "O13": return allFindings(root, s, op, repos);
   }
 }
 
@@ -547,7 +695,8 @@ export async function prepare(ctx: WriteContext, projectId: unknown, raw: unknow
   if (!project) return { status: 404, text: T.panel.unknownProject };
   if (project.missing) return { status: 409, text: T.panel.folderMissing };
   const parsed = Operation.safeParse(raw);
-  if (!parsed.success) return { status: 400, text: w.badOperation };
+  // A link the user typed that is not one of GitHub's: the reason is about the link, not about the operation (F172, A8).
+  if (!parsed.success) return { status: 400, text: parsed.error.issues.every((i) => i.path[0] === "evidence" && i.code === "invalid_format") ? w.refused.evidence : w.badOperation };
   const repos = configured(project.root, ctx.home);
   if (!repos) return { status: 409, text: w.notConfigured };
   const chain = "chain" in ctx ? ctx.chain : keychain();

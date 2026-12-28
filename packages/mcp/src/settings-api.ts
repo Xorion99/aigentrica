@@ -1,4 +1,4 @@
-// The settings of one project (F166-07, at the end) and the panel's «Common settings» (F161-21): GET /api/settings and the two saves, of config.json and new-projects.json.
+// The settings of one project (F166-07 and, for «Agents as subagents», F172-13, at the end) and the panel's «Common settings» (F161-21): GET /api/settings and the two saves, of config.json and new-projects.json.
 // Only the panel's process imports this module: no MCP tool writes the common values or the rules, which become
 // instructions for the agents (R-161-27; settings-api.test.ts checks it). Answers never carry the registered command,
 // only the name and value of the entries it fixes. Contract: aigentrica-state docs/f161-impostazioni.md §2-§4.
@@ -12,9 +12,10 @@ import { historyActive } from "./history.ts";
 import { safeDir, takeLock, writePrivate } from "./local-files.ts";
 import { parentFolder } from "./new-project.ts";
 import { resolveProject } from "./panel-api.ts";
-import { effective, readProjectSettings, SettingsError, settingsProblem, type ProjectSettings, type Source } from "./project-settings.ts";
+import { commonSubagents, effective, readProjectSettings, SettingsError, settingsProblem, type ProjectSettings, type Source } from "./project-settings.ts";
 import { dataDir, readRegistry, registryProblem, setProjectSettings } from "./projects.ts";
 import { squadProblem } from "./prompt.ts";
+import { addSubagents, subagentState, type SubagentState } from "./subagents.ts";
 import { fixedEntries, fixedIn } from "./setup.ts";
 import { choices } from "./switches.ts";
 import { chooseLang, lang, T, type Lang } from "./texts/index.ts";
@@ -98,6 +99,7 @@ const ConfigChanges = z.strictObject({
     history: z.boolean().optional(),
     // SEC-161-17: from the page the terminal is only turned off; back on, only with configure.
     terminal: z.literal(false).optional(),
+    subagents: z.boolean().optional(),
   }),
 });
 
@@ -134,12 +136,17 @@ const CommonValues = z.strictObject({
 });
 type Sent = z.infer<typeof CommonValues>["values"];
 /** Today's behaviour: a value equal to it leaves the key out of the file. */
-const TODAY = { stateRepo: false, subagents: false, reminder: true, stopCheck: true } as const;
+const TODAY: Record<string, unknown> = { stateRepo: false, reminder: true, stopCheck: true };
 
-/** What the file would hold: no empty text nor value equal to today's, the rules with \n and no space at the end. */
-function cleaned(sent: Sent): Common {
+/**
+ * What the file would hold: no empty text nor value equal to today's, the rules with \n and no space at the end. F172-13:
+ * without a choice the subagents follow «Agents as subagents», so what is left out depends on it; a choice already in the
+ * file stays there.
+ */
+function cleaned(home: string, sent: Sent, saved: Common): Common {
+  const chosen = sent.subagents === saved.subagents || sent.subagents !== commonSubagents(home);
   const text = { parent: sent.parent?.trim(), owner: sent.owner?.trim(), rules: sent.rules?.replace(/\r\n?/g, "\n").trimEnd() };
-  const kept = Object.entries({ ...sent, ...text }).filter(([key, value]) => value !== undefined && value !== "" && value !== (TODAY as Record<string, unknown>)[key]);
+  const kept = Object.entries({ ...sent, ...text }).filter(([key, value]) => value !== undefined && value !== "" && (key === "subagents" ? chosen : value !== TODAY[key]));
   return Object.fromEntries(kept) as Common;
 }
 
@@ -170,7 +177,7 @@ export function saveCommon(home: string, sent: unknown, now = new Date(), platfo
     if (!("values" in read) && !("missing" in read)) return refused("newer" in read ? "newer" : "unsafe" in read ? "locked" : "invalid", commonView(home));
     if (fingerprint !== parsed.data.fingerprint) return refused("changed", commonView(home));
     const saved = "values" in read ? read.values : {};
-    const result = checked(home, cleaned(parsed.data.values), saved, platform);
+    const result = checked(home, cleaned(home, parsed.data.values, saved), saved, platform);
     if ("errors" in result) return { status: 422, result };
     const { rules } = result.values;
     // UX-161-06: the date is the rules', not the file's, and only the server writes it.
@@ -200,6 +207,8 @@ export interface ProjectSettingsView {
   /** "" is every agent. */
   agents: EntryView<string>;
   panel: EntryView<boolean>;
+  /** F172-13: «Agents as subagents»; `files` only when it is on. */
+  subagents: EntryView<boolean> & { files: SubagentState | null };
   /** Whether its sessions are recorded, and whether those that follow the common values are. */
   history: { here: boolean; common: boolean };
   /** Why project-settings.json cannot be used: no project has a squad or panel of its own, and nothing is saved over it. */
@@ -215,7 +224,7 @@ function ownSettings(home: string, id: string): ProjectSettings {
   }
 }
 
-/** GET /api/projects/settings: a registered project's language, squad and panel, each with where it comes from. */
+/** GET /api/projects/settings: a registered project's language, squad, panel and «Agents as subagents», each with where it comes from. */
 export function projectSettingsView(home: string, id: unknown): Reply {
   const project = typeof id === "string" ? resolveProject(home, id) : null;
   if (!project) return { status: 404, text: T.panel.unknownProject };
@@ -229,7 +238,7 @@ export function projectSettingsView(home: string, id: unknown): Reply {
   // From the folder above, so what the project itself says does not count.
   const without = effective(home, fixed, dirname(project.root), goodSquad);
   const own = { lang: projects.find((p) => p.id === project.id)?.lang, ...ownSettings(home, project.id) };
-  const entry = <K extends "lang" | "agents" | "panel">(key: K) => {
+  const entry = <K extends "lang" | "agents" | "panel" | "subagents">(key: K) => {
     const at = now[key];
     const above = at.from === "project" && at.project !== project.id ? (projects.find((p) => p.id === at.project)?.name ?? null) : null;
     return { own: own[key] ?? null, value: at.value, from: at.from, above, common: without[key].value };
@@ -237,7 +246,7 @@ export function projectSettingsView(home: string, id: unknown): Reply {
   const { value, common, ...rest } = entry("lang");
   const language = { ...rest, value: chooseLang(undefined, value), common: chooseLang(undefined, common) };
   const history = { here: choices(home, fixed, project.root).history === "on", common: choices(home).history === "on" };
-  const view = { lang: language, agents: entry("agents"), panel: entry("panel"), history, problem: settingsProblem(home) ?? null };
+  const view = { lang: language, agents: entry("agents"), panel: entry("panel"), subagents: { ...entry("subagents"), files: now.subagents.value ? subagentState(home, project.root) : null }, history, problem: settingsProblem(home) ?? null };
   return { status: 200, result: view as ProjectSettingsView };
 }
 
@@ -245,22 +254,45 @@ const OwnChanges = z.strictObject({
   project: z.string().max(100),
   agents: z.string().max(MAX_AGENTS).nullable().optional(),
   panel: z.boolean().nullable().optional(),
+  subagents: z.boolean().nullable().optional(),
 });
 
-/** POST /api/projects/settings: the project's own squad or panel, null to follow the common value again (R3). */
+/** POST /api/projects/settings: the project's own squad, panel or «Agents as subagents», null to follow the common value again (R3). */
 export function saveProjectSettings(home: string, sent: unknown): Reply {
   const parsed = OwnChanges.safeParse(sent);
   if (!parsed.success) return bad();
-  const { project: id, agents, panel } = parsed.data;
+  const { project: id, agents, panel, subagents } = parsed.data;
   if (!resolveProject(home, id)) return { status: 404, text: T.panel.unknownProject };
   const squad = agents ? squadProblem(loadCatalog(lang), agents) : undefined;
   if (squad) return { status: 422, result: { errors: { agents: squad } } };
   try {
-    setProjectSettings(home, id, { ...(agents === undefined ? {} : { agents: agents && agents.trim() }), ...(panel === undefined ? {} : { panel }) });
+    setProjectSettings(home, id, { ...(agents === undefined ? {} : { agents: agents && agents.trim() }), ...(panel === undefined ? {} : { panel }), ...(subagents === undefined ? {} : { subagents }) });
   } catch (error) {
     const problem = error instanceof SettingsError ? error.message : registryProblem(error);
     if (problem === undefined) throw error;
     return { status: 409, text: problem };
   }
   return projectSettingsView(home, id);
+}
+
+const SubagentsAdd = z.strictObject({ project: z.string().max(100) });
+export interface SubagentsAdded {
+  added: number;
+  /** The files that were missing when the copy started. */
+  total: number;
+  /** Why some were not copied; null if they all were. */
+  problem: string | null;
+  settings: ProjectSettingsView;
+}
+
+/** POST /api/projects/subagents (F172-13): copies the files the project lacks, worked out now; only its id is read. */
+export function addProjectSubagents(home: string, sent: unknown): Reply {
+  const parsed = SubagentsAdd.safeParse(sent);
+  if (!parsed.success) return bad();
+  const project = resolveProject(home, parsed.data.project);
+  if (!project) return { status: 404, text: T.panel.unknownProject };
+  if (project.missing) return { status: 409, text: T.panel.folderMissing };
+  const done = addSubagents(home, project.root);
+  const view = projectSettingsView(home, project.id);
+  return view.status === 200 ? { status: 200, result: { ...done, settings: view.result } as SubagentsAdded } : view;
 }

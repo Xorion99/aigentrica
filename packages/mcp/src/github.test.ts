@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { Keychain } from "./credentials.ts";
-import { configured, GRAPHQL, localState, MAX_CALLS, readGitHubState, resolveState, Unavailable } from "./github.ts";
+import { checkProject, checkText } from "./check.ts";
+import { configured, GRAPHQL, localState, MAX_CALLS, MAX_FINDING_CALLS, readGitHubState, remember, resolveState, Unavailable } from "./github.ts";
 import { projectKey } from "./history.ts";
-import { readCodeLink } from "./project.ts";
+import { readCodeLink, readFindings } from "./project.ts";
 import { updateRegistry } from "./projects.ts";
 import { T } from "./texts/index.ts";
 
@@ -68,8 +69,10 @@ function fakeGitHub(routes: Record<string, unknown>, statuses: Record<string, nu
       assert.equal(init?.method, "POST");
       assert.match(query, /^query\(/);
       assert.ok(!query.includes("owner/") && Object.keys(variables).join() === "owner,name,after");
-      path = variables.after ? `graphql ${variables.after}` : "graphql";
-      if (!(path in routes)) return new Response(JSON.stringify(dependencies([])), { status: 200 });
+      // F172: the findings' issues are the second query.
+      const name = query.includes("filterBy:{milestone:null}") ? "findings" : "graphql";
+      path = variables.after ? `${name} ${variables.after}` : name;
+      if (!(path in routes) && !(path in statuses)) return new Response(JSON.stringify(dependencies([])), { status: 200 });
     } else assert.equal(init?.method, undefined, "everything else is a GET");
     const status = Object.entries(statuses).find(([prefix]) => path.startsWith(prefix))?.[1];
     if (status) return new Response("{}", { status, headers });
@@ -93,6 +96,7 @@ const ROUTES: Record<string, unknown> = {
     issue(13, "F1-04 — Odd\u202e state\u0007", 1, { labels: labels("stato:sometime"), html_url: "javascript:alert(1)" }),
     issue(20, "F2-01 — Done", 2, { state: "closed", state_reason: "completed", body: `${BODY_SECRET}\n\nEvidence: https://github.com/owner/code/commit/32d94f0` }),
     issue(21, "F2-02 — Cancelled", 2, { state: "closed", state_reason: "not_planned" }),
+    issue(23, "F2-04 — Duplicate", 2, { state: "closed", state_reason: "duplicate" }),
     issue(22, "F2-03 — Done without evidence", 2, { state: "closed", state_reason: "completed" }),
     issue(30, "F1-09 — From a stranger", 1, { author_association: "NONE" }),
     issue(31, "F1-08 — A pull request", 1, { pull_request: { url: "x" } }),
@@ -123,16 +127,16 @@ test("F141-04: phases from milestones, tasks from issues, dependencies from «bl
   assert.deepEqual([waits!.dependsOn, waits!.blockedBy], [["F1-01"], ["F1-01"]]);
   assert.deepEqual([ready!.dependsOn, ready!.blockedBy], [["F2-01"], []], "a dependency of a stranger is left out");
   assert.deepEqual([odd!.state, odd!.unknownState, odd!.task, odd!.at.file], ["todo", "sometime", "Odd state", ""], "no format characters, no link outside github.com");
-  assert.deepEqual(f2!.tasks.map((t) => [t.id, t.state, t.evidence]), [["F2-01", "done", true], ["F2-02", "cancelled", false], ["F2-03", "done", false]]);
+  assert.deepEqual(f2!.tasks.map((t) => [t.id, t.state, t.evidence]), [["F2-01", "done", true], ["F2-02", "cancelled", false], ["F2-03", "done", false], ["F2-04", "cancelled", false]], "F172: closed as a duplicate is never done");
   assert.equal(started!.at.file, "https://github.com/owner/state/issues/10");
   assert.deepEqual(state.run, { name: "CI", status: "completed", conclusion: "success", branch: "main", createdAt: "2026-12-20T10:00:00Z", url: "https://github.com/owner/code/actions/runs/1" });
   // F138-P2, P3, P4: no body, user, assignee, actor or commit author in the state.
   const kept = JSON.stringify(state);
   for (const absent of [BODY_SECRET, "someone", "example.com", "not read"]) assert.ok(!kept.includes(absent), absent);
-  // One call each for repo, milestones, issues, runs and the dependencies of every open task; nothing outside them.
-  assert.equal(urls.filter((u) => u === GRAPHQL).length, 1);
+  // One call each for repo, milestones, issues, runs, the dependencies of every open task and the findings' issues.
+  assert.equal(urls.filter((u) => u === GRAPHQL).length, 2);
   assert.ok(urls.every((u) => u === GRAPHQL || u.startsWith("https://api.github.com/repos/owner/")));
-  assert.equal(urls.length, 5);
+  assert.equal(urls.length, 6);
 });
 
 test("F141-04: a public state repository is refused before any other call", async () => {
@@ -340,7 +344,7 @@ test("F171 (R74): 150 open tasks, each with a dependency, are read from GitHub w
   const tasks = (await readGitHubState(project("many"), REPOS, SECRET, get)).phases.find((p) => p.id === "F1")!.detail!.tasks;
   assert.equal(tasks.length, 150);
   assert.deepEqual([tasks[0]!.dependsOn, tasks[149]!.dependsOn, tasks[149]!.blockedBy], [[], ["F1-149"], ["F1-149"]]);
-  assert.equal(urls.filter((u) => u === GRAPHQL).length, 2);
+  assert.equal(urls.filter((u) => u === GRAPHQL).length, 3, "two for the dependencies, one for the findings");
 });
 
 /** A plan written before GitHub: F1 in progress, F2 completed, F3 new, all with their backlog. */
@@ -401,4 +405,114 @@ test("F171 (C7, C8): with its issue a task is GitHub's, without it is the file's
     [ISSUES]: [issue(2, "F1-02 — Task", 1, { state: "closed", state_reason: "completed", labels: labels("prio:P1"), body: "Fase F1: https://github.com/owner/code/blob/HEAD/plan/1.md" })],
   });
   assert.equal((await readGitHubState(root, REPOS, SECRET, alone.get)).phases[0]!.detail!.tasks[1]!.evidence, false);
+});
+
+// ---- F172: the findings from their issues ---------------------------------------------------------------------------------
+
+/** An issue without a milestone as the findings' query answers it. */
+const bare = (number: number, title: string, state = "OPEN", stateReason: string | null = null, authorAssociation = "OWNER") =>
+  ({ number, title, state, stateReason, url: `https://github.com/owner/state/issues/${number}`, authorAssociation });
+
+/** F1 with its findings and one audit. */
+function withFindings(name: string) {
+  const root = project(name);
+  writeFileSync(
+    join(root, "plan", "01-uno.md"),
+    [
+      "# F1 — Uno\n\n**Obiettivo**: the goal of F1.\n\n## Rilievi aperti\n",
+      "- **F1-R1** (P2, AISA): by title.",
+      "- **F1-R2** (P2, AISA): cited, `Owner/State#8`.",
+      "- **F1-R3** (P2, AISA): two of them, owner/state#8 and https://github.com/owner/state/issues/9.",
+      "- **F1-R4** (P2, AISA): of the code, owner/code#8, and a bare #9.",
+      "- **F1-R5** (P2, AISA): a task, owner/state#10.",
+      "- **S-1** (P1, AICA): of the audit too.",
+      "",
+    ].join("\n"),
+  );
+  mkdirSync(join(root, "audit", "a"), { recursive: true });
+  const finding = (id: string, status: string, extra = {}) => ({ id, title: `Finding ${id}`, priority: "P1", status, evidence: "a.ts:1", note: "why", ...extra });
+  writeFileSync(join(root, "audit", "a", "sec.json"), JSON.stringify({ agent: "AICA-02", findings: [finding("S-1", "open"), finding("S-2", "open"), finding("S-3", "open", { issue: "owner/state#9" }), finding("S-4", "completed"), finding("S-5", "open")] }));
+  writeFileSync(join(root, "audit", "a", "two.json"), JSON.stringify({ agent: "AICA-03", findings: [finding("S-5", "open")] }));
+  return root;
+}
+const rowsOf = (root: string, state: Parameters<typeof readFindings>[1]) => readFindings(root, state).findings.map((f) => `${f.id} ${f.state}${f.onGitHub ? ` #${f.onGitHub.number}` : ""}${f.fileState ? ` file:${f.fileState}` : ""}`);
+
+test("F172 (R24, R25, R29): a finding takes the state of its issue, by title or cited; check says what the files have different", async () => {
+  const root = withFindings("findings");
+  const nodes = [
+    bare(20, "S-5 — Finding S-5", "CLOSED", "COMPLETED"),
+    bare(15, "S-1 — From a stranger", "CLOSED", "COMPLETED", "NONE"),
+    bare(14, "S-2 — Opened twice", "OPEN"),
+    bare(13, "S-2 — Finding S-2", "CLOSED", "DUPLICATE"),
+    bare(12, "S-4 — Finding S-4", "OPEN", "REOPENED"),
+    bare(11, "F1-R1 — by title", "CLOSED", "NOT_PLANNED"),
+    bare(9, "Something else", "CLOSED", null),
+    bare(8, "Cited by hand", "CLOSED", "COMPLETED"),
+    bare(7, "F1-R10 — Another id that starts the same", "CLOSED", "COMPLETED"),
+  ];
+  const { get } = fakeGitHub({ ...ROUTES, findings: dependencies(nodes) });
+  const state = await readGitHubState(root, REPOS, SECRET, get);
+  assert.deepEqual(rowsOf(root, state), [
+    "F1-R1 not_planned #11 file:open",
+    "F1-R2 completed #8 file:open",
+    "F1-R3 open",
+    "F1-R4 open",
+    "F1-R5 open",
+    "S-1 open",
+    "S-2 duplicate #13 file:open",
+    "S-3 completed #9 file:open",
+    "S-4 open #12 file:completed",
+    "S-5 open",
+    "S-5 open",
+  ]);
+  const { findings } = readFindings(root, state);
+  assert.deepEqual([findings[6]!.title, findings[6]!.priority, findings[6]!.onGitHub!.url], ["Finding S-2", "P1", "https://github.com/owner/state/issues/13"], "all but the state and the link is the file's");
+  const said = T.check.findingGitHub;
+  assert.deepEqual(checkProject(root, state).filter((i) => /rilievo (F1-R|S-)|1 id è/.test(i.message)).map((i) => [i.file, i.kind, i.message]), [
+    ["plan/01-uno.md", "warning", said.differs("F1-R1", "open", "not_planned")],
+    ["plan/01-uno.md", "warning", said.differs("F1-R2", "open", "completed")],
+    ["plan/01-uno.md", "warning", said.manyCited("F1-R3", "owner/state")],
+    ["audit/a/sec.json", "warning", said.manyIssues("S-2", "#13, #14", "#13")],
+    ["audit/a/sec.json", "warning", said.differs("S-2", "open", "duplicate")],
+    ["audit/a/sec.json", "warning", said.differs("S-3", "open", "completed")],
+    ["audit/a/sec.json", "warning", said.differs("S-4", "completed", "open")],
+    ["audit", "warning", said.repeated(1, "S-5")],
+  ]);
+  // Unlinked, or in the hook, the files' states, without a word on GitHub.
+  assert.ok(rowsOf(root, localState(root, join(temp, "no-home"))).every((row) => !row.includes("#")));
+  // «#9» is of the state repository only when the files are in it.
+  const issues = { repository: "owner/state", own: true, issues: [{ number: 9, title: "x", url: "u", state: "completed" as const }] };
+  writeFileSync(join(root, "audit", "a", "two.json"), JSON.stringify({ agent: "AICA-03", findings: [{ id: "S-6", title: "t", priority: "P1", status: "open", issue: "#9" }] }));
+  assert.ok(rowsOf(root, { phases: [], findings: issues }).includes("S-6 completed #9 file:open"));
+  assert.ok(rowsOf(root, { phases: [], findings: { ...issues, own: false } }).includes("S-6 open"));
+});
+
+test("F172 (contract §4): findings' issues not read whole are not used at all; the tasks are still GitHub's", async () => {
+  const root = withFindings("findings-errors");
+  const reasons = T.github.findings.unavailable;
+  const closed = dependencies([bare(11, "F1-R1 — by title", "CLOSED", "COMPLETED")], "next");
+  const endless = Object.fromEntries(Array.from({ length: MAX_FINDING_CALLS }, (_, i) => [i === 0 ? "findings" : `findings c${i}`, dependencies([bare(11, "F1-R1 — by title", "CLOSED", "COMPLETED")], `c${i + 1}`)]));
+  const cases: [Record<string, unknown>, Record<string, number>, string][] = [
+    [{ findings: closed }, { "findings next": 502 }, reasons.network],
+    [{ findings: { data: null, errors: [{ type: "FORBIDDEN" }] } }, {}, reasons.denied],
+    [{ findings: { errors: [{ type: "RATE_LIMITED" }] } }, {}, reasons.rate],
+    [endless, {}, reasons.budget(2000)],
+  ];
+  for (const [routes, statuses, reason] of cases) {
+    const { get, urls } = fakeGitHub({ ...ROUTES, ...routes }, statuses);
+    const state = await readGitHubState(root, REPOS, SECRET, get);
+    assert.deepEqual([state.source, state.notice, state.findings], ["github", null, { notice: T.github.findings.notice(reason) }]);
+    assert.equal(state.phases[0]!.detail!.tasks[0]!.state, "inProgress");
+    assert.ok(rowsOf(root, state).every((row) => !row.includes("#")), "never half a list");
+    assert.ok(checkText(checkProject(root, state), state).startsWith(T.github.findings.notice(reason)));
+    assert.ok(urls.length <= 6 + MAX_FINDING_CALLS);
+  }
+});
+
+test("F172: a finding's issue just created is there before GitHub lists it; one with a milestone is not", async () => {
+  const root = withFindings("findings-recent");
+  remember(root, REPOS.state, { kind: "issues", item: issue(40, "F1-R1 — by title", null) });
+  remember(root, REPOS.state, { kind: "issues", item: issue(41, "S-1 — A task", 1) });
+  const state = await readGitHubState(root, REPOS, SECRET, fakeGitHub(ROUTES).get);
+  assert.deepEqual(rowsOf(root, state).filter((row) => row.includes("#")), ["F1-R1 open #40"]);
 });

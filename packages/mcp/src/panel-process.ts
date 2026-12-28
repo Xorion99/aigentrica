@@ -21,13 +21,13 @@ import { historyActive } from "./history.ts";
 import { launcherPaths, markInUse, serverScript, unmarkInUse, versionDir } from "./launcher/files.ts";
 import { pidAlive, portAnswers, safeDir, takeLock, writePrivate } from "./local-files.ts";
 import { admit, pageFiles, readBody, SECURITY_HEADERS, send, type CatalogEntry, type Gate } from "./panel.ts";
-import { checkApp, checkFolder, clientWrite, directory, migrateProject, migrations, panelState, projectLang, projectRoute, registerFolder, registerSession, resolveProject, signature, workspace, type ApiContext } from "./panel-api.ts";
+import { checkApp, checkFolder, clientWrite, directory, migrateProject, migrations, panelState, projectLang, projectRoute, registerFolder, registerSession, resolveProject, signature, stateWritten, workspace, type ApiContext } from "./panel-api.ts";
 import { newProject } from "./new-project.ts";
 import { dataDir } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
 import { clearEnded, DESIGN_VERSION, pendingQuestions, QUESTION_NEEDED, QUESTION_VERSIONS, writeAnswer } from "./questions.ts";
 import { agentView, changelogView } from "./panel-texts.ts";
-import { projectSettingsView, saveCommon, saveConfig, saveProjectSettings, settingsView } from "./settings-api.ts";
+import { addProjectSubagents, projectSettingsView, saveCommon, saveConfig, saveProjectSettings, settingsView } from "./settings-api.ts";
 import { fixedEntries, fixedIn } from "./setup.ts";
 import { choices } from "./switches.ts";
 import { liveSessions, PACKAGE_VERSION, SESSION_VERSIONS } from "./sessions.ts";
@@ -394,7 +394,7 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
   // F142-04: the approved writes on GitHub. Only the page reaches them (cookie, Origin, JSON); the second gesture is
   // macOS's keychain dialog at approve (T1, T3). Answer files are never read here (T2).
   if (url.pathname === "/api/github/prepare") return reply(await prepare(writeCtx, body.project, body.operation));
-  if (url.pathname === "/api/github/approve") return reply(await approve(writeCtx, body.project, body.approval, body.fingerprint));
+  if (url.pathname === "/api/github/approve") return reply(await approveWrite(writeCtx, body));
   // F142-08 «Save token»: the token only in this body, saved as `token set` does, never sent back (R1, R2).
   // F142-09: «Link» and «Unlink» (as projects github), «Remove» a token (as token remove).
   // F170: «Link» first asks GitHub about the repositories; read only, a POST for its defences, because it uses the read token.
@@ -405,7 +405,8 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
   // F161-21: «Common settings», one save per file, refused if the file changed since the page read it.
   // F161-04: new-project writes nothing; a POST for its defences, because the form's values carry paths.
   // F166-07: the squad and panel of a registered project (as `projects agents` and `projects panel`), null for the common value.
-  const form = { "/api/projects/settings": saveProjectSettings, "/api/settings/config": saveConfig, "/api/settings/new-projects": saveCommon, "/api/new-project": newProject }[url.pathname];
+  // F172-13: the subagents a registered project lacks, only its id read; new files only (subagents.ts).
+  const form = { "/api/projects/settings": saveProjectSettings, "/api/projects/subagents": addProjectSubagents, "/api/settings/config": saveConfig, "/api/settings/new-projects": saveCommon, "/api/new-project": newProject }[url.pathname];
   if (form) return reply(await form(home, sent));
   // F151-06: «Add project» in two steps, only the path written and then the real path confirmed (S151-02..05).
   if (url.pathname === "/api/projects/check") return reply(checkFolder(home, body.path));
@@ -428,6 +429,13 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
     return;
   }
   return send(res, 404, T.panel.notFound);
+}
+
+/** Runs an approved write; if anything was sent, also without an answer, the next «Refresh» reads GitHub again whatever the age of the last reading (F172). */
+async function approveWrite(ctx: Routes["writeCtx"], body: { project?: unknown; approval?: unknown; fingerprint?: unknown }) {
+  const written = await approve(ctx, body.project, body.approval, body.fingerprint);
+  if (written.result) stateWritten(ctx.home, body.project);
+  return written;
 }
 
 /** F153-05: the panel's terminal, from the options or config.json, with the secret of a restarted panel (outside servePanel). */

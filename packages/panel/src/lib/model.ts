@@ -4,13 +4,13 @@ import type { EvalResult } from "../../../mcp/src/eval.ts";
 import type { PastQuestion, PastSession, SessionSummary } from "../../../mcp/src/history.ts";
 import type { PastQuestion as HistoryQuestion, TaskCall } from "../../../mcp/src/history.ts";
 import type { Activity, Answer, AnsweredQuestion, CatalogEntry, Question } from "../../../mcp/src/panel.ts";
-import type { Challenge, Decision, DecisionLog, Finding, FindingDetail, Phase, PlanPhase, Project, Run, Task, TaskState } from "../../../mcp/src/project.ts";
+import type { Challenge, Decision, DecisionLog, Finding, FindingDetail, FindingState, Phase, PlanPhase, Project, Run, Task, TaskState } from "../../../mcp/src/project.ts";
 import type { Freshness, PullResult } from "../../../mcp/src/plan-git.ts";
 import type { DesignTarget } from "../../../mcp/src/questions.ts";
 import type { SubagentRun, Totals, UsageReport } from "../../../mcp/src/usage.ts";
 
 export type { PastQuestion, PastSession, SessionSummary };
-export type { Activity, Answer, AnsweredQuestion, CatalogEntry, Decision, DecisionLog, Challenge, EvalResult, Finding, FindingDetail, Phase, PlanPhase, Question, SubagentRun, Task, TaskCall, TaskState, Totals, UsageReport };
+export type { Activity, Answer, AnsweredQuestion, CatalogEntry, Decision, DecisionLog, Challenge, EvalResult, Finding, FindingDetail, FindingState, Phase, PlanPhase, Question, SubagentRun, Task, TaskCall, TaskState, Totals, UsageReport };
 export type { HistoryQuestion };
 export type { DesignTarget, Freshness, PullResult };
 
@@ -54,6 +54,8 @@ export interface StateSource {
   repo: string | null;
   code: string | null;
   notice: string | null;
+  /** F172: why the findings' issues were not read, so their states are the files'. */
+  findingsNotice: string | null;
   run: Run | null;
   readAt: number;
   /** F155-05 (#69): GitHub configured, but this computer has no keychain; `fresh` says how old plan/ is (local git only). */
@@ -329,28 +331,38 @@ export function splitPriority(text: string): [string, string] {
   return match ? [match[1]!, match[2]!] : [text, ""];
 }
 
+/** F172: the findings of every state reach the page; what asks for attention counts only the open ones. */
+export const openFindings = (findings: readonly Finding[]): Finding[] => findings.filter((f) => f.state === "open");
+
 /** Open findings by priority, P0 first, those without a priority last. */
 export function countByPriority(findings: readonly Finding[]): Record<string, number> {
   const counts: Record<string, number> = { P0: 0, P1: 0, P2: 0, P3: 0, "": 0 };
-  for (const f of findings) counts[f.priority in counts ? f.priority : ""]!++;
+  for (const f of openFindings(findings)) counts[f.priority in counts ? f.priority : ""]!++;
   return counts;
 }
 
 /** F66-IA-06: a source is a phase («F13») or an audit file («2026-11-15-mcp/sec-release.json»). */
 export const isPhaseSource = (source: string) => /^F\d+$/.test(source);
 
+/** F172 (R7): the choices of the status filter, GitHub's states and all of them; the first is where the view opens. */
+export const FINDING_FILTERS = ["open", "completed", "not_planned", "duplicate", "all"] as const satisfies readonly (FindingState | "all")[];
+
 export interface FindingFilter {
   q: string;
   dept: string;
   prio: string;
-  /** A status as the file writes it, NO_STATUS for findings without one (phase findings), "" for all (F78, D1). */
-  status: string;
+  status: (typeof FINDING_FILTERS)[number];
+  /** A phase or the folder of an audit (`sourceOf`), "" for all. */
   source: string;
 }
-export const NO_STATUS = "-";
+
+/** What the source filter takes (F172): the phase, or the folder of an audit, not each of its files. */
+export const sourceOf = (source: string): string => source.split("/")[0]!;
+/** Every source a finding is found under: its own, and the phases that list an audit's finding too (F172, one row). */
+export const sourcesOf = (f: Finding): string[] => [...new Set([sourceOf(f.source), ...(f.phases ?? [])])];
 
 /**
- * The inspector key of a finding (F78, D2): «source~id», or for a phase finding, which has no id, «F13~2» with its
+ * The inspector key of a finding (F78, D2): «source~id», or for a phase finding without an id, «F13~2» with its
  * position among the phase's findings. `all` is the state's list, which `f` belongs to.
  */
 export function findingKey(f: Finding, all: readonly Finding[]): string {
@@ -366,8 +378,8 @@ const matches = (x: Finding, f: Partial<FindingFilter>) => {
   return (
     (!f.dept || x.department === f.dept) &&
     (!f.prio || x.priority === f.prio) &&
-    (!f.status || (baseStatus(x.status ?? "").toLowerCase() || NO_STATUS) === f.status.toLowerCase()) &&
-    (!f.source || x.source === f.source) &&
+    (!f.status || f.status === "all" || x.state === f.status) &&
+    (!f.source || sourcesOf(x).includes(f.source)) &&
     (!q || `${x.id} ${x.title} ${x.source}`.toLowerCase().includes(q))
   );
 };
@@ -377,31 +389,25 @@ export function filterFindings(findings: readonly Finding[], f: Partial<FindingF
 }
 
 /**
- * F153-13: a status written by hand is often a whole sentence; the filter takes its base, the text before the first «:»,
- * «(» or «,», or the whole status when nothing comes before. The table keeps the full status.
- */
-export const baseStatus = (status: string) => status.split(/[:(,]/)[0]!.trim().replace(/\s+/g, " ") || status.trim();
-
-/** The base statuses written in the files, as first written, apart from case; then NO_STATUS if some finding has none. */
-export function findingStatuses(findings: readonly Finding[]): string[] {
-  const bases = new Map<string, string>();
-  for (const f of findings) {
-    const base = baseStatus(f.status ?? "");
-    if (base && !bases.has(base.toLowerCase())) bases.set(base.toLowerCase(), base);
-  }
-  const written = [...bases.values()];
-  // A status of spaces only counts as none.
-  return findings.some((f) => !baseStatus(f.status ?? "")) ? [...written, NO_STATUS] : written;
-}
-
-/**
- * How many findings each option of one filter would show with the other filters as they are (D1): «""» is «All».
+ * How many findings each option of one filter would show with the other filters as they are (D1); «""» is «All».
  * `key` is the filter whose options are counted.
  */
 export function optionCounts(findings: readonly Finding[], f: FindingFilter, key: "dept" | "prio" | "status", options: readonly string[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const o of ["", ...options]) counts[o] = findings.filter((x) => matches(x, { ...f, [key]: o })).length;
   return counts;
+}
+
+/**
+ * The sources of the filter with their counts (F172): only those that would show something with the other filters as they
+ * are, and the chosen one. Phases first, then audits, the most recent on top.
+ */
+export function sourceCounts(findings: readonly Finding[], f: FindingFilter): Record<string, number> {
+  const shown = filterFindings(findings, { ...f, source: "" });
+  const counts = new Map<string, number>(f.source ? [[f.source, 0]] : []);
+  for (const source of shown.flatMap(sourcesOf)) counts.set(source, (counts.get(source) ?? 0) + 1);
+  const newest = (a: string, b: string) => Number(isPhaseSource(b)) - Number(isPhaseSource(a)) || b.localeCompare(a, "en", { numeric: true });
+  return { "": shown.length, ...Object.fromEntries([...counts].sort(([a], [b]) => newest(a, b))) };
 }
 
 /** Groups by priority (P0…P3, then none); inside, phase findings first, then audits. */
@@ -754,9 +760,9 @@ export function lanes(tasks: readonly PlanTask[], by: (typeof KANBAN_GROUPS)[num
     .filter((lane) => lane.items.length > 0);
 }
 
-/** The audit findings a task cites by id in its text («… SEC-PW-03 …»); phase findings have no id. */
+/** The open findings a task cites by id in its text («… SEC-PW-03 …»). */
 export const citedFindings = (task: Pick<Task, "task">, findings: readonly Finding[]): Finding[] =>
-  findings.filter((f) => f.id !== "" && new RegExp(`(^|[^\\w-])${f.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\w-])`).test(task.task));
+  openFindings(findings).filter((f) => f.id !== "" && new RegExp(`(^|[^\\w-])${f.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\w-])`).test(task.task));
 
 export const PHASE_GROUPS = ["open", "next", "completed"] as const;
 
@@ -961,3 +967,6 @@ export function filterDecisions(rows: readonly DecisionRow[], f: { q?: string; s
   const q = f.q?.trim().toLowerCase();
   return rows.filter((r) => (!f.state || r.state === f.state) && (!q || `${r.topic} ${r.decision} ${r.reason} ${r.status}`.toLowerCase().includes(q)));
 }
+
+/** A summary or a title as plain text, on one line: the files write them with links and code. */
+export const plain = (text: string) => text.replace(/[`*]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");

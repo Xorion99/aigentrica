@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULTS } from "../../../mcp/src/config.ts";
 import { MAX_RULES_BYTES as SERVER_MAX } from "../../../mcp/src/common-settings.ts";
-import { adopt, changes, commonFile, configFile, conflicts, dirty, edit, lineRange, localErrors, MAX_RULES_BYTES, optionOf, rebase, requestOf, rulesBytes, saved, shown, type Section } from "./settings.ts";
+import { adopt, changes, commonFile, configFile, conflicts, dirty, edit, fableIn, lineRange, localErrors, MAX_RULES_BYTES, optionOf, rebase, requestOf, rulesBytes, saved, shown, type Section } from "./settings.ts";
 
 const config = (values = {}, fixed = {}, fingerprint = "c1", historyUnchosen = false): Section => ({ file: configFile({ state: "ok", values: { ...DEFAULTS, ...values }, fingerprint, fixed, historyUnchosen }, "it"), edits: {} });
-const common = (values = {}, fingerprint = "p1"): Section => ({ file: commonFile({ state: "ok", values, fingerprint }), edits: {} });
+const common = (values = {}, fingerprint = "p1", subagentsOn = false): Section => ({ file: commonFile({ state: "ok", values, fingerprint }, subagentsOn), edits: {} });
 
 test("settings: only the entries changed are sent, and one put back is not a change", () => {
   const start = config();
@@ -30,7 +30,7 @@ test("settings: an entry fixed by the command is never sent; without the check t
 test("settings: a section of new-projects.json sends the other's saved values, without the date nor the empty ones", () => {
   const file = { parent: "/a", rules: "one", rulesChangedAt: "2026-12-25T10:00:00.000Z" };
   const { body } = requestOf("projects", edit(edit(common(file), "parent", ""), "owner", "anna"));
-  assert.deepEqual(body.values, { owner: "anna", stateRepo: false, subagents: false, reminder: true, stopCheck: true, rules: "one" });
+  assert.deepEqual(body.values, { owner: "anna", stateRepo: false, reminder: true, stopCheck: true, rules: "one" });
   assert.equal(common(file).file.changedAt, file.rulesChangedAt);
 });
 
@@ -85,4 +85,25 @@ test("settings, F165-07: a history never chosen shows as it really is, off, unti
   assert.equal(shown(config({}, { panel: false }, "c1", true), "history"), false);
   assert.equal(shown(config({ panel: false }), "history"), true);
   assert.equal(shown(edit(config(), "panel", false), "history"), true, "turning the panel off does not turn the history off");
+});
+
+test("F172-14: without a choice the new projects' subagents follow the setting, and are sent only when the user chooses", () => {
+  const follows = common({}, "p1", true);
+  assert.equal(shown(follows, "subagents"), true);
+  assert.equal(shown(common({ subagents: false }, "p1", true), "subagents"), false, "a choice stays");
+  assert.ok(!("subagents" in (requestOf("rules", edit(follows, "rules", "x")).body.values as object)));
+  assert.equal((requestOf("projects", edit(follows, "subagents", false)).body.values as { subagents: unknown }).subagents, false);
+  assert.equal((requestOf("projects", edit(common({ subagents: true }), "owner", "anna")).body.values as { subagents: unknown }).subagents, true);
+  // The setting saved meanwhile: a section with changes moves to the new value, and still sends no choice.
+  const moved = adopt("projects", edit(common(), "owner", "anna"), common({}, "p2", true).file);
+  assert.deepEqual([shown(moved, "subagents"), shown(moved, "owner"), moved.file.fingerprint], [true, "anna", "p2"]);
+  assert.ok(!("subagents" in (requestOf("projects", moved).body.values as object)));
+});
+
+test("F172-14: Fable is named only for the specialists of the squad that use it", () => {
+  const agent = (id: string, model: "fable" | "opus") => ({ id, codeName: id, role: "", department: "", director: id.endsWith("-01"), model, team: true });
+  const catalog = [agent("AISA-02", "opus"), agent("AIWDA-01", "fable"), agent("AIWDA-02", "fable"), agent("AIWDA-05", "fable")];
+  assert.deepEqual(fableIn(catalog, ""), ["AIWDA-02", "AIWDA-05"]);
+  assert.deepEqual(fableIn(catalog, "aisa, aiwda-05"), ["AIWDA-05"]);
+  assert.deepEqual([fableIn(catalog, "aiwda").length, fableIn(catalog, "aisa").length], [2, 0]);
 });

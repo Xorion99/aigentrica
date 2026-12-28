@@ -25,7 +25,7 @@ Tutti gli agenti lavorano in modalità **audit e consulenza**. Non sono agenti d
 - Un criterio WCAG di livello A non soddisfatto che impedisce un compito è almeno P1.
 
 ## Stati
-`Nuova`, `In revisione`, `Confermata`, `Approvata`, `In lavorazione`, `Risolta`, `Verificata`, `Respinta`.
+- Stato di un rilievo (`status`): solo `open`, `completed` (corretto e verificato, con l'evidenza), `not_planned` (rischio accettato, escluso o non applicabile, deciso dall'utente) o `duplicate` (stesso problema di un altro rilievo). Un rilievo nuovo è `open`. Data, fase, motivo e chi ha deciso vanno in `note`.
 
 ## Formato JSON comune per ogni osservazione
 Restituire dati validi e strutturati, senza aggiungere campi inventati quando il progetto definisce uno schema più specifico:
@@ -55,7 +55,7 @@ Restituire dati validi e strutturati, senza aggiungere campi inventati quando il
       "priority": "P0|P1|P2|P3",
       "confidence": 0.0,
       "recommendation": "intervento consigliato",
-      "status": "Nuova",
+      "status": "open",
       "requires_human_review": false
     }
   ],

@@ -55,7 +55,7 @@ test("subagents only with --subagents (F34-05): with the flag they load their ag
     const files = [...projectFiles({ name: "X", path: "/x", date: "2026-01-01", lang, subagents: true })].filter(([file]) => file.startsWith(".claude/agents/"));
     assert.equal(files.length, 56, lang);
     for (const [file, text] of files) {
-      assert.match(text, /^tools: .+, mcp__aigentrica__agent, mcp__aigentrica__library$/m, file);
+      assert.match(text, /^tools: .+, mcp__aigentrica__agent, mcp__aigentrica__library, mcp__aigentrica__report$/m, file);
       assert.match(text, /^---\n[\s\S]+?\n---\n\n(Primo passo|First step): .+`mcp__aigentrica__agent`.+`A[A-Z]+-\d{2}`.+\n\n\S/, file);
       // F41-03: a subagent has its own context, so it always asks for the full rules.
       assert.match(text, /^(Primo passo|First step): .+`A[A-Z]+-\d{2}`, `full_rules` true /m, file);
@@ -489,6 +489,21 @@ test("F161-22: saved values and rules in a new project, in both languages; the u
     assert.ok(existsSync(join(dir, ".claude", "agents", "software", "sw-cto.md")));
     assert.deepEqual(checkProject(realpathSync(dir)), []);
   }
+});
+
+test("F172-13: «Agents as subagents» on copies the subagents into a new project, unless a choice or --no-common says otherwise", () => {
+  const line = TEXTS.it.init.subagentsFollowed;
+  const start = (content: unknown, ...options: string[]) => {
+    const { home, run } = withCommon(content);
+    writeFileSync(join(home, ".aigentrica", "config.json"), JSON.stringify({ version: 1, subagents: true }), { mode: 0o600 });
+    const name = `segue-${commonHomes}`;
+    const result = run(name, "--lang", "it", ...options);
+    assert.equal(result.status, 0, result.stderr);
+    return { said: result.stdout.includes(line), copied: existsSync(join(tmp, name, ".claude", "agents")) };
+  };
+  assert.deepEqual(start(undefined), { said: true, copied: true });
+  assert.deepEqual(start({ version: 1, subagents: false }), { said: false, copied: false });
+  for (const option of ["--no-subagents", "--no-common", "--existing"]) assert.deepEqual(start(undefined, option), { said: false, copied: false }, option);
 });
 
 test("F161-22: an option wins over the saved value; opposite options are an error", () => {

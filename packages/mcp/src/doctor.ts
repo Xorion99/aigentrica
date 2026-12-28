@@ -38,6 +38,7 @@ import { pickVersion } from "./launcher/updater.ts";
 import { probeNode } from "./launcher-install.ts";
 import { findItems, pinnedVersion, type Item } from "./migrate.ts";
 import { effective, readProjectSettings, SettingsError, settingsProblem, type Effective } from "./project-settings.ts";
+import { subagentState } from "./subagents.ts";
 import { nodeWarning } from "./safe-node.ts";
 import { clientServers, registeredScopes, registrationIn, type Scope } from "./setup.ts";
 import { choices, historyLine, switchPanel } from "./switches.ts";
@@ -282,6 +283,8 @@ interface InUse {
   /** The project's id, if it is registered: only then `projects` can give it settings of its own. */
   id: string | undefined;
   lines: Record<(typeof OWN)[number] | "history", string>;
+  /** F172-13: null when off for everyone, which is today's behaviour and says nothing. */
+  subagents: string | null;
 }
 
 /**
@@ -297,7 +300,7 @@ function inUse(home: string, root: string): InUse {
   const registry = readRegistry(home);
   const projects = "projects" in registry ? registry.projects : [];
   const id = projects.find((p) => p.id === projectKey(root))?.id;
-  const from = (key: (typeof OWN)[number]): string => {
+  const from = (key: (typeof OWN)[number] | "subagents"): string => {
     const at = now[key];
     if (at.from === "command") return s.from.command(optionOf(key, at.value), w.where[scope]);
     if (at.from !== "project") return s.from[at.from];
@@ -322,6 +325,7 @@ function inUse(home: string, root: string): InUse {
       panel: panel(),
       history: historyLine(chosen),
     },
+    subagents: now.subagents.value || now.subagents.from === "project" ? s.subagents(now.subagents.value, from("subagents")) : null,
   };
 }
 
@@ -352,6 +356,11 @@ function settingsChecks({ home, root, panel, otherPanel: other }: DoctorDeps, is
   out.push({ level: "ok", text: lines.agents });
   if (other) out.push({ level: "warn", text: T.cli.panelOther(other, VERSION) });
   if (!now.panel.value || now.panel.from === "project" || now.panel.from === "command") out.push({ level: "ok", text: lines.panel });
+  if (used.subagents) out.push({ level: "ok", text: used.subagents });
+  if (now.subagents.value && isProject) {
+    const { missing, command } = subagentState(home, root);
+    if (missing.length > 0) out.push({ level: "warn", text: T.doctor.subagentsMissing(missing.length), fix: command });
+  }
   // Off by choice, it can still have been opened by hand.
   if (!other && typeof panel === "number") out.push({ level: "ok", text: T.doctor.panelOn(panel) });
   else if (!other && panel === null && now.panel.value) out.push({ level: "ok", text: T.doctor.panelOff });
@@ -574,8 +583,8 @@ export function runStatus(args: string[], home = homedir()): number {
   // F87-01: as the panel, the phase of the last backlog task, here from the saved sessions.
   const plan = readPlan(root, chosen.history === "on" ? lastTaskId(root, home) : undefined);
   const link = readCodeLink(root);
-  const used = inUse(home, root).lines;
-  const lines = [s.head(VERSION), used.lang, used.agents, used.panel, used.history, s.project(plan.name, root)];
+  const { lines: used, subagents } = inUse(home, root);
+  const lines = [s.head(VERSION), used.lang, used.agents, used.panel, ...(subagents ? [subagents] : []), used.history, s.project(plan.name, root)];
   if (link) lines.push("path" in link ? s.code(link.path) : link.error);
   const open = plan.openPhase;
   if (open) lines.push(s.phase(open.title, open.status, open.tasks.filter((t) => t.done).length, open.tasks.length));

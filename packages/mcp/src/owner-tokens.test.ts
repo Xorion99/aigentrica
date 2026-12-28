@@ -58,7 +58,9 @@ function fakeGitHub(status = 200) {
   const sent: { owner: string; token: string; method: string }[] = [];
   const get = (async (url: string, init?: RequestInit) => {
     const path = String(url).replace("https://api.github.com/repos/", "");
-    sent.push({ owner: path.split("/")[0]!.toLowerCase(), token: String((init?.headers as Record<string, string>).Authorization).replace("Bearer ", ""), method: init?.method ?? "GET" });
+    // GraphQL has one address: whose repository it asks for is in the variables (F172).
+    const asked = path.endsWith("/graphql") ? String((JSON.parse(String(init?.body)) as { variables: { owner: string } }).variables.owner) : path.split("/")[0]!;
+    sent.push({ owner: asked.toLowerCase(), token: String((init?.headers as Record<string, string>).Authorization).replace("Bearer ", ""), method: init?.method ?? "GET" });
     return new Response(JSON.stringify(/^[^/]+\/[^/?]+$/.test(path) ? { private: true } : path.includes("/actions/") ? { workflow_runs: [] } : []), { status });
   }) as unknown as typeof fetch;
   return { get, sent };
