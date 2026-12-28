@@ -93,9 +93,10 @@ jobs:
 
   # The two files people download, on macOS because the application needs clang, codesign and ditto. Before publishing:
   # if they cannot be built, no version comes out without them. The build uses only node: modules, so nothing is installed.
+  # On Intel since 2.28.0: GitHub had no free Apple silicon runner for hours; the application is built for both anyway.
   installers:
     needs: pack
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
     outputs:
       sums: ${{ steps.build.outputs.sums }}
