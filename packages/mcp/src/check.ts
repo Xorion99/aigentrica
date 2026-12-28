@@ -1,5 +1,5 @@
 // Deterministic validation (F42) of plan/ and audit/: it checks the shape of the files the agents write, not their
-// content, and rewrites nothing. The format is the one in the package README («Format of plan/ and audit/»), the same
+// content, and rewrites nothing. The format is the one in guides/en/reference/plan-format.md, the same
 // the panel reads (project.ts). Two kinds of report: format errors and contradictions between two places in the
 // files, for which both positions are reported without choosing which one holds. No model calls.
 // Used by the `check` command (CI of this repository), the `check` MCP tool and the panel.

@@ -32,9 +32,10 @@ dist/
 .claude/settings.local.json
 .claude/*.lock
 
-# MCP package: prepack copies agents/, learn/, starter/, examples/, .claude/agents/ and LICENSE here
+# MCP package: prepack copies agents/, learn/, starter/, examples/, guides/, .claude/agents/ and LICENSE here
 packages/mcp/agents/
 packages/mcp/examples/
+packages/mcp/guides/
 packages/mcp/learn/
 packages/mcp/LICENSE
 packages/mcp/starter/

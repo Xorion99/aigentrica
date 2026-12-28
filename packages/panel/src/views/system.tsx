@@ -172,7 +172,7 @@ export function System() {
         <WhatsNewCard />
         {/* F150-08: only while a registered project has per-project installations of versions before F150. */}
         <MigrationCard />
-        {/* F96-06 (GOV-09): what blocks and what only advises, as in the package README. */}
+        {/* F96-06 (GOV-09): what blocks and what only advises, as in guides/en/reference/plan-format.md. */}
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>

@@ -1,5 +1,5 @@
 // Test with a real MCP client: it starts server.ts on stdio from a folder outside the repository, like a user's project.
-// The server runs with the Node permission model, read-only on the clone, as the README advises: a write, a connection
+// The server runs with the Node permission model, read-only on the clone, as guides/en/reference/installation.md advises: a write, a connection
 // or a child process would make the tests fail. The last test checks stderr and the folder.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
