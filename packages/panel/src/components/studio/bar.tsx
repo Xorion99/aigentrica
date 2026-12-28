@@ -151,14 +151,14 @@ export function StudioBar({
         )}
         <div className={cn("flex shrink-0 items-center justify-end gap-1 @min-[48rem]:min-w-0 @min-[48rem]:shrink", !embedded && "@max-[40rem]:contents")}>
           <div className={cn("flex items-center gap-1", !embedded && "@max-[40rem]:order-1")}>
-            {/* Below 640 px the canvas starts fitted and only «Fit» stays; the levels are in the wider bar. */}
-            <span className="contents @max-[40rem]:hidden">
+            {/* Below 480 px, a phone, the canvas starts fitted and only «Fit» stays; a 1280 px screen at 200% zoom keeps the levels (#125). */}
+            <span className="contents @max-[30rem]:hidden">
               <IconButton label={S.zoomOut} icon={MinusIcon} onClick={canvas.zoomOut} disabled={levelBelow(percent) === undefined} />
             </span>
-            <output aria-label={S.zoomLevel(percent)} className="w-12 text-center font-mono text-body-sm tabular-nums @max-[40rem]:hidden">
+            <output aria-label={S.zoomLevel(percent)} className="w-12 text-center font-mono text-body-sm tabular-nums @max-[30rem]:hidden">
               {percent} %
             </output>
-            <span className="contents @max-[40rem]:hidden">
+            <span className="contents @max-[30rem]:hidden">
               <IconButton label={S.zoomIn} icon={PlusIcon} onClick={canvas.zoomIn} disabled={levelAbove(percent) === undefined} />
             </span>
             <IconButton label={S.zoomFit} icon={ScanIcon} onClick={canvas.fit} />

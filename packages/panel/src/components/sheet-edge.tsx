@@ -2,7 +2,7 @@
 // where the focus goes back.
 import { GripHorizontalIcon, GripVerticalIcon } from "lucide-react";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { parseHash, previewOpen, studioOpen } from "@/lib/route";
+import { sheetInAddress } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 
 /**
@@ -83,8 +83,7 @@ export function useOpener(open: boolean) {
     if (open && !from?.closest("[data-slot=sheet-content]")) setOpener(from instanceof HTMLElement && from !== document.body ? from : null);
   }
   return () => {
-    const now = parseHash(location.hash);
-    if (studioOpen(now) || previewOpen(now)) return false;
+    if (sheetInAddress()) return false;
     return opener?.isConnected ? opener : (opener?.id && document.getElementById(opener.id)) || document.getElementById("view-title");
   };
 }

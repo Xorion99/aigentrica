@@ -488,6 +488,13 @@ export function sessionMetrics(state: Pick<PanelState, "activity" | "questions" 
   };
 }
 
+/**
+ * Oldest first. With the same time (#88) the order is that of the calls, each followed by what belongs to it in the order
+ * of `rank`: so a report stays before the call that came next. `call.n` is the call's place in the session, from 1.
+ */
+const inOrder = <K extends string>(rank: Record<K, number>) => (a: { kind: K; time: string; call?: Call | undefined }, b: typeof a) =>
+  a.time === b.time ? (a.call?.n ?? 0) - (b.call?.n ?? 0) || rank[a.kind] - rank[b.kind] : a.time < b.time ? -1 : 1;
+
 /** One row of the activity stream (F76-06): a call, the report of a call, or an open question. */
 export type EventKind = "call" | "report" | "question";
 export interface PanelEvent {
@@ -514,9 +521,8 @@ export function events(state: { activity: PanelState["activity"]; questions: rea
     const before = calls.filter((c) => c.time <= q.askedAt).pop();
     list.push({ kind: "question", time: q.askedAt, key: `question ${q.id}`, question: q, call: before });
   }
-  // Same time: report after its call, question after both; then the reverse for «most recent first».
-  const rank: Record<EventKind, number> = { call: 0, report: 1, question: 2 };
-  return list.sort((a, b) => (a.time === b.time ? rank[b.kind] - rank[a.kind] : a.time < b.time ? 1 : -1));
+  // Report after its call, question after both; then the reverse for «most recent first».
+  return list.sort(inOrder<EventKind>({ call: 0, report: 1, question: 2 })).reverse();
 }
 
 /** Input (with cache), output and their sum over a period. */
@@ -847,10 +853,9 @@ export function conversation(src: { activity: readonly Activity[]; questions: re
     list.push({ kind: "question", time: q.askedAt, key: `question ${q.id}`, question: q, call: before });
     if (q.answer) list.push({ kind: "answer", time: q.answeredAt ?? q.askedAt, key: `answer ${q.id}`, question: q, call: before });
   }
-  const rank: Record<MessageKind, number> = { task: 0, report: 1, question: 2, answer: 3 };
   return list
     .filter((m) => (!f.dept || (m.call && dept(m.call) === f.dept)) && (!f.agent || m.call?.id === f.agent))
-    .sort((a, b) => (a.time === b.time ? rank[a.kind] - rank[b.kind] : a.time < b.time ? -1 : 1));
+    .sort(inOrder<MessageKind>({ task: 0, report: 1, question: 2, answer: 3 }));
 }
 
 /** Text for search (F86-03): lower case, accents dropped, so «perche» finds «perché». */

@@ -5,12 +5,11 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { usePanelContext } from "@/components/panel-context";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
+import { focusViewTitle } from "@/lib/focus";
 import { noticeSeen, noticeTaken, onHub } from "@/lib/hub-client";
 import { t } from "@/lib/i18n";
 import { added, leaving, type OpenRequest } from "@/lib/requests";
 import { href, navigate } from "@/lib/route";
-
-const focusTitle = () => document.getElementById("view-title")?.focus();
 
 export function OpenRequests() {
   const { panel, project, route, refresh } = usePanelContext();
@@ -30,7 +29,7 @@ export function OpenRequests() {
   const go = (id: string) => {
     done(id);
     const to = registered(id) ? id : "workspace";
-    if (to === at) return focusTitle();
+    if (to === at) return focusViewTitle();
     going.current = to;
     navigate(to === id ? href("overview", "", { project: id }) : href("workspace"));
   };
@@ -60,7 +59,7 @@ export function OpenRequests() {
     // Without a project (a new one being prepared) `at` is empty too: only a «Go to…» moves the focus.
     if (!going.current || going.current !== at) return;
     going.current = "";
-    focusTitle();
+    focusViewTitle();
   }, [at]);
 
   // The project reached another way (the selector, Back): nothing left to ask.
@@ -94,7 +93,7 @@ export function OpenRequests() {
                   aria-label={t.openRequest.close(nameOf(r.project))}
                   onClick={() => {
                     done(r.project);
-                    focusTitle();
+                    focusViewTitle();
                   }}
                 >
                   <XIcon />

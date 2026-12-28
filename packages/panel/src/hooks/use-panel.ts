@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignView } from "../../../mcp/src/design.ts";
 import { toast } from "@/components/toaster";
+import { saidByNotice } from "@/lib/announce";
 import { getJson, withProject } from "@/lib/api";
 import { onHub } from "@/lib/hub-client";
 import { t } from "@/lib/i18n";
@@ -41,6 +42,7 @@ function announce(before: PanelGlobal, now: PanelGlobal) {
   }
   const asked = new Set(before.questions.map((q) => q.id));
   const added = now.questions.filter((q) => !asked.has(q.id));
+  for (const q of added) saidByNotice.add(q.id);
   const requests = added.filter((q) => q.kind === "design" && q.project === now.current?.id);
   for (const q of added) if (!requests.includes(q)) toast(t.newQuestion(q.question), true);
   if (requests.length > 0) void announceRequests(requests, now);

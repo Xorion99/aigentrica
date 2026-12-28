@@ -49,7 +49,7 @@ function TaskCard({ task, findings, showPhase }: { task: PlanTask; findings: rea
   );
 }
 
-function Board({ tasks, findings, showPhase, label }: { tasks: PlanTask[]; findings: readonly Finding[]; showPhase: boolean; label: string }) {
+function Board({ tasks, findings, showPhase, label, title: Title }: { tasks: PlanTask[]; findings: readonly Finding[]; showPhase: boolean; label: string; title: "h2" | "h3" }) {
   return (
     // The six columns wrap (one, two, three, six per row) instead of scrolling sideways: no hidden column, no page scroll.
     <div role="region" aria-label={label}>
@@ -57,13 +57,13 @@ function Board({ tasks, findings, showPhase, label }: { tasks: PlanTask[]; findi
         {byState(tasks).map(({ state, items }) => {
           const id = `kanban-${label.replace(/\W+/g, "-")}-${state}`;
           return (
-            <section key={state} aria-labelledby={id} className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-2">
-              <h3 id={id} className="flex items-center justify-between gap-2 px-1" aria-label={t.columnCount(t.states[state]!, items.length)}>
+            <section key={state} aria-labelledby={Title === "h2" ? id : undefined} className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-2">
+              <Title id={id} className="flex items-center justify-between gap-2 px-1" aria-label={t.columnCount(t.states[state]!, items.length)}>
                 <StateBadge state={state} />
                 <span aria-hidden className="font-mono text-xs text-muted-foreground tabular-nums">
                   {items.length}
                 </span>
-              </h3>
+              </Title>
               {items.length === 0 ? (
                 <p className="px-1 text-xs text-muted-foreground">{t.emptyColumn}</p>
               ) : (
@@ -164,7 +164,7 @@ export function Kanban() {
                   <span className="font-mono text-sm font-normal text-muted-foreground">{t.tasksTotal(lane.items.length, lane.items.length)}</span>
                 </h2>
               )}
-              <Board tasks={lane.items} findings={findings} showPhase={scope === ALL && group !== "phase"} label={group === "" ? t.kanbanBoard : `${t.kanbanBoard} ${lane.key || t.noDept}`} />
+              <Board tasks={lane.items} findings={findings} showPhase={scope === ALL && group !== "phase"} title={group === "" ? "h2" : "h3"} label={group === "" ? t.kanbanBoard : `${t.kanbanBoard} ${lane.key || t.noDept}`} />
             </section>
           ))}
         </div>
