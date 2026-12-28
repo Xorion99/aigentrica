@@ -64,7 +64,7 @@ You need Node 22 or later, with npm. The [automatic update](#automatic-update) n
 **Once per computer (recommended)**, for Claude Code:
 
 ```sh
-npx -y @aigentrica/mcp@2.28.0 install
+npx -y @aigentrica/mcp@2.28.1 install
 ```
 
 From 2.13.0 it installs the package with `npm install -g` (the `aigentrica-mcp` command of your terminal), places a small launcher in `~/.aigentrica/launcher/`, installs a first verified version in `~/.aigentrica/versions/` and registers the launcher in Claude Code with `user` scope: every project you open already has AIgentrica, and nothing of AIgentrica's installation goes into your projects. From then on AIgentrica [updates by itself](#automatic-update), without reinstalling, reconnecting or reloading the window. Restart Claude Code once and check with `claude mcp list`. Run again, it leaves a registration that is already right as it is; one to replace keeps its options and variables. From 2.20.2, over an older version it installs its own at once, with the same checks as the automatic update; if it cannot, the older one stays in use and it says why. At the end, from 2.21.0, the first installation asks whether to use the [panel](#local-panel): with a yes it makes the icon and opens the page, with a no it does neither. Run again it asks only about the icon, and nothing if the panel is off; without an interactive terminal the panel is on and it prints the commands.
@@ -76,7 +76,7 @@ The server options (`--lang`, `--agents`, `--no-panel`, `--no-history`, `--no-up
 **Without installing anything**, for Claude Code, without the automatic update:
 
 ```sh
-npx -y @aigentrica/mcp@2.28.0 add
+npx -y @aigentrica/mcp@2.28.1 add
 ```
 
 It registers the server started with npx (on Windows `cmd /c npx`), which downloads the package to its cache on first start, with `user` scope. The version stays the one you set: the server only tells you when a new one is out.
@@ -84,10 +84,10 @@ It registers the server started with npx (on Windows `cmd /c npx`), which downlo
 **By hand in Claude Code**, without `install` or `add` and without the automatic update:
 
 ```sh
-claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.28.0
+claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.28.1
 ```
 
-On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.28.0`.
+On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.28.1`.
 
 **Other MCP clients**: add the server to the client configuration, usually a JSON file like this:
 
@@ -96,7 +96,7 @@ On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica
   "mcpServers": {
     "aigentrica": {
       "command": "npx",
-      "args": ["-y", "@aigentrica/mcp@2.28.0"]
+      "args": ["-y", "@aigentrica/mcp@2.28.1"]
     }
   }
 }
@@ -109,7 +109,7 @@ On Windows:
   "mcpServers": {
     "aigentrica": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.28.0"]
+      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.28.1"]
     }
   }
 }
@@ -118,7 +118,7 @@ On Windows:
 **Least privilege.** Without the launcher, so without the automatic update: you update by hand as before. Install the package in its own folder and start it with Node's permission model: the server can only read that folder, and Node blocks file writes, network connections and child processes. The server needs none of them, so it works the same; the permissions limit the damage of any future defect. With these permissions the version check does not run: add `--no-update-check` at the end of the command. The [panel](#local-panel) does not start with these permissions. The `check` tool cannot read `plan/` and `audit/` and says so, instead of answering «no format problems»: to use it add another `--allow-fs-read` with the project folder.
 
 ```sh
-npm install -g --ignore-scripts @aigentrica/mcp@2.28.0
+npm install -g --ignore-scripts @aigentrica/mcp@2.28.1
 npm root -g
 ```
 
@@ -211,7 +211,7 @@ Put the task in quotes: Claude Code splits arguments on spaces.
 **Squad.** With `--agents` the server loads only the agents you list: agent ids and department codes, comma-separated, case-insensitive. For example the whole software department plus the accessibility agent:
 
 ```sh
-npx -y @aigentrica/mcp@2.28.0 install --agents aisa,aiwda-08
+npx -y @aigentrica/mcp@2.28.1 install --agents aisa,aiwda-08
 ```
 
 The command menu shows only the squad's prompts, and `list_agents` and `agent` see only those agents too. Without `--agents` all the agents are available. An unknown id or code stops the server with a message naming it, in the client's logs. In Claude Code prompts do not enter the model's context (we checked with `/context`): a squad makes the menu shorter, it does not save tokens.
@@ -293,7 +293,7 @@ aigentrica-mcp backup --restore <folder> [--force]
 - **`history`** shows whether the [session history](#session-history) is on; from 2.21.0 `--off` and `--on` change it, `--clear` deletes it.
 - **`projects`** manages the registry of the [single panel](#one-panel-for-every-project): `list` shows name, id and folder of each project (and marks a folder no longer there), `add` registers the folder you are in or the one you give, with `--name` for the name shown, `remove` takes a project out of the registry by name or id; with `--history` it also deletes its [session history](#session-history) and its questions. `projects github <project> --code <owner/repo>` makes the project read its state from GitHub: tasks from the issues of the repository, which must be private, and its last Actions run. With `--state <owner/repo>` too, the tasks are in a second private repository and only the Actions run comes from the code one (see «State on GitHub» in «Format of `plan/` and `audit/`», under [Local panel](#local-panel)); `projects github <project> --remove` goes back to `plan/` only. From 2.13.0 `lang` sets a project's language and, from 2.22.0, `agents` its squad and `panel` whether it uses the panel; `common` goes back to the common value: see [Settings of one project](#settings-of-one-project).
 - **`migrate`** removes from a project what earlier versions left there, after a preview and your confirmation: see [Projects of earlier versions](#projects-of-earlier-versions).
-- **`update`** checks and installs a new version at once, with the same checks as the [automatic update](#automatic-update), without the wait after publication.
+- **`update`** checks and installs a new version at once, with the same checks as the [automatic update](#automatic-update), without the wait after publication. From 2.28.1 `update --help` only explains it, and an option it does not know is an error. When the package is a dependency of a project, the other commands run the project's version, not the one in use on the computer.
 - **`token`** keeps the GitHub tokens the state is read with, from 2.22.0 one for each owner with `--owner <owner>` (see [One token for each owner](#one-token-for-each-owner)): `token set github --expires <YYYY-MM-DD>` asks for a fine-grained token (`github_pat_…`) with read-only permissions (Metadata, Issues, Pull requests and Actions), on the project's repository or on both if they are separate, checks them on the repositories in the registry and saves it in the system keychain (macOS, Linux) with the expiry you chose on GitHub; `token status` shows whether it is there and when it expires, `token remove github` deletes it. From 2.11.0 `token set github.write --expires <YYYY-MM-DD>` saves a second token, for the panel's [approved writes](#approved-writes-on-github): no command reads it back, `token status` shows only whether it is there and its expiry, `token remove github.write` deletes it. Without the token, or without the network, the state is read from `plan/` with a notice. From 2.15.1, on Windows and on Linux without `secret-tool`, where no keychain can keep the token, the notice says how up to date `plan/` is (from your local git) and offers «Update plan/», a `git pull --ff-only` in that folder after your confirmation, or to remove the GitHub link on this computer.
 - **`backup`** copies AIgentrica's data, `~/.aigentrica/` (configuration, from 2.8.0 the registry of projects, `eval` results, session history), into `aigentrica-backup-<date>-<time>/` in the folder you give, by default your home folder, readable only by your user (0700, files 0600); it lists what it copied. Only AIgentrica's own files move, never links, and the destination may not be inside `~/.aigentrica/`. `backup --restore <folder>` puts them back; it refuses if `~/.aigentrica/` already holds data, unless `--force`, which overwrites files with the same name and keeps the others; a configuration or a registry that is not valid is left out, and it says so. The backup holds what you wrote in tasks and notes, and the registry holds the paths of your project folders: keep it as you keep the history. The open sessions, the questions and the panel's address are not copied: they last only while a session is open.
 
@@ -874,11 +874,11 @@ Files tracked by git (for example a shared `.mcp.json`) change only with a secon
 
 Until 0.22.0 AIgentrica was called Agentrica and the package was `@agentrica/mcp`, which no longer gets updates. To switch:
 
-1. Run `npx -y @aigentrica/mcp@<version> install`: it registers `aigentrica` and removes the old `agentrica` registration from the same scope. If it is registered in another scope too, it tells you the command to remove it.
-2. In projects created with `init`, run [`aigentrica-mcp migrate`](#projects-of-earlier-versions), or remove the `agentrica` entry from `.mcp.json` by hand; in copied subagents, `mcp__agentrica__` becomes `mcp__aigentrica__`.
+1. Run `npx -y @aigentrica/mcp@<version> install`: it registers `aigentrica`. Then remove the old registration, in each scope where it is: `claude mcp remove agentrica --scope user`.
+2. In projects created with `init`, remove the `agentrica` entry from `.mcp.json`; in copied subagents, `mcp__agentrica__` becomes `mcp__aigentrica__`.
 3. If you had used `install`, also remove the old package: `npm uninstall -g @agentrica/mcp`.
 
-Your configuration is copied from `~/.agentrica` to `~/.aigentrica` the first time the server starts; the old folder stays and you can delete it. Ids, code names, tools and prompts do not change.
+To keep your configuration, copy `~/.agentrica/config.json` to `~/.aigentrica/config.json` before the first start. Up to 2.28.0 the server copied it and `install` removed the old registration. Ids, code names, tools and prompts do not change.
 
 ### Uninstalling
 
