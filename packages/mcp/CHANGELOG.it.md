@@ -2,6 +2,23 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.27.0 — 2026-12-28
+
+### Nuovo
+- **Una fase intera su GitHub con una sola approvazione.** In Piano, «Porta la fase su GitHub» crea la milestone, con l'obiettivo e il link al file di fase, le etichette mancanti, le issue delle attività aperte e le loro dipendenze. Prima di scrivere vedi ogni testo e ogni riga. F171.
+- **Si può riprendere.** Se GitHub si ferma a metà, il pannello dice quanto è stato scritto e quanto aspettare. «Riprendi» aggiunge solo ciò che manca. F171.
+- **Si vedono tutte le attività, su GitHub o no.** Un'attività senza issue si legge dal file di fase e ha il segno «Solo nel file» in Piano, Backlog, Kanban e ispettore. F171.
+- **`check` confronta le due copie**: dice quando un'attività ha uno stato nel file e un altro su GitHub, e quali righe del backlog si possono togliere. L'agente ti chiede una volta per fase se toglierle. F171.
+- Se il token di scrittura manca o è scaduto, il Piano lo dice e ti porta a Sistema › GitHub. F171.
+
+### Cambiato
+- Una milestone creata dal pannello ha anche l'obiettivo della fase, e ogni issue il link al file di fase. Vanno solo sul tuo repository privato, dopo la tua approvazione. F171.
+- Le dipendenze si leggono con una chiamata ogni 100 attività, non più una per attività: i progetti grandi si leggono prima. F171.
+
+### Corretto
+- Una fase del piano non ancora su GitHub sembrava vuota nel pannello. F171.
+- Subito dopo una scrittura GitHub impiega qualche secondo a elencare ciò che è stato creato: il pannello non lo ripropone più. F171.
+
 ## 2.26.0 — 2026-12-27
 
 ### Nuovo

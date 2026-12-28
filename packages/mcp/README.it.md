@@ -62,7 +62,7 @@ Serve Node 22 o successivo, con npm. L'[aggiornamento automatico](#aggiornamento
 **Una volta per computer (consigliato)**, per Claude Code:
 
 ```sh
-npx -y @aigentrica/mcp@2.26.0 install
+npx -y @aigentrica/mcp@2.27.0 install
 ```
 
 Dalla 2.13.0 installa il pacchetto con `npm install -g` (il comando `aigentrica-mcp` del terminale), mette un piccolo lanciatore in `~/.aigentrica/launcher/`, installa una prima versione verificata in `~/.aigentrica/versions/` e registra il lanciatore in Claude Code con ambito `user`: ogni progetto che apri ha già AIgentrica, e nei tuoi progetti non finisce niente dell'installazione di AIgentrica. Da lì AIgentrica [si aggiorna da sola](#aggiornamento-automatico), senza reinstallare, riconnettere né ricaricare la finestra. Riavvia Claude Code una volta e controlla con `claude mcp list`. Lanciato di nuovo, lascia com'è una registrazione già giusta; una da sostituire conserva le sue opzioni e le sue variabili. Dalla 2.20.2, se trova una versione più vecchia installa subito la sua, con gli stessi controlli dell'aggiornamento automatico; se non ci riesce resta in uso la vecchia e dice perché. Alla fine, dalla 2.21.0, la prima installazione chiede se usare il [pannello](#pannello-locale): con un sì crea l'icona e apre la pagina, con un no non fa né l'una né l'altra cosa. Rilanciato, chiede solo dell'icona, e niente se il pannello è spento; senza un terminale interattivo il pannello è acceso e stampa i comandi.
@@ -74,7 +74,7 @@ Le opzioni del server (`--lang`, `--agents`, `--no-panel`, `--no-history`, `--no
 **Senza installare nulla**, per Claude Code, senza aggiornamento automatico:
 
 ```sh
-npx -y @aigentrica/mcp@2.26.0 add
+npx -y @aigentrica/mcp@2.27.0 add
 ```
 
 Registra il server avviato con npx (su Windows `cmd /c npx`), che al primo avvio scarica il pacchetto nella sua cache, con ambito `user`. La versione resta quella indicata: il server ti dice solo quando ne esce una nuova.
@@ -82,10 +82,10 @@ Registra il server avviato con npx (su Windows `cmd /c npx`), che al primo avvio
 **A mano in Claude Code**, senza `install` né `add` e senza aggiornamento automatico:
 
 ```sh
-claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.26.0
+claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.27.0
 ```
 
-Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.26.0`.
+Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.27.0`.
 
 **Altri client MCP**: aggiungi il server alla configurazione del client, di solito un file JSON come questo:
 
@@ -94,7 +94,7 @@ Su Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica
   "mcpServers": {
     "aigentrica": {
       "command": "npx",
-      "args": ["-y", "@aigentrica/mcp@2.26.0"]
+      "args": ["-y", "@aigentrica/mcp@2.27.0"]
     }
   }
 }
@@ -107,7 +107,7 @@ Su Windows:
   "mcpServers": {
     "aigentrica": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.26.0"]
+      "args": ["/c", "npx", "-y", "@aigentrica/mcp@2.27.0"]
     }
   }
 }
@@ -116,7 +116,7 @@ Su Windows:
 **Permessi minimi.** Senza il lanciatore, quindi senza aggiornamento automatico: aggiorni a mano come prima. Installa il pacchetto in una cartella sua e avvialo con il permission model di Node: il server può solo leggere quella cartella, e Node blocca scritture su file, connessioni di rete e processi figli. Il server non ne ha bisogno, quindi funziona uguale; i permessi limitano i danni di un eventuale difetto futuro. Con questi permessi il controllo della versione non parte: aggiungi `--no-update-check` in fondo al comando. Il [pannello](#pannello-locale) con questi permessi non parte. Il tool `check` non legge `plan/` e `audit/` e lo dice, invece di rispondere «nessun problema di formato»: per usarlo aggiungi un altro `--allow-fs-read` con la cartella del progetto.
 
 ```sh
-npm install -g --ignore-scripts @aigentrica/mcp@2.26.0
+npm install -g --ignore-scripts @aigentrica/mcp@2.27.0
 npm root -g
 ```
 
@@ -209,7 +209,7 @@ Metti il compito fra virgolette: Claude Code separa gli argomenti con gli spazi.
 **Squadra.** Con `--agents` il server carica solo gli agenti che indichi: id di agenti e sigle di reparti, separati da virgole, senza distinguere maiuscole. Per esempio tutto il reparto software più l'agente dell'accessibilità:
 
 ```sh
-npx -y @aigentrica/mcp@2.26.0 install --agents aisa,aiwda-08
+npx -y @aigentrica/mcp@2.27.0 install --agents aisa,aiwda-08
 ```
 
 Nel menu dei comandi restano solo i prompt della squadra, e anche `list_agents` e `agent` vedono solo quelli. Senza `--agents` ci sono tutti gli agenti. Un id o una sigla sconosciuti fermano il server con un messaggio che li nomina, nei log del client. In Claude Code i prompt non entrano nel contesto del modello (lo abbiamo verificato con `/context`): la squadra rende il menu più corto, ma non fa risparmiare token.
@@ -342,7 +342,9 @@ Un token a grana fine legge i repository di un solo proprietario, cioè un accou
 
 ### Scritture approvate su GitHub
 
-Dalla 2.11.0 il pannello può anche scrivere sul repository con attività e rilievi (quello del progetto o, se sono separati, quello dello stato), con un elenco chiuso di operazioni: aprire la issue di un'attività o di un rilievo, cambiare lo stato di un'attività, chiuderla come fatta (con il link dell'evidenza) o come annullata, metterla nella milestone della sua fase, creare le etichette mancanti, creare la milestone di una fase, portare su GitHub il backlog di una fase (issue e dipendenze «bloccata da», un'approvazione per l'elenco intero) e chiudere la milestone di una fase. Le azioni sono nella sezione «Su GitHub» dell'ispettore di un'attività, di una fase o di un rilievo, solo per un progetto registrato con `projects github`. Nient'altro viene mai scritto: niente commenti, testo libero, assegnatari, cancellazioni, titoli cambiati, altri repository.
+Dalla 2.11.0 il pannello può anche scrivere sul repository con attività e rilievi (quello del progetto o, se sono separati, quello dello stato), con un elenco chiuso di operazioni: aprire la issue di un'attività o di un rilievo, cambiare lo stato di un'attività, chiuderla come fatta (con il link dell'evidenza) o come annullata, metterla nella milestone della sua fase, creare le etichette mancanti, creare la milestone di una fase, portare su GitHub una fase (milestone, etichette mancanti, issue e dipendenze «bloccata da», un'approvazione per l'elenco intero) e chiudere la milestone di una fase. Le azioni sono nella sezione «Su GitHub» dell'ispettore di un'attività, di una fase o di un rilievo, solo per un progetto registrato con `projects github`. Dalla 2.27.0 la milestone ha anche l'obiettivo della fase, fino a 1.000 caratteri, e il link al suo file, e ogni issue ha quel link: li vedi parola per parola prima di approvare. Nient'altro viene mai scritto: niente commenti, altro testo, assegnatari, cancellazioni, titoli cambiati, altri repository.
+
+**Una fase intera.** Dalla 2.27.0, in Piano, «Porta la fase su GitHub» sta sopra il backlog di una fase con attività aperte non ancora su GitHub. Ne porta 100 alla volta; quelle già fatte o annullate restano nel file. Se GitHub si ferma a metà, il pannello dice quanto è stato scritto e, se GitHub lo dice, quanto aspettare: «Riprendi» prepara una nuova approvazione solo con ciò che manca. Una milestone chiusa non viene riaperta. Il link porta al ramo principale del remote `origin`: il pannello avvisa se il file non c'è ancora, o se quel repository non è fra quelli del progetto.
 
 1. Crea un secondo token a grana fine, solo per quel repository, con Metadata in lettura e Issues in lettura e scrittura, e una scadenza breve: <https://github.com/settings/personal-access-tokens/new?name=AIgentrica%20write&expires_in=30&metadata=read&issues=write> (per un'organizzazione aggiungi `&target_name=<proprietario>`). In «Repository access» scegli «Only select repositories» e solo quel repository. Con un repository solo il permesso Issues vale per tutte le sue issue, anche quelle del codice: AIgentrica scrive solo ciò che approvi.
 2. Salvalo dal tuo terminale, non nella chat di Claude:
@@ -356,7 +358,7 @@ Dalla 2.11.0 il pannello può anche scrivere sul repository con attività e rili
 
 La sessione e il modello non scrivono mai su GitHub e non possono approvare una scrittura: l'approvazione esiste solo nella pagina del pannello, i file di risposta non approvano, e il token di scrittura lo legge solo il pannello dopo la tua approvazione. `init` aggiunge anche regole `permissions.deny` perché Claude Code non legga `~/.aigentrica/` né il portachiavi ([Conferme](#conferme)).
 
-I titoli vanno su GitHub: niente nomi di persone né @menzioni nelle attività e nei rilievi che vi porti.
+Titoli e obiettivi vanno su GitHub: niente nomi di persone né @menzioni nelle fasi, nelle attività e nei rilievi che vi porti.
 
 ## Configurazione
 
@@ -652,7 +654,7 @@ Ciò che scrivi in un compito o in una nota resta com'è: se incolli un segreto 
 - Nel file della fase: `# Titolo`, una riga `**Obiettivo**: …` (`**Goal**`), `## Backlog` con la tabella `| # | Attività | Priorità |`, `## Criteri di accettazione` e `## Fatto` (`## Acceptance criteria`, `## Done`) come elenchi; un'attività è fatta quando il suo id compare in grassetto in «Fatto» (`- **F14-01** …`). `## Rilievi aperti` (`## Open findings`) è un elenco, con la priorità (`P0`–`P3`) nel testo; una voce che dice «risolto» o «chiuso» («resolved», «closed»; es. «Risolto in F6.») resta nel piano ma il pannello non la mostra. Facoltativa, sotto l'obiettivo, una riga `**Issue**: #12` o con l'indirizzo completo dell'issue su GitHub (dalla 1.12.0): il pannello la mostra come link, ricavato dal remote `origin` del repository del codice senza chiamare GitHub; `check` segnala un valore in un'altra forma. `## Retrospettiva` (`## Retrospective`), dalla 1.10.0 nel template, dice cosa cambiare nel modo di lavorare: «nessun cambiamento», una riga di «Decisioni» o un'attività di una fase futura.
 - Facoltative nel backlog, dalla 1.18.0, le colonne `Stato` (`Status`) e `Reparto` (`Department`), trovate dall'intestazione in qualsiasi posizione: lo stato è uno fra `da fare`, `in corso`, `bloccata`, `in revisione`, `fatta`, `annullata` (anche al maschile; in inglese `to do`, `in progress`, `blocked`, `in review`, `done`, `cancelled`), il reparto una o più sigle o id di agenti separati da virgola (`AISA, AIWDA-03`). Con la colonna il pannello mostra il suo stato; senza, «fatta» o «da fare» da «Fatto». Un backlog senza le colonne si legge come prima. Esempio: `| # | Attività | Stato | Reparto | Priorità |`.
 - Facoltativa nel backlog, dalla 1.24.0, la colonna `Dipende da` (`Depends on`): id di attività `FN-NN` separati da virgola, anche di altre fasi; `—` o la cella vuota vuol dire nessuna. Un'attività in «Fatto» è la riga che la nomina in grassetto (`**F3-02**`) o comincia con `- F3-02:`; in una fase non completata con la colonna `Stato`, un'attività fatta ha nella sua voce un'evidenza: un commit fra backtick (`` `a1b2c3d` ``), un comando fra backtick con il suo esito, o un file in `audit/<id>/evidenze/`.
-- Stato su GitHub, dalla 2.9.0, per un progetto registrato con `projects github`: le attività si leggono dal repository privato scelto per loro (dalla 2.26.0 anche quello del codice, dove le milestone senza id di fase e le loro issue si ignorano), `plan/` tiene `README.md` e i file di fase con obiettivo e criteri, senza backlog. Una milestone `FN — …` è una fase (chiusa: `completata`; `sospesa` viene da `plan/README.md`); una issue `FN-NN — …` con quella milestone è un'attività; le etichette `prio:` (una sola fra `P0`–`P3`), `rep:` (sigle o id di agenti) e `stato:` (solo sulle issue aperte: una issue chiusa è `fatta`, chiusa come non pianificata `annullata`); le dipendenze sono le relazioni «blocked by»; un'attività fatta chiude la descrizione con il link all'evidenza (un commit o un file di `audit/<id>/evidenze/`). Si leggono solo le issue di proprietari, membri e collaboratori. `check` segnala una milestone o una issue senza id o nella milestone di un'altra fase (lasciate fuori dallo stato), una `prio:` mancante o ripetuta, una `rep:` o uno `stato:` sconosciuti, uno `stato:` su una issue chiusa e un'attività fatta senza evidenza con la milestone aperta. Senza token o senza rete si legge `plan/`, con un avviso.
+- Stato su GitHub, dalla 2.9.0, per un progetto registrato con `projects github`: le attività si leggono dal repository privato scelto per loro (dalla 2.26.0 anche quello del codice, dove le milestone senza id di fase e le loro issue si ignorano), `plan/` tiene `README.md` e i file di fase con obiettivo e criteri. Dalla 2.27.0 un'attività con la sua issue si legge solo da GitHub, e una che non ce l'ha dal backlog del file di fase, con il segno «Solo nel file» nel pannello. `check` segnala le righe con uno stato diverso da quello della issue e quelle già su GitHub che si possono togliere: nessun file cambia finché non decidi tu. Una milestone `FN — …` è una fase (chiusa: `completata`; `sospesa` viene da `plan/README.md`); una issue `FN-NN — …` con quella milestone è un'attività; le etichette `prio:` (una sola fra `P0`–`P3`), `rep:` (sigle o id di agenti) e `stato:` (solo sulle issue aperte: una issue chiusa è `fatta`, chiusa come non pianificata `annullata`); le dipendenze sono le relazioni «blocked by»; un'attività fatta chiude la descrizione con il link all'evidenza (un commit o un file di `audit/<id>/evidenze/`). Si leggono solo le issue di proprietari, membri e collaboratori. `check` segnala una milestone o una issue senza id o nella milestone di un'altra fase (lasciate fuori dallo stato), una `prio:` mancante o ripetuta, una `rep:` o uno `stato:` sconosciuti, uno `stato:` su una issue chiusa e un'attività fatta senza evidenza con la milestone aperta. Senza token o senza rete si legge `plan/`, con un avviso.
 - `audit/<cartella>/<file>.json` con `agente` (`agent`, es. `"AICA-02 · …"`, da cui il reparto) e un elenco `rilievi` (`findings`, o `observations` nel formato del reparto design) di oggetti con `id`, `titolo`, `priorita` e `stato` facoltativo (`title`, `priority`, `status`); un rilievo con uno `stato` che dice «risolto» o «chiuso» non si mostra.
 
 #### Controllo del formato

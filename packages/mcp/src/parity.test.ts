@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { checkProject, checkText, formatIssue, hasProblems } from "./check.ts";
 import type { Keychain } from "./credentials.ts";
-import { localState, resolveState } from "./github.ts";
+import { GRAPHQL, localState, resolveState } from "./github.ts";
 import { projectKey } from "./history.ts";
 import { readiness, type State, type Task } from "./project.ts";
 import { updateRegistry } from "./projects.ts";
@@ -154,12 +154,11 @@ function fakeGitHub() {
     ),
     "owner/code/actions/runs?per_page=1": { workflow_runs: [] },
   };
-  for (const x of SPEC.flatMap((p) => p.tasks)) {
-    routes[`owner/state/issues/${NUMBER.get(x.id)}/dependencies/blocked_by?per_page=100`] = x.dependsOn.map((dep) => {
-      const blocker = SPEC.flatMap((p) => p.tasks).find((y) => y.id === dep)!;
-      return { number: NUMBER.get(dep), title: issueTitle(blocker), state: "open", author_association: "MEMBER" };
-    });
-  }
+  const nodes = SPEC.flatMap((p) => p.tasks).map((x) => ({
+    number: NUMBER.get(x.id),
+    blockedBy: { nodes: x.dependsOn.map((dep) => ({ title: issueTitle(SPEC.flatMap((p) => p.tasks).find((y) => y.id === dep)!), authorAssociation: "MEMBER" })) },
+  }));
+  routes[GRAPHQL] = { data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } };
   let calls = 0;
   const get = (async (url: string) => {
     calls++;

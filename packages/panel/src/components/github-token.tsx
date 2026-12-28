@@ -48,7 +48,7 @@ interface Owner {
   tools: Tokens;
 }
 /** writes.ts TokenStatus. */
-interface TokenStatus {
+export interface TokenStatus {
   keychain: boolean;
   asks: boolean;
   /** The tokens this project uses; `common` and `owners`: all those of the registry (F166-07). */
@@ -712,8 +712,15 @@ function CheckNow({ checks, onCheck }: { checks: Checked; onCheck: () => void })
 /** The GitHub card of System: the project's repositories, one row per token, «Check»; each change after a confirmation. */
 export function GitHubTokens() {
   const g = t.ghToken;
-  const { state, refresh } = usePanelContext();
+  const { state, refresh, route } = usePanelContext();
   const status = useResource<TokenStatus>("/api/github/token", true);
+  // F171: «Go to System › GitHub» of the Plan leads here, once the card has its place; not again when the tokens are
+  // read after a change (MIRFAK-171-01).
+  const asked = route.params.get("github") === "1";
+  const ready = status.data !== null || status.failed;
+  useEffect(() => {
+    if (asked && ready) focusGitHub();
+  }, [asked, ready]);
   // The Dialogs stay mounted, so they close with their animation; a new opening is a new component (round).
   const [tool, setTool] = useState<Tool>("github");
   const [dialog, setDialog] = useState<"save" | "link" | "unlink" | "remove" | "common" | null>(null);

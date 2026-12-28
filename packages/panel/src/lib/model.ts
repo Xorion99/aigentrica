@@ -686,11 +686,21 @@ export interface PlanTask extends Task {
   phase: string;
   /** For React lists: an id written twice in a plan (check reports it) left a stale row behind when a filter changed (F167-03). */
   key: string;
+  /** F171: only in the file, in a phase with other tasks on GitHub: it gets the «Only in the file» badge. */
+  marked: boolean;
 }
+
+/** F171: some tasks of the phase are issues and some only rows, so each row says it; a phase all in the file says it once. */
+export const isMixed = (tasks: readonly Pick<Task, "onlyInFile">[]) => tasks.some((x) => x.onlyInFile) && !tasks.every((x) => x.onlyInFile);
+export const isAllInFile = (tasks: readonly Pick<Task, "onlyInFile">[]) => tasks.length > 0 && tasks.every((x) => x.onlyInFile);
 
 /** Every task of every phase, in plan order. */
 export const planTasks = (plan: readonly PlanPhase[]): PlanTask[] =>
-  plan.flatMap((p) => (p.detail?.tasks ?? []).map((task, i) => ({ ...task, phase: p.id, key: `${p.id}~${task.id}~${i}` })));
+  plan.flatMap((p) => {
+    const tasks = p.detail?.tasks ?? [];
+    const mixed = isMixed(tasks);
+    return tasks.map((task, i) => ({ ...task, phase: p.id, key: `${p.id}~${task.id}~${i}`, marked: mixed && task.onlyInFile === true }));
+  });
 
 /** Done tasks over the tasks that count: cancelled ones are left out of both. */
 export function progress(tasks: readonly Pick<Task, "state">[]): { done: number; total: number } {

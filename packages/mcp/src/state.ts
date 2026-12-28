@@ -9,6 +9,8 @@ export interface Phase {
   status: string;
   /** F147-03 (#42, #43): false on a phase of plan/ whose milestone is not on the state repository yet; absent elsewhere. */
   milestone?: false;
+  /** F171 (C6): what of a phase not completed is still to bring to GitHub, open tasks and dependencies; absent when nothing is. */
+  missing?: { tasks: number; dependencies: number };
 }
 
 /** The states of a backlog task (F80-01), from the optional «Stato» / «Status» column; the keys are the panel's. */
@@ -57,7 +59,19 @@ export interface Task {
   at: { file: string; line?: number };
   /** F141-02: the state as written when it is not one of TASK_STATES (`state` then falls back to «Fatto»); absent otherwise. */
   unknownState?: string;
+  /** F171 (C7): the project reads GitHub and this task has no issue yet, so it is read from plan/; absent elsewhere. */
+  onlyInFile?: true;
 }
+
+/** A task closed, done or cancelled: it is not brought to GitHub (F142-10). */
+export const isClosedTask = (task: Pick<Task, "state">) => task.state === "done" || task.state === "cancelled";
+
+/**
+ * F171 (C5, C6): the dependencies of a row of plan/ that its issue lacks; `linked` are those the issue has. One that is
+ * not on GitHub, nor about to be, is left out: the panel's offer and the approval count the same ones.
+ */
+export const missingDependencies = (row: Pick<Task, "dependsOn">, linked: readonly string[], onGitHub: (id: string) => boolean) =>
+  [...new Set(row.dependsOn ?? [])].filter((id) => !linked.includes(id) && onGitHub(id));
 
 /** GOV-03 (F96-05): «ready» or «blocked» for a task «to do» in a backlog with the «Dipende da» column, else null. */
 export const readiness = (task: Pick<Task, "state" | "dependsOn" | "blockedBy">) =>

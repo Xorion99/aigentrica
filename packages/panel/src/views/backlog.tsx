@@ -1,7 +1,7 @@
 // Backlog (F80-05): every task of every phase in one table, with search and filters for phase, state, department and
 // priority in the address, each option with its count. The id opens the task in the inspector, the phase filters by it.
 import { useState } from "react";
-import { Assignees, Empty, Failed, Filter, Inline, LoadingRows, PriorityBadge, Readiness, StateBadge } from "@/components/common";
+import { Assignees, Empty, Failed, Filter, Inline, LoadingRows, OnlyInFile, PriorityBadge, Readiness, StateBadge } from "@/components/common";
 import { usePanelContext } from "@/components/panel-context";
 import { PhaseFilter } from "@/components/phase-picker";
 import { StateSource, ViewHeader } from "@/components/shell";
@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePlan } from "@/hooks/use-panel";
 import { t } from "@/lib/i18n";
-import { DEPARTMENTS, filterTasks, OPEN_TASKS, planTasks, PRIORITIES, splitPriority, TASK_STATES, taskCounts, type TaskFilter } from "@/lib/model";
+import { DEPARTMENTS, filterTasks, isAllInFile, OPEN_TASKS, planTasks, PRIORITIES, splitPriority, TASK_STATES, taskCounts, type TaskFilter } from "@/lib/model";
 import { href, navigate, pickOrAll } from "@/lib/route";
 import { cn } from "@/lib/utils";
 
@@ -78,6 +78,7 @@ export function Backlog() {
           )}
         </div>
       )}
+      {filter.phase && isAllInFile(all.filter((x) => x.phase === filter.phase)) && <p className="mb-2 text-sm text-muted-foreground">{t.gh.allInFile}</p>}
       {failed ? (
         <Failed text={t.planFailed} onRetry={reload} />
       ) : loading || !plan ? (
@@ -120,6 +121,7 @@ export function Backlog() {
                   <TableCell>
                     <div className="flex flex-col items-start gap-1">
                       <StateBadge state={task.state} />
+                      {task.marked && <OnlyInFile />}
                       <Readiness task={task} inspectHref={inspectHref} />
                     </div>
                   </TableCell>
