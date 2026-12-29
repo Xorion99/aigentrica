@@ -1,4 +1,4 @@
-![AIgentrica, l'orchestratore di agenti per Claude Code: reparti di specialisti IA collegati a un centro. Le decisioni restano tue.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-it.png)
+![AIgentrica, l'orchestratore di agenti per Claude Code. Le decisioni restano tue.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-it.png)
 
 # AIgentrica: l'orchestratore di agenti per Claude Code
 

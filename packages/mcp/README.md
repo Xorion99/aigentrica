@@ -1,4 +1,4 @@
-![AIgentrica, the agent orchestrator for Claude Code: departments of AI specialists linked to a centre. The decisions stay yours.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-en.png)
+![AIgentrica, the agent orchestrator for Claude Code. The decisions stay yours.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-en.png)
 
 # AIgentrica: the agent orchestrator for Claude Code
 
