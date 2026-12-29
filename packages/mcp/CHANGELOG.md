@@ -2,6 +2,18 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.30.0 — 2026-12-29
+
+### Added
+- **«Update now» in the panel**, in System › Automatic update, in place of the command to copy. One click downloads the new version, checks it, installs it and restarts the panel, and shows each step. It skips the 24-hour wait, never the checks, and works with the automatic update off too. F176.
+- With open terminals, changes not saved or a half-written answer, the panel does not restart by itself: you decide when. F176.
+- If the update cannot be installed, the panel says why, which version stays in use and what to do. Without the launcher, or with an npm that is too old, the command to copy stays, with the reason. F176.
+
+### Changed
+- The panel offers the restart as soon as a new version is installed, also by the automatic update, without waiting for a Claude Code session to use it. F176.
+- If the panel's terminal is available, «Update now» first asks for the 6-digit code that pairs the browser. F176.
+- «Update now» is in the panel from this version on: to get here from an earlier one, wait for the automatic update or run `aigentrica-mcp update` in a terminal. F176.
+
 ## 2.29.0 — 2026-12-29
 
 ### Changed
