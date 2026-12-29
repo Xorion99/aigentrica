@@ -66,6 +66,12 @@ export function takeLock(path: string): (() => void) | null {
   }
 }
 
+/** A live process holds the lock (read only). */
+export const lockHeld = (path: string): boolean => {
+  const owner = lockOwner(path);
+  return owner > 0 && pidAlive(owner);
+};
+
 /** The pid written in a lock; 0 if it is missing or not a pid. */
 function lockOwner(path: string): number {
   try {
@@ -173,6 +179,8 @@ export interface UpdateState {
   lastCheck?: string;
   lastCheckOk?: string;
   latestSeen?: string;
+  /** When the registry published latestSeen (F176-07), also while it waits; a launcher before contract 3 drops it. */
+  latestPublishedAt?: string;
   lastUpdate?: { version: string; at: string };
   lastError?: { at: string; message: string };
   /** Why the automatic update is not active, when it is not (root, npm missing, turned off). */
@@ -220,6 +228,7 @@ export function parseState(raw: string): UpdateState {
   if (isVersion(data.current)) state.current = data.current;
   if (isVersion(data.previous)) state.previous = data.previous;
   if (isVersion(data.latestSeen)) state.latestSeen = data.latestSeen;
+  if (isTime(data.latestPublishedAt)) state.latestPublishedAt = data.latestPublishedAt;
   if (isTime(data.lastCheck)) state.lastCheck = data.lastCheck;
   if (isTime(data.lastCheckOk)) state.lastCheckOk = data.lastCheckOk;
   if (isText(data.inactive)) state.inactive = data.inactive;

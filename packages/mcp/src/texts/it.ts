@@ -570,6 +570,8 @@ export const it = {
     notFound: "Non trovato.",
     noRestart: "Per questo pannello non è installata una versione più nuova: niente da riavviare.",
     restarting: "Il pannello si sta già riavviando.",
+    updating: "C'è un aggiornamento in corso: riavvia quando ha finito.",
+    noUpdate: "Questa installazione non si aggiorna dal pannello: Sistema › Aggiornamento automatico dice come fare.",
     notBuilt: "La pagina del pannello non è costruita: esegui npm run build -w @aigentrica/panel dalla radice del repository.",
     unknownProject: "Questo progetto non è nel registro.",
     folderMissing: "La cartella del progetto non c'è più.",

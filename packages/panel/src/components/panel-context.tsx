@@ -44,6 +44,8 @@ interface Ctx extends PanelData {
   setPaletteOpen: (open: boolean) => void;
   answers: Record<string, AnswerDraft>;
   setAnswer: (id: string, draft: AnswerDraft) => void;
+  /** F176-07: an answer written and not sent, in any project: a reload of the page would lose it. */
+  halfWritten: boolean;
   sendAnswer: (question: PanelQuestion) => Promise<string | null>;
   /** The project of the address (F140-06): "" in the Workspace and before the default one is chosen. */
   project: string;
@@ -110,6 +112,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const [attentionOpen, setAttentionOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState<Record<string, AnswerDraft>>({});
+  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
   const [closed, setClosed] = useState<Closed[]>([]);
   const [decided, setDecided] = useState<{ scope: string | null; key: string }[]>([]);
   const [known, setKnown] = useState<{ scope: string | null; questions: PanelQuestion[] }>({ scope: null, questions: [] });
@@ -191,6 +194,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
       const ids = new Set(questions.map((q) => q.id));
       const answered = new Set(closed.map((c) => c.question.id));
       const gone = known.questions.filter((q) => !ids.has(q.id) && !answered.has(q.id));
+      if (gone.length > 0) setSettled((before) => new Set([...before, ...gone.map((q) => q.id)]));
       if (gone.length > 0) setClosed((list) => [...list, ...gone.map((q) => ({ question: q, kind: "withdrawn" as const, text: answers[q.id]?.note.trim() ?? "", scope }))]);
     }
   }
@@ -211,6 +215,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     const reply = await post("/api/answer", { project: question.project, session: question.session, id: question.id, choices: draft.choices, note: draft.note });
     if (reply.status === 0) return t.noResponse;
     if (reply.status !== 204) return reply.text || t.noResponse;
+    setSettled((before) => new Set([...before, question.id]));
     const text = [...draft.choices, draft.note.trim()].filter(Boolean).join(", ");
     setClosed((list) => [...list, { question, kind: "answered", text, scope }]);
     const target = question.design;
@@ -233,6 +238,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     paletteOpen,
     setPaletteOpen,
     answers,
+    halfWritten: Object.entries(answers).some(([id, d]) => !settled.has(id) && (d.choices.length > 0 || d.note.trim() !== "")),
     setAnswer: (id, draft) => setAnswers((a) => ({ ...a, [id]: draft })),
     sendAnswer,
     closed: closed.filter((c) => c.scope === scope),

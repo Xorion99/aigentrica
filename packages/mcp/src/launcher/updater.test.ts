@@ -320,6 +320,31 @@ test("SEC-150-04: ~/.aigentrica or its folders open to others → nothing is che
   assert.equal(t.fetched.length, 0);
 });
 
+test("F176-07: each step is told as it begins; one that fails tells no more", async () => {
+  const steps: string[] = [];
+  using t = setup({ onStep: (step) => steps.push(step) });
+  const { runNpm, probe } = t.options;
+  t.options.runNpm = async (args) => (steps.push(args[0]!), runNpm!(args));
+  t.options.probe = async (script) => (steps.push("probe"), probe!(script));
+  await updateCycle(t.options);
+  assert.deepEqual(steps, ["download", "install", "verify", "audit", "start", "probe"]);
+
+  steps.length = 0;
+  using failing = setup({ onStep: (step) => steps.push(step), verify: () => ({ ok: false, retry: false, reason: "provenance missing" }) });
+  await updateCycle(failing.options);
+  assert.deepEqual(steps, ["download", "verify"]);
+});
+
+test("F176-07: the publication time of the latest version is saved also while it waits, and goes with it", async () => {
+  using t = setup({ now: () => PUBLISHED + 5 * 3_600_000 });
+  assert.match((await updateCycle(t.options)).message, /newer than the 24 h wait/);
+  assert.deepEqual([readState(t.paths).latestSeen, readState(t.paths).latestPublishedAt], ["2.14.0", new Date(PUBLISHED).toISOString()]);
+  await updateCycle({ ...t.options, force: true, fetchPackument: async () => undefined });
+  assert.equal(readState(t.paths).latestPublishedAt, new Date(PUBLISHED).toISOString(), "kept without the registry");
+  await updateCycle({ ...t.options, force: true, fetchPackument: async () => ({ ...packument("2.15.0"), time: {} }) });
+  assert.deepEqual([readState(t.paths).latestSeen, readState(t.paths).latestPublishedAt], ["2.15.0", undefined]);
+});
+
 test("registry unreachable: the error is in update.json, the next cycle tries again", async () => {
   using t = setup({ fetchPackument: async () => undefined });
   await updateCycle(t.options);

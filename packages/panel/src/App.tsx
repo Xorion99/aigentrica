@@ -14,6 +14,7 @@ import { DevRoom, TerminalsHost } from "@/components/terminals";
 import { AppSidebar, ProjectBar, SessionBanner, TopBar, VersionBanner } from "@/components/shell";
 import { Toaster } from "@/components/toaster";
 import { UnsavedHost } from "@/components/unsaved";
+import { UpdateHost } from "@/components/update-now";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { focusViewTitle } from "@/lib/focus";
@@ -154,6 +155,7 @@ export function App() {
             <AddProjectDialog />
             <TerminalsHost />
             <UnsavedHost />
+            <UpdateHost />
             <ProjectStatus />
             <Toaster />
           </Sidebar>

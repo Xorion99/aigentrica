@@ -2,6 +2,18 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.30.0 — 2026-12-29
+
+### Nuovo
+- **«Aggiorna ora» nel pannello**, in Sistema › Aggiornamento automatico, al posto del comando da copiare. Un clic scarica la versione nuova, la controlla, la installa e riavvia il pannello, e mostra ogni passo. Salta l'attesa di 24 ore, mai i controlli, e funziona anche con l'automatico spento. F176.
+- Con terminali aperti, modifiche non salvate o una risposta scritta a metà il pannello non si riavvia da solo: decidi tu quando. F176.
+- Se l'aggiornamento non si può installare, il pannello dice perché, quale versione resta in uso e che cosa fare. Senza lanciatore, o con un npm troppo vecchio, resta il comando da copiare, con il motivo. F176.
+
+### Cambiato
+- Il pannello propone il riavvio appena una versione nuova è installata, anche dall'aggiornamento automatico, senza aspettare che la usi una sessione di Claude Code. F176.
+- Se il terminale del pannello è disponibile, «Aggiorna ora» chiede prima il codice di 6 cifre che abbina il browser. F176.
+- «Aggiorna ora» è nel pannello da questa versione in poi: per arrivarci da una precedente aspetta l'aggiornamento automatico o lancia `aigentrica-mcp update` in un terminale. F176.
+
 ## 2.29.0 — 2026-12-29
 
 ### Cambiato
