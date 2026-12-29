@@ -2,6 +2,7 @@
 // two never restart it together.
 import { LoaderIcon, RotateCwIcon } from "lucide-react";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { OFF } from "@/components/form-parts";
 import { usePanelContext } from "@/components/panel-context";
 import { panelRestarted, terminalsElsewhere } from "@/components/terminals";
 import { toast } from "@/components/toaster";
@@ -12,6 +13,7 @@ import { getJson, post } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { discardAll, unsaved } from "@/lib/settings-store";
 import { termHeaders } from "@/lib/terminal";
+import { cn } from "@/lib/utils";
 
 /** How long the page waits for the restarted panel before saying it did not come back. */
 const RESTART_WAIT_MS = 20_000;
@@ -102,8 +104,9 @@ export function RestartButton({ version, children }: { version?: string; childre
         variant={children ? "default" : "outline"}
         size="sm"
         title={version && !children ? t.restart.hint : undefined}
+        focusableWhenDisabled
         disabled={busy}
-        className={version && !children ? sidebarButton : undefined}
+        className={cn(OFF, version && !children && sidebarButton)}
         onClick={() => (unsaved().length > 0 ? setUnsavedAsk(true) : void restart(false))}
       >
         {busy ? <LoaderIcon aria-hidden className="animate-spin" /> : <RotateCwIcon aria-hidden />}

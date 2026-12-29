@@ -81,6 +81,8 @@ let shells: TermShell[] | null = null;
 let pairing: PairState | null = null;
 /** What the pairing is for; it stays while the dialog closes. */
 let pairFor: "terminal" | "update" = "terminal";
+/** F176-09: the update of a pairing just confirmed, which starts when the dialog has closed (pairingClosed). */
+let afterPairing: (() => void) | null = null;
 let pasteAsk: PasteAsk | null = null;
 /** F153-09: the terminal asked for before the notice of the first terminal was read (f153-design.md §4). */
 let warning: Target | null = null;
@@ -427,8 +429,9 @@ async function confirmCode(code: string): Promise<void> {
   if (outcome.ok) {
     const { target } = pairing;
     pairing = null;
+    if (typeof target === "function") afterPairing = target;
     await refreshStatus();
-    return typeof target === "function" ? target() : openTerminal(target);
+    return typeof target === "function" ? undefined : openTerminal(target);
   }
   const error = outcome.kind === "wrong" ? t.term.pair.wrong(outcome.left) : outcome.kind === "expired" ? t.term.pair.expired : outcome.kind === "blocked" ? t.term.pair.blocked : outcome.text || t.term.noAnswer;
   pairing = { ...pairing, busy: false, error, blocked: outcome.kind === "blocked" };
@@ -454,6 +457,13 @@ function warningClosed(): void {
 function cancelPairing(): void {
   pairing = null;
   changed();
+}
+
+/** Only now, as for the notice (warningClosed): the dialog, as it closes, would take the focus from the steps (A11Y-176-02). */
+function pairingClosed(): void {
+  const then = afterPairing;
+  afterPairing = null;
+  then?.();
 }
 
 function answerPaste(paste: boolean): void {
@@ -552,8 +562,16 @@ function WarnDialog() {
 
 function PairDialog() {
   const input = useRef<HTMLInputElement>(null);
+  const since = pairing?.since;
+  const before = useRef<number>(undefined);
+  // UX-161-14: a new code makes a new form, and the field or the button that had the focus is gone. Only then: at the
+  // opening it would come before the dialog notes where the focus goes back (A11Y-176-02).
+  useEffect(() => {
+    if (since && before.current) input.current?.focus();
+    before.current = since;
+  }, [since]);
   return (
-    <Dialog open={!!pairing} onOpenChange={(open) => !open && cancelPairing()}>
+    <Dialog open={!!pairing} onOpenChange={(open) => !open && cancelPairing()} onOpenChangeComplete={(open) => !open && pairingClosed()}>
       <DialogContent className="sm:max-w-md" initialFocus={input}>
         <DialogHeader>
           <DialogTitle>{t.term.pair.title}</DialogTitle>
@@ -571,8 +589,6 @@ function PairForm({ input }: { input: RefObject<HTMLInputElement | null> }) {
   const [late, setLate] = useState(false);
   const state = pairing;
   const since = state?.since;
-  // UX-161-14: a new code makes a new form, and the field or the button that had the focus is gone.
-  useEffect(() => input.current?.focus(), [input]);
   useEffect(() => {
     if (!since) return;
     const timer = setTimeout(() => setLate(true), 60_000);

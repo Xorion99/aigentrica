@@ -13,7 +13,7 @@ import { lastProject, usePanelContext } from "@/components/panel-context";
 import { AttentionButton } from "@/components/sheets";
 import { useOpenTerminals } from "@/components/terminals";
 import { NewsNotice } from "@/components/news";
-import { RestartButton } from "@/components/restart";
+import { RestartButton, useRestartStep } from "@/components/restart";
 import { UpdateSignal } from "@/components/upgrade";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { NoKeychain } from "@/components/no-keychain";
@@ -118,7 +118,9 @@ function Context({ state }: { state: PanelState }) {
 /** The connection. The compact one of the top bar, always on screen, is the only live region of the page (F46-08,
  *  F76-A11Y-01); the time stays outside it. */
 function Connection({ compact = false }: { compact?: boolean }) {
-  const { link, updatedAt } = usePanelContext();
+  const { link: now, updatedAt } = usePanelContext();
+  const restarting = useRestartStep() === "restarting";
+  const link = now === "lost" && restarting ? "connecting" : now;
   const [permission, setPermission] = useState(() => ("Notification" in window ? Notification.permission : "denied"));
   const label = link === "live" ? t.live : link === "lost" ? t.lost : t.connecting;
   const Icon = link === "live" ? WifiIcon : link === "lost" ? WifiOffIcon : LoaderIcon;
@@ -612,7 +614,9 @@ export function StateSource() {
 
 export function SessionBanner() {
   const { link, updatedAt, state, refresh } = usePanelContext();
-  if (link !== "lost") return null;
+  // A restart asked for here is not a panel that does not answer; if it does not come back the step says so (A11Y-176-03).
+  const restarting = useRestartStep() === "restarting";
+  if (link !== "lost" || restarting) return null;
   return (
     <Alert variant="destructive" className="mb-6">
       <WifiOffIcon aria-hidden />

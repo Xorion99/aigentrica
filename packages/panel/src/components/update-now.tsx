@@ -3,6 +3,7 @@
 // open terminals, changes not saved, a half-written answer or while the user writes (SEC-176-10, UX-176-03, UX-176-05).
 import { CircleCheckIcon, CircleIcon, CircleXIcon, DownloadIcon, ExternalLinkIcon, LoaderIcon, RefreshCwIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { OFF } from "@/components/form-parts";
 import { usePanelContext } from "@/components/panel-context";
 import { restartPanel, RestartButton, useRestartStep } from "@/components/restart";
 import { pairToUpdate } from "@/components/terminals";
@@ -168,7 +169,10 @@ export function UpdateNow({ update }: { update: AutoUpdate }) {
     <Button
       size="sm"
       variant={primary ? "default" : "outline"}
+      // A disabled button loses the focus: a refusal or a pairing closed with Esc would leave it on the page (A11Y-176-02).
+      focusableWhenDisabled
       disabled={asked}
+      className={OFF}
       onClick={() => {
         setAsked(true);
         void start().finally(() => setAsked(false));
