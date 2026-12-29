@@ -1,4 +1,4 @@
-![AIgentrica, the agent orchestrator for Claude Code: departments of AI specialists linked to a centre. The decisions stay yours.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-en.png)
+![AIgentrica, the agent orchestrator for Claude Code. The decisions stay yours.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-en.png)
 
 # AIgentrica: the agent orchestrator for Claude Code
 
@@ -23,7 +23,7 @@ It is a free, open source MCP server that runs on your computer.
 **From the terminal, on Mac, Windows and Linux.** You need Node 22 or later:
 
 ```sh
-npx -y @aigentrica/mcp@2.28.1 install
+npx -y @aigentrica/mcp@2.28.2 install
 ```
 
 Restart Claude Code once. From then on AIgentrica is in all your projects and, with Node 24.15 or later, it updates by itself.

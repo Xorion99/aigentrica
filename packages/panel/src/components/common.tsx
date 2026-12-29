@@ -41,26 +41,13 @@ export function Wordmark() {
   );
 }
 
-/** Symbol of the site (BrandMark, F55): a network, the cyan centre (you) and five nodes (the departments). */
+/** Symbol of the site (BrandMark, F157): the A of the name with the cyan dot, you, at its centre. Same shape as favicon.svg. */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg aria-hidden focusable="false" viewBox="0 0 32 32" className={className}>
       <rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="#0d1426" stroke="#222d48" />
-      <g stroke="#e8ebf4" strokeOpacity=".45" strokeWidth="1.4">
-        <line x1="16" y1="16" x2="16" y2="6" />
-        <line x1="16" y1="16" x2="25.51" y2="12.91" />
-        <line x1="16" y1="16" x2="21.88" y2="24.09" />
-        <line x1="16" y1="16" x2="10.12" y2="24.09" />
-        <line x1="16" y1="16" x2="6.49" y2="12.91" />
-      </g>
-      <g fill="#e8ebf4">
-        <circle cx="16" cy="6" r="2.5" />
-        <circle cx="25.51" cy="12.91" r="2.5" />
-        <circle cx="21.88" cy="24.09" r="2.5" />
-        <circle cx="10.12" cy="24.09" r="2.5" />
-        <circle cx="6.49" cy="12.91" r="2.5" />
-      </g>
-      <circle cx="16" cy="16" r="3.6" fill="#38d6f0" />
+      <path d="M7.6 24.6L16 7.6L24.4 24.6" fill="none" stroke="#e8ebf4" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="16" cy="21" r="3.3" fill="#38d6f0" />
     </svg>
   );
 }
