@@ -553,6 +553,8 @@ export const en: Texts = {
     notFound: "Not found.",
     noRestart: "No newer version is installed for this panel: nothing to restart.",
     restarting: "The panel is already restarting.",
+    updating: "An update is in progress: restart when it has finished.",
+    noUpdate: "This installation cannot be updated from the panel: System › Automatic update says how.",
     notBuilt: "The panel page is not built: run npm run build -w @aigentrica/panel from the root of the repository.",
     unknownProject: "This project is not in the registry.",
     folderMissing: "The project's folder is no longer there.",

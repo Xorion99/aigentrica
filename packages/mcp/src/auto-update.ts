@@ -46,6 +46,8 @@ export interface LauncherView {
   lastCheck: string | null;
   lastCheckOk: string | null;
   latestSeen: string | null;
+  /** When latestSeen was published, if the launcher wrote it (F176-07). */
+  latestPublishedAt: string | null;
   lastUpdate: { version: string; at: string } | null;
   /** The launcher's message, in English: the page shows it as a technical detail under its own sentence. */
   lastError: { at: string; message: string } | null;
@@ -64,7 +66,7 @@ export function inactiveCode(text: string | undefined): Inactive | null {
   return "other";
 }
 
-function config(home: string): { config: Config; locked: boolean } {
+export function savedConfig(home: string): { config: Config; locked: boolean } {
   const path = configPath(home);
   if (!canUseConfig(path)) return { config: DEFAULTS, locked: true };
   const read = readConfig(path);
@@ -79,7 +81,7 @@ export function autoUpdateView(home: string, kind: InstallKind, latest: string |
   const base = { kind, version: VERSION, latest: latest ?? null, node };
   if (kind !== "launcher") return { ...base, install: kind === "source" ? null : installCommand(latest), oldNpm: kind === "source" ? null : (old ?? null), problem: false, launcher: null };
   const state = readState(launcherPaths(home));
-  const { config: saved, locked } = config(home);
+  const { config: saved, locked } = savedConfig(home);
   const current = state.current ?? VERSION;
   const refused = Object.entries(state.invalid)
     .filter(([version]) => isNewer(version, current))
@@ -99,6 +101,7 @@ export function autoUpdateView(home: string, kind: InstallKind, latest: string |
     lastCheck: state.lastCheck ?? null,
     lastCheckOk: state.lastCheckOk ?? null,
     latestSeen: state.latestSeen ?? null,
+    latestPublishedAt: state.latestPublishedAt ?? null,
     lastUpdate: state.lastUpdate ?? null,
     lastError: state.lastError ?? null,
     inactive,

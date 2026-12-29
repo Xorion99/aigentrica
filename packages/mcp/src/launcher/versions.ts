@@ -58,11 +58,17 @@ export function chooseCandidate(input: ChooseInput): Choice {
   if (entry.deprecated !== undefined) return { none: `${latest} is deprecated`, latest };
   const integrity = record(entry.dist)?.integrity;
   if (typeof integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity)) return { none: `${latest} has no sha512 integrity`, latest };
-  const time = record(doc?.time)?.[latest];
-  const publishedAt = typeof time === "string" ? Date.parse(time) : NaN;
-  if (!Number.isFinite(publishedAt)) return { none: `${latest} has no publication time`, latest };
+  const publishedAt = publicationTime(doc, latest);
+  if (publishedAt === undefined) return { none: `${latest} has no publication time`, latest };
   if (!input.force && input.now < publishedAt + input.waitHours * 3_600_000) return { none: `${latest} is newer than the ${input.waitHours} h wait`, latest };
   return { candidate: { version: latest, integrity, publishedAt }, latest };
+}
+
+/** When the registry published the version, in ms; undefined if the packument does not say it. */
+export function publicationTime(packument: unknown, version: string): number | undefined {
+  const time = record(record(packument)?.time)?.[version];
+  const at = typeof time === "string" ? Date.parse(time) : NaN;
+  return Number.isFinite(at) ? at : undefined;
 }
 
 /** The version in use is deprecated on the registry: the state and doctor say so (SEC-150-05). */

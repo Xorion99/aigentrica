@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { Bridge, processSpawner, type Message } from "./bridge.ts";
-import { CHECK_EVERY_MS, LAUNCHER_CONTRACT, LAUNCHER_ENV, MAX_WAIT_HOURS, NO_AUTO_UPDATE, NO_UPDATE_CHECK, REREAD_MS, WAIT_HOURS } from "./contract.ts";
+import { CHECK_EVERY_MS, LAUNCHER_CONTRACT, LAUNCHER_ENV, MAX_WAIT_HOURS, NO_AUTO_UPDATE, NO_UPDATE_CHECK, REREAD_MS, UPDATE_STEPS, WAIT_HOURS } from "./contract.ts";
 import { clearStarts, launcherPaths, logLine, markInUse, readState, serverScript, slowStart, unmarkInUse, updateState, versionDir, versionProblem, type LauncherPaths, type UpdateState } from "./files.ts";
 import { cycleNpm } from "./npm.ts";
 import { pickVersion, previousVersion, updateCycle, type CycleOptions } from "./updater.ts";
@@ -41,22 +41,31 @@ export function readSettings(file: string, args: readonly string[]): Settings {
   return { autoUpdate, updateCheck, waitHours };
 }
 
-/** The newest verified version whose folder still passes the checks (SEC-150-04, SEC-150-12). */
-export function usableVersion(paths: LauncherPaths, state: UpdateState, below?: string, reported = new Set<string>(), lastResort = false): string | undefined {
+/**
+ * The newest verified version whose folder still passes the checks (SEC-150-04, SEC-150-12). It writes nothing: `refused`
+ * hears of each version it skips. The panel chooses with it where to restart (SEC-176-09).
+ */
+export function newestUsable(paths: LauncherPaths, state: UpdateState, refused: (version: string, problem: string) => void = () => {}, below?: string, lastResort = false): string | undefined {
   const usable = { ...state, installed: { ...state.installed } };
   for (;;) {
     const version = below ? previousVersion(usable, below) : pickVersion(usable, LAUNCHER_CONTRACT, lastResort);
     if (!version) return undefined;
     const problem = versionProblem(paths, version, usable.installed[version]?.integrity);
     if (!problem) return version;
-    // Said once per session, not at every reread.
-    if (!reported.has(version)) {
-      reported.add(version);
-      logLine(paths, "version not usable", { version, problem });
-      updateState(paths, (s) => (s.lastError = { at: new Date().toISOString(), message: `${version}: ${problem}` }));
-    }
+    refused(version, problem);
     delete usable.installed[version];
   }
+}
+
+/** The same for a launcher, which records why a version is skipped: once per session, not at every reread. */
+export function usableVersion(paths: LauncherPaths, state: UpdateState, below?: string, reported = new Set<string>(), lastResort = false): string | undefined {
+  const refused = (version: string, problem: string) => {
+    if (reported.has(version)) return;
+    reported.add(version);
+    logLine(paths, "version not usable", { version, problem });
+    updateState(paths, (s) => (s.lastError = { at: new Date().toISOString(), message: `${version}: ${problem}` }));
+  };
+  return newestUsable(paths, state, refused, below, lastResort);
 }
 
 /**
@@ -99,6 +108,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       waitHours: now.waitHours,
       force,
       byHand,
+      // Only `update` has a reader; a session's stdout is the MCP protocol's.
+      ...(byHand ? { onStep: (step) => void process.stdout.write(`${UPDATE_STEPS[step]}\n`) } : {}),
       ...npm,
       uid: process.getuid?.(),
     } satisfies CycleOptions);

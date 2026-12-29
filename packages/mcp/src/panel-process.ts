@@ -35,7 +35,8 @@ import { OpenSchema, panelPages, SeenSchema, type Pages, type PageTimes } from "
 import { panelTerminal, type TerminalOptions } from "./terminal.ts";
 import { pullPlan } from "./plan-git.ts";
 import { lang, T } from "./texts/index.ts";
-import { fetchLatest, installKind, isNewer, launcherCurrent, launcherLatest, registryUrl, updateMessage, type InstallKind } from "./update.ts";
+import { fetchLatest, installKind, isNewer, launcherLatest, registryUrl, updateMessage, type InstallKind } from "./update.ts";
+import { launcherInstalled, updateNow, type UpdateNow, type UpdateNowOptions } from "./update-now.ts";
 import { approve, githubCheck, githubLink, githubLinkCheck, prepare, tokenRemove, tokenSave, tokenStatus, type WriteContext } from "./writes.ts";
 
 /**
@@ -261,6 +262,8 @@ interface ServeOptions {
   /** F153-05: config.json's «terminal» by default; the tests give their own and the terminal's pieces (window, node-pty). */
   terminal?: boolean;
   terminalOptions?: Partial<TerminalOptions>;
+  /** F176-07: the tests give a fake update process. */
+  updateOptions?: UpdateNowOptions;
 }
 
 /** history and updateCheck of config.json; an unreadable or invalid file counts as the defaults, as for the servers. */
@@ -293,6 +296,10 @@ interface Routes {
   outdated: () => boolean;
   /** F154-04: the port this panel answers on, which the app's frame may never use (SEC-154-01). */
   port: () => number;
+  /** F176-07: «Update now», and whether the page that asks for it must be paired and is not (SEC-176-06). */
+  updater: UpdateNow;
+  unpaired: (req: IncomingMessage) => boolean;
+  terminals: () => number;
   /** F158: the open pages, the opening codes and the decision to open another page. */
   pages: Pages;
 }
@@ -316,7 +323,8 @@ const READS = new Map<string, (routes: Routes, query: URLSearchParams) => Reply 
   // F150-08: the per-project installations of the registered projects, read only.
   ["/api/migrate", async ({ home }) => ok(await migrations(home))],
   // F150-09: the automatic update from update.json and config.json, read only; nothing asks the registry here.
-  ["/api/update", ({ home, ctx }) => ok(autoUpdateView(home, ctx.kind, ctx.latest()))],
+  // F176-07: with the state of «Update now», the version waiting for a restart and the terminals that restart would close.
+  ["/api/update", ({ home, ctx, updater, terminals }) => ok({ ...autoUpdateView(home, ctx.kind, ctx.latest()), canUpdate: updater.can(), run: updater.view(), restart: ctx.installed?.() ?? null, terminals: terminals() })],
   // F161-21: config.json and new-projects.json for «Common settings», read only.
   ["/api/settings", ({ home, outdated }) => ok(settingsView(home, outdated()))],
   // F166-07: one project's language, squad and panel with where they come from, read only.
@@ -350,7 +358,8 @@ async function openPage(home: string, pages: Pages, body: unknown, res: ServerRe
 }
 
 /** Answers a POST: the only requests that write, each on the page's explicit action. */
-async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes, url: URL, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function writeRoute(routes: Routes, url: URL, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { home, ctx, writeCtx, restart, port, pages } = routes;
   let sent: {
     project?: unknown; session?: unknown; id?: unknown; key?: unknown; operation?: unknown; approval?: unknown; fingerprint?: unknown;
     tool?: unknown; token?: unknown; expires?: unknown; replace?: unknown; state?: unknown; code?: unknown; remove?: unknown;
@@ -366,8 +375,8 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
   // F118-04: the key is never sent back (SEC-CFG-02, SEC-CFG-06). F150-09: F118's
   // «Update to» no longer writes the client's configuration; without the launcher the page gives the install command.
   if (url.pathname === "/api/client/stitch") return reply(await clientWrite(ctx, body));
-  // F150-09: the switch of the automatic update (autoUpdate in config.json), only a boolean read.
-  if (url.pathname === "/api/update/auto") return reply(setAutoUpdate(home, body.on));
+  const updated = updateRoute(routes, url, req, sent);
+  if (updated) return reply(updated);
   // F150-09: the language of a registered project (as `projects lang`), only an id and it, en or null read.
   if (url.pathname === "/api/projects/lang") return reply(projectLang(home, body.project, body.lang));
   // F150-08: migrate of one project, after the confirmation in the page that showed the preview with this fingerprint.
@@ -429,6 +438,25 @@ async function writeRoute({ home, ctx, writeCtx, restart, port, pages }: Routes,
     return;
   }
   return send(res, 404, T.panel.notFound);
+}
+
+/**
+ * F176-07 (SEC-176-06): POST /api/update/now. An empty body: no version, path or option comes from the page. Where there
+ * is a terminal only a paired page may ask, because the token on disk alone would skip the 24 hours' wait.
+ */
+function startUpdate({ updater, unpaired }: Routes, req: IncomingMessage, body: unknown): Reply {
+  if (!updater.can()) return { status: 409, text: T.panel.noUpdate };
+  if (!z.strictObject({}).safeParse(body).success) return { status: 400, text: T.panel.badRequest };
+  if (unpaired(req)) return { status: 403, text: T.terminal.notPaired };
+  return { status: 202, result: updater.start() };
+}
+
+/** The two POSTs of the update; undefined for any other path. */
+function updateRoute(routes: Routes, url: URL, req: IncomingMessage, sent: { on?: unknown } | null): Reply | undefined {
+  // F150-09: the switch of the automatic update (autoUpdate in config.json), only a boolean read.
+  if (url.pathname === "/api/update/auto") return setAutoUpdate(routes.home, sent?.on);
+  if (url.pathname === "/api/update/now") return startUpdate(routes, req, sent);
+  return undefined;
 }
 
 /** Runs an approved write; if anything was sent, also without an answer, the next «Refresh» reads GitHub again whatever the age of the last reading (F172). */
@@ -499,8 +527,8 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
   const updates = (options.updateCheck ?? config.updateCheck) ? setInterval(check, UPDATE_MS) : undefined;
   if (updates) check();
   const packageJson = "packageJson" in options ? options.packageJson : kind === "global" ? join(import.meta.dirname, "..", "..", "..", "package.json") : undefined;
-  // F150-06 (ADR D9): under the launcher «Restart» goes to the version the launcher switched to, not to this script.
-  const installed = () => (kind === "launcher" ? launcherCurrent(home, VERSION) : packageJson ? installedVersion(packageJson) : undefined);
+  // F176-07: under the launcher «Restart» goes to the newest verified version, as soon as it is installed.
+  const installed = () => (kind === "launcher" ? launcherInstalled(home) : packageJson ? installedVersion(packageJson) : undefined);
   const writers = new Map<string, ReturnType<typeof clientWriter>>();
   const ctx: ApiContext = {
     home,
@@ -524,6 +552,7 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
     claude: (root) => runAsync(process.platform, root),
   };
   const writeCtx: WriteContext = { home, resolve: (id) => resolveProject(home, id), ...options.writes };
+  const updater = updateNow(home, kind, options.updateOptions);
   let restarting = false;
   /**
    * F147-05: starts the installed version with this port and token, then closes, so the page's cookie opens the new
@@ -534,6 +563,7 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
     // F161-21: or this same version again, when the saved entries are not those it started with.
     const to = installed() ?? (outdated(home, config, recorded) ? VERSION : undefined);
     if (!to || restarting) return { status: 409, text: restarting ? T.panel.restarting : T.panel.noRestart };
+    if (updater.running()) return { status: 409, text: T.panel.updating };
     // F153-08 (SEC-153-12): open terminals close only after the page's warning; renewPanel never forces, so a command
     // that opens the panel leaves an older one with terminals as it is.
     const open = terminal.count();
@@ -546,7 +576,7 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
   };
   const pages = panelPages(writeInfo, handover !== undefined, options.times);
   // SEC-153-08: `force` counts only from a paired page (terminal.ts), so the token on disk alone does not close the terminals.
-  const routes: Routes = { home, ctx, writeCtx, restart: (req, force) => restart(force === true && terminal.paired(req)), port: () => port, pages, outdated: () => outdated(home, config, recorded) };
+  const routes: Routes = { home, ctx, writeCtx, restart: (req, force) => restart(force === true && terminal.paired(req)), port: () => port, pages, updater, unpaired: (req) => terminal.available() && !terminal.paired(req), terminals: () => terminal.count(), outdated: () => outdated(home, config, recorded) };
   // F153-05: with «terminal» off nothing of the terminal exists and its routes answer 404 like any unknown one.
   const terminal = serveTerminal(options, config.terminal, home, () => port);
   // The defences of panel.ts's header: fixed Host, token exchanged for an HttpOnly cookie, closed routes.
@@ -642,6 +672,7 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
       clearInterval(updates);
       clearInterval(tick);
       clearInterval(keepalive);
+      updater.stop();
       pages.end();
       // F153-08: the lock goes only after every shell has ended, so no shell outlives the panel that started it.
       const shells = terminal.closeAll();
@@ -661,7 +692,7 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
     const now = Date.now();
     // F151-05: a connected page counts as a live session; after the last one, the same idle time. F153-08: so does an
     // open terminal, whose page may have gone for a moment.
-    if (pages.count() > 0 || terminal.count() > 0 || liveSessions(home, now).length > 0 || pendingQuestions(home, now).length > 0) busyAt = now;
+    if (pages.count() > 0 || terminal.count() > 0 || updater.running() || liveSessions(home, now).length > 0 || pendingQuestions(home, now).length > 0) busyAt = now;
     else if (now - busyAt >= idleMs) void close();
   }, checkMs);
   return { info, closed, close };
