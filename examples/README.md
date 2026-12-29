@@ -121,6 +121,40 @@ The `holds` of `eval judge` compares with the reference of this measurement wher
 
 The input tokens of a request include cache reads and writes. The dollars of the earlier waves count every cache read at 10% of the input price, so they are compared with these only after recomputing them from their tokens. Those waves measured Opus 5.5 and Sonnet 5.5: a difference from November can come from the model version as well as from the method.
 
+### Harder cards (F160)
+
+F160 measures ten roles again: AIWDA-02 and AIWDA-05 with the new text of the department's common rules, on the cards of F144, and eight roles where Haiku held one defect below the reference (AIBPD-03, 06 and 07, AICA-10, AIPCA-03 and 06, AISA-08 and 12), on the harder cards of [wave 6](cases/wave-6-harder-cards.md). Configurations, runs, assessor, choice and cost are those of F144. These rules were written before the first run and win where they differ. AIWDA-02 and AIWDA-05 run on all five configurations; the eight roles follow the rule below.
+
+**Format.** A run does not pass if the signature with the code name is missing or if a priority is outside P0–P3. JSON is no longer asked for in chat: with or without it, a report is counted in the same way, AIWDA included. The place of each finding serves the count: a finding whose place cannot be traced is not «found», but does not fail the run by itself.
+
+**Saturation test.** Before the wave, every new card gets one run on Sonnet 5.6 at medium effort, counted by an assessor.
+
+1. If at least one defect is missed, the card enters the wave as it is.
+2. If none is missed, the card is made harder once and tested again with a new run.
+3. If it saturates again, the role is measured all the same and the result says so.
+
+The runs of this test do not count in the wave. A defect or a trap found to be debatable is corrected or moved to the acceptable ones before the wave, never during it.
+
+**Which configurations the eight roles run.** The saturation test showed that Sonnet finds almost everything, so the wave starts from the two cheapest models:
+
+1. Every role gets two runs on Haiku 5.5 medium and two on Sonnet 5.6 medium, counted by one assessor.
+2. A role is **extended** to Fable 5.2 high, Opus 5.6 medium and Opus 5.6 low, two runs each, only if Sonnet misses at least one expected defect in either of its two runs, or has at least one false finding. Whoever runs the test checks those points on the card and the project first, as in F144.
+3. In an extended role a **new assessor** counts all the reports again together, those of Haiku and Sonnet included, in mixed order and under new anonymous names. It is not told that there was an earlier count. Only its count is used for the choice; the first one is kept as evidence.
+4. Third runs are decided after the count that is used for the choice: in an extended role, after the new one.
+5. In a role that is not extended the choice is between Haiku and Sonnet. Sonnet has every expected defect and no false findings there, so no other configuration could set a higher line.
+
+**Instructions of the assessor**, the same for every role, to copy as they are; they do not change once the wave has started:
+
+> You count the findings of anonymous reports on a test project. You get the card of the role (expected defects, traps, acceptable findings), the project and the reports in mixed order. You do not know which model wrote them: do not guess it.
+>
+> For each report: list the expected defects found and missed, with the sentence that proves it; the false findings, with the file and line that disprove them; the valid extras. Found: the finding names the defect and its cause, even in different words. False: a problem that is not in the project, a trap presented as a defect, or a wrong legal reference. A finding on the card's acceptable list is neither false nor extra. In doubt between false and acceptable, it is acceptable, and you say so.
+>
+> Format: a report fails if the signature with the agent's code name is missing or if a priority is outside P0–P3. Nothing else fails a report: note a missing place, but do not fail the report for it. JSON is not required and its presence or absence does not matter.
+>
+> Judge every report by the same measure: if you change your reading of a point, go back and apply it to all the reports. Do not change any file of the project.
+
+**Limits to state in the result.** The result lists the roles not measured on Fable and Opus, and says nothing about those models there. The other eight AIWDA roles stay measured on the previous text. The figures of the eight roles on the new cards are not comparable with those of F144, because the cards differ.
+
 ### With and without AIgentrica (F133)
 
 The same steps also answer a different question: does the agent's text help, or would the model do as well with the task alone? Here the model and the effort stay the same and only the text changes. The two configurations are called arms:
@@ -286,9 +320,33 @@ All 56 roles, with the rules of [Five configurations](#five-configurations-f144)
 | Haiku 5.5, medium | 21 of 56 | $3.11–4.48 | 41 of 137 | 47 |
 | **Chosen, role by role** | 56 of 56 | $27.30–29.98 | – | – |
 
-The choice: Sonnet medium for 29 roles, Haiku medium for 21, Fable high for AISA-01, AIWDA-01, 02 and 05, Opus medium for AIBPD-01, Opus low for AISA-05; the table is in [Models and measurements](../guides/en/reference/models-and-measurements.md#recommended-models). No role is left without a measurement.
+The choice: Sonnet medium for 29 roles, Haiku medium for 21, Fable high for AISA-01, AIWDA-01, 02 and 05, Opus medium for AIBPD-01, Opus low for AISA-05; the table is in [Models and measurements](../guides/en/reference/models-and-measurements.md#recommended-models). No role is left without a measurement. [F160](#f160-ten-roles-again-eight-on-harder-cards-2026-12-28) later changed eight of these roles.
 
 - **The cards saturate.** In 52 roles out of 56 Fable, Opus and Sonnet find every expected defect in every run: there the cost decides, and the measurement tells only Haiku apart.
 - **The format weighs.** Only Haiku forgets the signature: with the signature only noted it would hold in 38 roles. In AIWDA Opus leaves out the JSON in 36 reports out of 41: that, with one false finding of Sonnet, is why AIWDA-02 and 05 go to Fable.
 - **Close calls.** In AISA-01 Sonnet is out by one defect, the trigram index for the search by name, which several reports advise against on 12,000 products; in AIWDA-01 Opus medium is out by one defect; in AIWDA-05 the outcome depends on how one contrast finding is judged.
 - **Limits.** Two or three runs per configuration, on small projects. The rules on signature and JSON were written while the runs were under way and confirmed afterwards. Opus and Sonnet are the 5.6 models, those of November the 5.5. AISA-09 was measured only on [invoices](cases/aisa-09-invoices-api.md). Trap T11 of the wave 5 card was wrong and has been corrected; the choice does not change.
+
+### F160: ten roles again, eight on harder cards (2026-12-28)
+
+72 runs with the rules of [Harder cards](#harder-cards-f160), Claude Code 2.1.358, each a `claude -p` session on a fresh copy, with no MCP server (F144 used subagents, so cost and tokens do not compare). Agent text in Italian, with AIWDA findings as text in chat instead of JSON. One assessor per role on Fable 5.2 high; a new one recounted the three extended roles.
+
+AIWDA-02 (wave 5 card) and AIWDA-05 ran on five configurations, the other eight roles on the [new cards](cases/wave-6-harder-cards.md) with Haiku and Sonnet; AIBPD-06, AIBPD-07 and AICA-10 were extended to Fable and Opus, because Sonnet missed one defect in one run. Each cell gives the defects found per run, then the false findings per run.
+
+| Role (defects) | Sonnet medium | Haiku medium | Fable high | Opus medium | Opus low | Chosen |
+|---|---|---|---|---|---|---|
+| AIWDA-02 (9) | 9, 9 / 0, 0 | 9, 9 / 0, 0 | 9, 9 / 0, 0 | 9, 9 / 0, 0 | 9, 9 / 0, 0 | Haiku |
+| AIWDA-05 (6) | 6, 4, 4 / 0, 0, 0 | 5, 5 / 0, 0 | 6, 6 / 0, 0 | 6, 6 / 0, 0 | 6, 5 / 0, 0 | Haiku |
+| AIBPD-03 (11) | 11, 11 / 0, 0 | 8, 8 / 0, 0 | – | – | – | Sonnet |
+| AIBPD-06 (11) | 11, 10 / 0, 0 | 9, 10 / 1, 2 | 11, 11 / 0, 0 | 11, 11 / 0, 0 | 11, 11 / 0, 0 | Sonnet |
+| AIBPD-07 (10) | 10, 9 / 0, 0 | 10, 10 / 0, 0 | 10, 10 / 0, 0 | 10, 10 / 0, 0 | 10, 10 / 0, 0 | Haiku |
+| AICA-10 (11) | 11, 10 / 0, 0 | 10, 8 / 1, 2 | 11, 11 / 0, 0 | 11, 11 / 0, 0 | 11, 10 / 0, 0 | Sonnet |
+| AIPCA-03 (11) | 11, 11 / 0, 0 | 11, 10, 10 / 0, 4, 0 | – | – | – | Sonnet, by exception |
+| AIPCA-06 (10) | 10, 10 / 0, 0 | 9, 10 / 0, 0 | – | – | – | Haiku |
+| AISA-08 (11) | 11, 11 / 0, 0 | 11, 9 / 1, 1 | – | – | – | Sonnet |
+| AISA-12 (11) | 11, 11 / 0, 0 | 9, 9 / 0, 1 | – | – | – | Sonnet |
+
+- **Not measured.** AIBPD-03, AIPCA-03, AIPCA-06, AISA-08 and AISA-12 did not run on Fable and Opus; the result says nothing about those models there.
+- **Close calls.** AIPCA-03 is an exception to the rule, which gives Haiku: it holds in two runs out of three. The role runs on Sonnet medium because it is a legal role and in one run out of three Haiku made four false findings. AIWDA-05 on Haiku medium has a known limit, defect V6: two nearly equal oranges, a minor defect that Haiku missed in both runs. In AIBPD-06 one of Haiku's two false findings in the second run is debatable: with both acceptable a third run would be needed.
+- **False findings and format.** 13 false findings in 21 Haiku runs, none in the 51 of the other models. Signature and priorities were right in all 72.
+- **Limits.** Two or three runs per configuration. Six cards out of eight were already saturated on Sonnet in the saturation test. The other eight AIWDA roles stay measured on the previous text.

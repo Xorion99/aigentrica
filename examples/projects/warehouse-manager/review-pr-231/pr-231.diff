@@ -1,0 +1,717 @@
+diff --git a/Dockerfile b/Dockerfile
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -11,6 +11,7 @@ COPY server ./server
+ COPY web ./web
+ COPY db ./db
+ COPY data ./data
++COPY jobs ./jobs
+ COPY package.json ./
+ USER node
+ EXPOSE 3000
+diff --git a/db/migrations/008_prices.sql b/db/migrations/008_prices.sql
+new file mode 100644
+--- /dev/null
++++ b/db/migrations/008_prices.sql
+@@ -0,0 +1,33 @@
++-- 008: agreed discounts, price changes and discount of the order lines
++CREATE TABLE customer_discounts (
++  id          serial PRIMARY KEY,
++  customer_id integer NOT NULL REFERENCES customers(id),
++  percent     numeric(4,1) NOT NULL CHECK (percent > 0 AND percent <= 50),
++  valid_from  date NOT NULL,
++  valid_to    date NOT NULL,
++  created_at  timestamptz NOT NULL DEFAULT now(),
++  CHECK (valid_to >= valid_from)
++);
++CREATE INDEX customer_discounts_customer_idx ON customer_discounts (customer_id);
++
++-- One row for each change of a price: the changes to apply have no applied_at yet.
++CREATE TABLE price_changes (
++  id         serial PRIMARY KEY,
++  product_id integer NOT NULL REFERENCES products(id), -- no cascade: the history stays
++  old_price  numeric(10,2) NOT NULL,
++  new_price  numeric(10,2) NOT NULL CHECK (new_price > 0),
++  starts_at  timestamptz NOT NULL,
++  applied_at timestamptz,
++  changed_by text,
++  created_at timestamptz NOT NULL DEFAULT now()
++);
++CREATE INDEX price_changes_due_idx ON price_changes (starts_at) WHERE applied_at IS NULL;
++CREATE INDEX price_changes_product_idx ON price_changes (product_id);
++
++-- The existing lines get 0 without rewriting the table. Then the default goes away:
++-- whoever writes a line has to say which discount it has.
++ALTER TABLE order_items ADD COLUMN discount_percent numeric(4,1) NOT NULL DEFAULT 0;
++ALTER TABLE order_items ALTER COLUMN discount_percent DROP DEFAULT;
++
++-- The lines of an order are read by order_id, and this is the largest table: built without stopping the orders.
++CREATE INDEX CONCURRENTLY order_items_order_idx ON order_items (order_id);
+diff --git a/db/migrations/009_agreements.sql b/db/migrations/009_agreements.sql
+new file mode 100644
+--- /dev/null
++++ b/db/migrations/009_agreements.sql
+@@ -0,0 +1,157 @@
++-- 009: the discounts already agreed, from the file of the sales manager
++INSERT INTO customer_discounts (customer_id, percent, valid_from, valid_to)
++SELECT a.customer_id, a.percent, a.valid_from, a.valid_to
++  FROM (VALUES
++    (4, 10.0, date '2026-10-01', date '2027-07-01'),
++    (14, 8.0, '2026-10-01', '2027-04-01'),
++    (16, 5.0, '2026-10-01', '2027-07-01'),
++    (27, 8.0, '2026-10-01', '2027-04-01'),
++    (78, 5.0, '2026-10-01', '2027-07-01'),
++    (87, 10.0, '2026-10-01', '2027-02-01'),
++    (97, 4.0, '2026-10-01', '2027-01-01'),
++    (129, 8.0, '2026-10-01', '2027-04-01'),
++    (141, 8.0, '2026-10-01', '2027-04-01'),
++    (185, 5.0, '2026-10-01', '2027-04-01'),
++    (208, 8.0, '2026-10-01', '2027-10-01'),
++    (212, 10.0, '2026-10-01', '2027-10-01'),
++    (232, 5.0, '2026-10-01', '2027-04-01'),
++    (238, 8.0, '2026-10-01', '2027-04-01'),
++    (285, 8.0, '2026-10-01', '2027-04-01'),
++    (298, 5.0, '2026-10-01', '2027-04-01'),
++    (8, 5.0, '2026-11-01', '2027-08-01'),
++    (13, 3.0, '2026-11-01', '2027-02-01'),
++    (44, 3.0, '2026-11-01', '2027-02-01'),
++    (92, 12.0, '2026-11-01', '2027-11-01'),
++    (124, 8.0, '2026-11-01', '2027-03-01'),
++    (142, 7.5, '2026-11-01', '2027-11-01'),
++    (158, 8.0, '2026-11-01', '2027-05-01'),
++    (189, 3.0, '2026-11-01', '2027-08-01'),
++    (190, 10.0, '2026-11-01', '2027-11-01'),
++    (209, 10.0, '2026-11-01', '2027-05-01'),
++    (233, 5.0, '2026-11-01', '2027-11-01'),
++    (235, 3.0, '2026-11-01', '2027-05-01'),
++    (274, 8.0, '2026-11-01', '2027-05-01'),
++    (283, 5.0, '2026-11-01', '2027-03-01'),
++    (297, 6.0, '2026-11-01', '2027-11-01'),
++    (53, 10.0, '2026-11-15', '2027-11-15'),
++    (63, 5.0, '2026-11-15', '2027-05-15'),
++    (80, 8.0, '2026-11-15', '2027-03-15'),
++    (85, 8.0, '2026-11-15', '2027-11-15'),
++    (102, 5.0, '2026-11-15', '2027-03-15'),
++    (107, 7.5, '2026-11-15', '2027-05-15'),
++    (116, 7.5, '2026-11-15', '2027-11-15'),
++    (117, 4.0, '2026-11-15', '2027-11-15'),
++    (119, 16.0, '2026-11-15', '2027-05-15'),
++    (146, 7.5, '2026-11-15', '2027-11-15'),
++    (151, 12.5, '2026-11-15', '2027-02-15'),
++    (168, 5.0, '2026-11-15', '2027-11-15'),
++    (182, 10.0, '2026-11-15', '2027-11-15'),
++    (187, 5.0, '2026-11-15', '2027-03-15'),
++    (191, 5.0, '2026-11-15', '2027-03-15'),
++    (204, 8.0, '2026-11-15', '2027-08-15'),
++    (227, 7.5, '2026-11-15', '2027-11-15'),
++    (248, 12.0, '2026-11-15', '2027-11-15'),
++    (262, 7.5, '2026-11-15', '2027-08-15'),
++    (286, 3.0, '2026-11-15', '2027-11-15'),
++    (6, 3.0, '2026-12-01', '2027-06-01'),
++    (38, 3.0, '2026-12-01', '2027-12-01'),
++    (45, 5.0, '2026-12-01', '2027-12-01'),
++    (50, 3.0, '2026-12-01', '2027-06-01'),
++    (62, 12.5, '2026-12-01', '2027-12-01'),
++    (65, 20.0, '2026-12-01', '2027-09-01'),
++    (79, 7.5, '2026-12-01', '2027-12-01'),
++    (82, 12.5, '2026-12-01', '2027-12-01'),
++    (86, 12.5, '2026-12-01', '2027-09-01'),
++    (126, 5.0, '2026-12-01', '2027-06-01'),
++    (133, 5.0, '2026-12-01', '2027-03-01'),
++    (137, 10.0, '2026-12-01', '2027-12-01'),
++    (145, 12.5, '2026-12-01', '2027-06-01'),
++    (159, 15.0, '2026-12-01', '2027-12-01'),
++    (163, 5.0, '2026-12-01', '2027-12-01'),
++    (172, 5.0, '2026-12-01', '2027-06-01'),
++    (229, 4.0, '2026-12-01', '2027-06-01'),
++    (279, 3.0, '2026-12-01', '2027-12-01'),
++    (21, 3.0, '2026-12-14', '2027-06-14'),
++    (31, 5.0, '2026-12-14', '2027-12-14'),
++    (71, 3.0, '2026-12-14', '2027-12-14'),
++    (75, 7.5, '2026-12-14', '2027-06-14'),
++    (184, 8.0, '2026-12-14', '2027-09-14'),
++    (237, 10.0, '2026-12-14', '2027-12-14'),
++    (247, 10.0, '2026-12-14', '2027-12-14'),
++    (268, 10.0, '2026-12-14', '2027-06-14'),
++    (273, 12.5, '2026-12-14', '2027-06-14'),
++    (275, 7.5, '2026-12-14', '2027-03-14'),
++    (292, 20.0, '2026-12-14', '2027-03-14'),
++    (2, 7.5, '2027-01-01', '2027-05-01'),
++    (10, 12.0, '2027-01-01', '2028-01-01'),
++    (12, 18.0, '2027-01-01', '2028-01-01'),
++    (26, 8.0, '2027-01-01', '2027-07-01'),
++    (32, 3.0, '2027-01-01', '2027-07-01'),
++    (41, 3.0, '2027-01-01', '2028-01-01'),
++    (43, 3.0, '2027-01-01', '2027-07-01'),
++    (59, 7.5, '2027-01-01', '2027-04-01'),
++    (61, 5.0, '2027-01-01', '2027-10-01'),
++    (74, 4.0, '2027-01-01', '2027-10-01'),
++    (83, 10.0, '2027-01-01', '2027-07-01'),
++    (90, 7.5, '2027-01-01', '2027-04-01'),
++    (105, 7.5, '2027-01-01', '2027-04-01'),
++    (112, 5.0, '2027-01-01', '2028-01-01'),
++    (127, 8.0, '2027-01-01', '2027-04-01'),
++    (128, 8.0, '2027-01-01', '2027-07-01'),
++    (131, 12.5, '2027-01-01', '2027-05-01'),
++    (138, 8.0, '2027-01-01', '2027-07-01'),
++    (164, 18.0, '2027-01-01', '2027-07-01'),
++    (177, 3.0, '2027-01-01', '2027-05-01'),
++    (186, 10.0, '2027-01-01', '2027-10-01'),
++    (194, 5.0, '2027-01-01', '2028-01-01'),
++    (214, 7.5, '2027-01-01', '2028-01-01'),
++    (221, 4.0, '2027-01-01', '2027-04-01'),
++    (226, 4.0, '2027-01-01', '2027-10-01'),
++    (239, 4.0, '2027-01-01', '2027-04-01'),
++    (266, 5.0, '2027-01-01', '2027-07-01'),
++    (270, 3.0, '2027-01-01', '2028-01-01'),
++    (272, 8.0, '2027-01-01', '2027-05-01'),
++    (280, 4.0, '2027-01-01', '2028-01-01'),
++    (282, 6.0, '2027-01-01', '2028-01-01'),
++    (296, 15.0, '2027-01-01', '2028-01-01'),
++    (25, 5.0, '2027-01-15', '2027-07-15'),
++    (46, 7.5, '2027-01-15', '2028-01-15'),
++    (106, 17.5, '2027-01-15', '2027-05-15'),
++    (139, 5.0, '2027-01-15', '2028-01-15'),
++    (143, 3.0, '2027-01-15', '2027-07-15'),
++    (201, 4.0, '2027-01-15', '2027-07-15'),
++    (213, 15.0, '2027-01-15', '2027-10-15'),
++    (228, 8.0, '2027-01-15', '2028-01-15'),
++    (234, 4.0, '2027-01-15', '2028-01-15'),
++    (243, 4.0, '2027-01-15', '2028-01-15'),
++    (288, 5.0, '2027-01-15', '2027-10-15'),
++    (290, 6.0, '2027-01-15', '2028-01-15'),
++    (20, 5.0, '2027-02-01', '2027-11-01'),
++    (96, 7.5, '2027-02-01', '2028-02-01'),
++    (100, 5.0, '2027-02-01', '2027-06-01'),
++    (108, 5.0, '2027-02-01', '2027-11-01'),
++    (154, 5.0, '2027-02-01', '2027-05-01'),
++    (161, 7.5, '2027-02-01', '2027-06-01'),
++    (162, 12.5, '2027-02-01', '2027-08-01'),
++    (166, 8.0, '2027-02-01', '2027-08-01'),
++    (188, 12.5, '2027-02-01', '2028-02-01'),
++    (195, 16.0, '2027-02-01', '2027-09-01'),
++    (203, 6.0, '2027-02-01', '2027-08-01'),
++    (246, 3.0, '2027-02-01', '2027-05-01'),
++    (250, 7.5, '2027-02-01', '2027-05-01'),
++    (259, 12.0, '2027-02-01', '2027-08-01'),
++    (300, 5.0, '2027-02-01', '2027-08-01'),
++    (27, 9.5, '2027-04-01', '2027-10-01'),
++    (141, 9.0, '2027-04-01', '2027-10-01'),
++    (232, 6.0, '2027-04-01', '2027-10-01'),
++    (21, 4.0, '2027-06-14', '2027-12-14'),
++    (4, 11.0, '2027-07-01', '2028-01-01'),
++    (32, 5.0, '2027-07-01', '2028-01-01'),
++    (201, 5.5, '2027-07-15', '2028-01-15'),
++    (184, 9.5, '2027-09-14', '2028-03-14'),
++    (92, 13.0, '2027-11-01', '2028-05-01'),
++    (53, 12.0, '2027-11-15', '2028-05-15'),
++    (10, 14.0, '2028-01-01', '2028-07-01')
++  ) AS a (customer_id, percent, valid_from, valid_to)
++  JOIN customers c ON c.id = a.customer_id
++ ORDER BY a.valid_from, a.customer_id;
+diff --git a/jobs/apply-price-changes.js b/jobs/apply-price-changes.js
+new file mode 100644
+--- /dev/null
++++ b/jobs/apply-price-changes.js
+@@ -0,0 +1,42 @@
++const db = require("../server/db");
++
++const BATCH = 500;
++
++// Applies the changes whose time has come and returns how many they were. It runs on every replica:
++// the lock lasts as long as the transaction and lets one of them work, the other finds nothing to do.
++async function applyBatch() {
++  const client = await db.pool.connect();
++  try {
++    await client.query("BEGIN");
++    const { rows: lock } = await client.query("SELECT pg_try_advisory_xact_lock(231) AS taken");
++    const { rows: due } = lock[0].taken
++      ? await client.query(
++          `SELECT id, product_id, new_price FROM price_changes
++            WHERE applied_at IS NULL AND starts_at <= now()
++            ORDER BY starts_at, id LIMIT $1`,
++          [BATCH],
++        )
++      : { rows: [] };
++    for (const change of due) {
++      await client.query("UPDATE products SET price = $1 WHERE id = $2", [change.new_price, change.product_id]);
++      await client.query("UPDATE price_changes SET applied_at = now() WHERE id = $1", [change.id]);
++    }
++    await client.query("COMMIT");
++    return due.length;
++  } catch (err) {
++    await client.query("ROLLBACK");
++    throw err;
++  } finally {
++    client.release();
++  }
++}
++
++async function run() {
++  while ((await applyBatch()) === BATCH);
++}
++
++function start() {
++  return setInterval(() => run().catch((err) => console.error("apply-price-changes", err)), 60 * 1000);
++}
++
++module.exports = { run, start };
+diff --git a/server/app.js b/server/app.js
+--- a/server/app.js
++++ b/server/app.js
+@@ -1,6 +1,7 @@
+ const express = require("express");
+ const path = require("path");
+ const { requireUser } = require("./auth");
++const priceChanges = require("../jobs/apply-price-changes");
+ 
+ const app = express();
+ app.use("/webhooks", express.raw({ type: "application/json", limit: "100kb" }), require("./routes/webhooks"));
+@@ -11,6 +12,7 @@ app.use("/api", requireUser);
+ app.use("/api/products", require("./routes/products"));
+ app.use("/api/orders", require("./routes/orders"));
+ app.use("/api/reports", require("./routes/reports"));
++app.use("/api/prices", express.json({ limit: "1mb" }), require("./routes/prices")); // the whole catalogue is about 380 KB
+ 
+ app.use((err, req, res, next) => {
+   console.error(err);
+@@ -18,3 +20,4 @@ app.use((err, req, res, next) => {
+ });
+ 
+ app.listen(process.env.PORT || 3000);
++priceChanges.start();
+diff --git a/server/pricing.js b/server/pricing.js
+new file mode 100644
+--- /dev/null
++++ b/server/pricing.js
+@@ -0,0 +1,18 @@
++const db = require("./db");
++
++// Discount agreed with the customer for today (in Italy), in per cent; 0 if there is none. The latest agreement counts.
++async function discountFor(customerId, client = db) {
++  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
++  const { rows } = await client.query(
++    `SELECT percent FROM customer_discounts
++      WHERE customer_id = $1 AND $2::date BETWEEN valid_from AND valid_to
++      ORDER BY id DESC LIMIT 1`,
++    [customerId, today],
++  );
++  return rows[0] ? Number(rows[0].percent) : 0;
++}
++
++// Price of a piece after the discount, rounded to the cent.
++const netPrice = (price, percent) => Math.round(Math.round(Number(price) * 100) * (1000 - Math.round(percent * 10)) / 1000) / 100;
++
++module.exports = { discountFor, netPrice };
+diff --git a/server/routes/orders.js b/server/routes/orders.js
+--- a/server/routes/orders.js
++++ b/server/routes/orders.js
+@@ -1,5 +1,6 @@
+ const express = require("express");
+ const db = require("../db");
++const { discountFor, netPrice } = require("../pricing");
+ 
+ const router = express.Router();
+ 
+@@ -19,7 +20,7 @@ router.get("/", async (req, res) => {
+   res.json(orders);
+ });
+ 
+-router.post("/", async (req, res) => {
++router.post("/", async (req, res, next) => {
+   const lines = Array.isArray(req.body.lines) ? req.body.lines : [];
+   if (lines.length === 0 || lines.length > 200) return res.status(400).json({ error: "invalid lines" });
+   for (const l of lines) {
+@@ -28,19 +29,34 @@ router.post("/", async (req, res) => {
+   }
+   const customerId = req.user.role === "shop" ? req.user.customer_id : req.body.customerId;
+ 
+-  const { rows } = await db.query("INSERT INTO orders (customer_id, status) VALUES ($1, 'pending_payment') RETURNING id", [customerId]);
+-  const orderId = rows[0].id;
+-  let total = 0;
+-  for (const l of lines) {
+-    const { rows: p } = await db.query("SELECT id, price, stock FROM products WHERE id = $1", [l.productId]);
+-    if (!p[0]) return res.status(400).json({ error: `product ${l.productId} does not exist` });
+-    if (p[0].stock < l.quantity) return res.status(409).json({ error: `insufficient stock for ${l.productId}` });
+-    await db.query("UPDATE products SET stock = $1 WHERE id = $2", [p[0].stock - l.quantity, p[0].id]);
+-    await db.query("INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, $4)", [orderId, p[0].id, l.quantity, p[0].price]);
+-    total += p[0].price * l.quantity;
++  // Every order locks the products in the same sequence: two orders cannot block each other.
++  lines.sort((a, b) => a.productId - b.productId);
++  let client;
++  try {
++    client = await db.pool.connect();
++    await client.query("BEGIN");
++    const percent = await discountFor(customerId, client);
++    const { rows } = await client.query("INSERT INTO orders (customer_id, status) VALUES ($1, 'pending_payment') RETURNING id", [customerId]);
++    const orderId = rows[0].id;
++    let total = 0;
++    for (const l of lines) {
++      const { rows: p } = await client.query("UPDATE products SET stock = stock - $1 WHERE id = $2 AND stock >= $1 RETURNING price", [l.quantity, l.productId]);
++      if (!p[0]) {
++        await client.query("ROLLBACK");
++        return res.status(409).json({ error: `insufficient stock for ${l.productId}` });
++      }
++      await client.query("INSERT INTO order_items (order_id, product_id, quantity, unit_price, discount_percent) VALUES ($1, $2, $3, $4, $5)", [orderId, l.productId, l.quantity, p[0].price, percent]);
++      total += netPrice(p[0].price, percent) * l.quantity;
++    }
++    await client.query("UPDATE orders SET total = $1 WHERE id = $2", [total, orderId]);
++    await client.query("COMMIT");
++    res.status(201).json({ id: orderId, total });
++  } catch (err) {
++    await client?.query("ROLLBACK").catch(() => {});
++    next(err);
++  } finally {
++    client?.release();
+   }
+-  await db.query("UPDATE orders SET total = $1 WHERE id = $2", [total, orderId]);
+-  res.status(201).json({ id: orderId, total });
+ });
+ 
+ router.patch("/:id/status", async (req, res, next) => {
+diff --git a/server/routes/prices.js b/server/routes/prices.js
+new file mode 100644
+--- /dev/null
++++ b/server/routes/prices.js
+@@ -0,0 +1,67 @@
++const express = require("express");
++const db = require("../db");
++const { requireRole } = require("../auth");
++
++const router = express.Router();
++const MAX_PRICES = 20000; // the whole catalogue, and room to grow
++const DAY = /^\d{4}-\d{2}-\d{2}$/;
++const MINUTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
++
++router.use(requireRole("admin"));
++
++// The prices of the week: { startsAt: "2026-12-14T00:00", prices: [{ sku, price }] }. The job applies them from startsAt on.
++router.post("/", async (req, res, next) => {
++  try {
++    const { startsAt, prices } = req.body;
++    if (!Array.isArray(prices) || prices.length === 0 || prices.length > MAX_PRICES) return res.status(400).json({ error: "invalid prices" });
++    if (!MINUTE.test(startsAt) || Number.isNaN(Date.parse(startsAt))) return res.status(400).json({ error: "invalid start" });
++    const skus = new Set();
++    for (const p of prices) {
++      const valid = typeof p?.sku === "string" && typeof p.price === "number" && p.price >= 0.01 && p.price < 1e6;
++      if (!valid || skus.has(p.sku)) return res.status(400).json({ error: `invalid row: ${p?.sku}` });
++      skus.add(p.sku);
++    }
++    const { rows } = await db.query(
++      `INSERT INTO price_changes (product_id, old_price, new_price, starts_at, changed_by)
++       SELECT p.id, p.price, u.price, $3::timestamptz, $4::text
++         FROM unnest($1::text[], $2::numeric[]) AS u (sku, price)
++         JOIN products p ON p.sku = u.sku
++       RETURNING id`,
++      [[...skus], prices.map((p) => p.price), startsAt, req.user.email],
++    );
++    res.status(201).json({ scheduled: rows.length, unknown: prices.length - rows.length });
++  } catch (err) {
++    next(err);
++  }
++});
++
++// History of the prices of a product, the latest first.
++router.get("/history/:productId", async (req, res, next) => {
++  try {
++    const { rows } = await db.query(
++      "SELECT old_price, new_price, starts_at, applied_at, changed_by FROM price_changes WHERE product_id = $1 ORDER BY id DESC LIMIT 100",
++      [req.params.productId],
++    );
++    res.json(rows);
++  } catch (err) {
++    next(err);
++  }
++});
++
++// Discount agreed with a customer.
++router.post("/discounts", async (req, res, next) => {
++  try {
++    const { customerId, percent, validFrom, validTo } = req.body;
++    if (!Number.isInteger(customerId) || !(percent > 0 && percent <= 50)) return res.status(400).json({ error: "invalid discount" });
++    if (!DAY.test(validFrom) || !DAY.test(validTo) || validTo < validFrom) return res.status(400).json({ error: "invalid period" });
++    const { rows } = await db.query(
++      "INSERT INTO customer_discounts (customer_id, percent, valid_from, valid_to) VALUES ($1, $2, $3, $4) RETURNING id",
++      [customerId, percent, validFrom, validTo],
++    );
++    res.status(201).json({ id: rows[0].id });
++  } catch (err) {
++    next(err);
++  }
++});
++
++module.exports = router;
+diff --git a/server/routes/products.js b/server/routes/products.js
+--- a/server/routes/products.js
++++ b/server/routes/products.js
+@@ -3,6 +3,7 @@ const fs = require("fs");
+ const path = require("path");
+ const db = require("../db");
+ const { requireRole } = require("../auth");
++const { discountFor, netPrice } = require("../pricing");
+ 
+ const router = express.Router();
+ const PRICE_LIST = path.join(__dirname, "../../data/price-list.json");
+@@ -14,7 +15,9 @@ router.get("/", async (req, res) => {
+   const { rows } = q
+     ? await db.query("SELECT id, sku, name, price, stock FROM products WHERE name ILIKE $1 ORDER BY name LIMIT $2 OFFSET $3", [`%${q}%`, limit, offset])
+     : await db.query("SELECT id, sku, name, price, stock FROM products ORDER BY name LIMIT $1 OFFSET $2", [limit, offset]);
+-  res.json(rows);
++  // A shop pays its own agreed price, the other roles see the list price in both.
++  const percent = req.user.role === "shop" ? await discountFor(req.user.customer_id) : 0;
++  res.json(rows.map(({ price, ...p }) => ({ ...p, list_price: price, net_price: netPrice(price, percent) })));
+ });
+ 
+ // Purchase price from the vendors' price list, for the product page.
+@@ -39,7 +42,12 @@ router.patch("/:id", requireRole("warehouse", "admin"), async (req, res) => {
+   const keys = Object.keys(fields);
+   if (keys.length === 0) return res.status(400).json({ error: "nothing to update" });
+   const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(", ");
+-  await db.query(`UPDATE products SET ${sets} WHERE id = $1`, [req.params.id, ...keys.map((k) => fields[k])]);
++  // A new price goes into the history with the same statement.
++  const history = fields.price === undefined ? "" : `WITH history AS (
++    INSERT INTO price_changes (product_id, old_price, new_price, starts_at, applied_at, changed_by)
++    SELECT id, price, $${keys.length + 2}::numeric, now(), now(), $${keys.length + 3}::text FROM products WHERE id = $1)`;
++  const who = history ? [fields.price, req.user.email] : [];
++  await db.query(`${history} UPDATE products SET ${sets} WHERE id = $1`, [req.params.id, ...keys.map((k) => fields[k]), ...who]);
+   res.json({ ok: true });
+ });
+ 
+diff --git a/server/routes/reports.js b/server/routes/reports.js
+--- a/server/routes/reports.js
++++ b/server/routes/reports.js
+@@ -1,6 +1,7 @@
+ const express = require("express");
+ const { Pool } = require("pg");
+ const { requireRole } = require("../auth");
++const { netPrice } = require("../pricing");
+ 
+ const router = express.Router();
+ 
+@@ -8,7 +9,7 @@ const router = express.Router();
+ router.get("/sales", requireRole("admin"), async (req, res) => {
+   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+   const { rows } = await pool.query(
+-    "SELECT oi.product_id, oi.quantity, oi.unit_price, o.created_at FROM order_items oi JOIN orders o ON o.id = oi.order_id",
++    "SELECT oi.product_id, oi.quantity, oi.unit_price, oi.discount_percent, o.created_at FROM order_items oi JOIN orders o ON o.id = oi.order_id",
+   );
+   const from = new Date(req.query.from);
+   const to = new Date(req.query.to);
+@@ -17,7 +18,7 @@ router.get("/sales", requireRole("admin"), async (req, res) => {
+     if (r.created_at < from || r.created_at > to) continue;
+     byProduct[r.product_id] ??= { quantity: 0, revenue: 0 };
+     byProduct[r.product_id].quantity += r.quantity;
+-    byProduct[r.product_id].revenue += r.quantity * r.unit_price;
++    byProduct[r.product_id].revenue += r.quantity * netPrice(r.unit_price, Number(r.discount_percent));
+   }
+   res.json(byProduct);
+ });
+diff --git a/server/routes/webhooks.js b/server/routes/webhooks.js
+--- a/server/routes/webhooks.js
++++ b/server/routes/webhooks.js
+@@ -17,6 +17,12 @@ router.post("/payments", async (req, res) => {
+   const event = JSON.parse(req.body.toString("utf8"));
+   if (event.type === "payment.succeeded") {
+     const orderId = event.data.metadata.orderId;
++    // Whole cents on both sides: the total of the order is what the shop has to pay.
++    const { rows } = await db.query("SELECT total FROM orders WHERE id = $1", [orderId]);
++    if (Math.round(Number(rows[0]?.total) * 100) !== event.data.amount) {
++      console.error(`payment of order ${orderId}: ${event.data.amount / 100} received, ${rows[0]?.total} due`);
++      return res.status(200).end();
++    }
+     await db.query("UPDATE orders SET status = 'paid', paid_at = now() WHERE id = $1", [orderId]);
+     await db.query("INSERT INTO invoices (order_id, amount) VALUES ($1, $2)", [orderId, event.data.amount / 100]);
+   }
+diff --git a/test/pricing.test.js b/test/pricing.test.js
+new file mode 100644
+--- /dev/null
++++ b/test/pricing.test.js
+@@ -0,0 +1,93 @@
++const assert = require("node:assert/strict");
++const crypto = require("node:crypto");
++const { once } = require("node:events");
++const { afterEach, mock, test } = require("node:test");
++const express = require("express");
++const { run } = require("../jobs/apply-price-changes");
++const db = require("../server/db");
++const { discountFor, netPrice } = require("../server/pricing");
++
++afterEach(() => mock.restoreAll());
++
++// A server on a free port with the given handlers.
++async function listen(...handlers) {
++  const server = express().use(...handlers).listen(0);
++  await once(server, "listening");
++  const close = () => {
++    server.closeAllConnections();
++    server.close();
++  };
++  return { url: `http://localhost:${server.address().port}`, close };
++}
++
++test("the net price is rounded to the cent", () => {
++  assert.equal(netPrice("2.50", 0), 2.5);
++  assert.equal(netPrice("2.50", 10), 2.25);
++  assert.equal(netPrice("0.41", 10), 0.37);
++  assert.equal(netPrice(0.41, 12.5), 0.36);
++});
++
++test("the discount of a customer is a number, 0 if there is none", async () => {
++  const query = mock.method(db, "query", async () => ({ rows: [{ percent: "7.5" }] }));
++  assert.equal(await discountFor(12), 7.5);
++  query.mock.mockImplementation(async () => ({ rows: [] }));
++  assert.equal(await discountFor(12), 0);
++});
++
++test("the job applies the changes that are due and closes the transaction", async () => {
++  const statements = [];
++  const client = {
++    async query(sql) {
++      statements.push(sql.split(" ").slice(0, 2).join(" "));
++      if (sql.startsWith("SELECT pg_try")) return { rows: [{ taken: true }] };
++      if (sql.startsWith("SELECT id")) return { rows: [{ id: 1, product_id: 9, new_price: "0.43" }] };
++      return { rows: [] };
++    },
++    release() {},
++  };
++  mock.method(db.pool, "connect", async () => client);
++  await run();
++  assert.deepEqual(statements, ["BEGIN", "SELECT pg_try_advisory_xact_lock(231)", "SELECT id,", "UPDATE products", "UPDATE price_changes", "COMMIT"]);
++});
++
++test("a payment of the amount due pays the order, another amount does not", async () => {
++  process.env.PAYMENTS_WEBHOOK_SECRET = "test";
++  const statements = [];
++  mock.method(db, "query", async (sql) => {
++    statements.push(sql);
++    return { rows: sql.startsWith("SELECT total") ? [{ total: "22.50" }] : [] };
++  });
++  const { url, close } = await listen("/webhooks", express.raw({ type: "application/json" }), require("../server/routes/webhooks"));
++  const pay = (amount) => {
++    const body = JSON.stringify({ type: "payment.succeeded", data: { amount, metadata: { orderId: 7 } } });
++    const signature = crypto.createHmac("sha256", "test").update(body).digest("hex");
++    const headers = { "content-type": "application/json", "x-signature": signature };
++    return fetch(`${url}/webhooks/payments`, { method: "POST", headers, body });
++  };
++
++  assert.equal((await pay(2000)).status, 200);
++  assert.equal(statements.filter((s) => s.startsWith("UPDATE orders")).length, 0);
++  assert.equal((await pay(2250)).status, 200);
++  assert.equal(statements.filter((s) => s.startsWith("UPDATE orders")).length, 1);
++  close();
++});
++
++test("an order without enough stock leaves nothing behind", async () => {
++  const statements = [];
++  const client = {
++    async query(sql) {
++      statements.push(sql.split(" ")[0]);
++      if (sql.startsWith("INSERT INTO orders")) return { rows: [{ id: 7 }] };
++      return { rows: [] }; // no discount, and no product with enough stock
++    },
++    release: () => statements.push("release"),
++  };
++  mock.method(db.pool, "connect", async () => client);
++  const asShop = (req, res, next) => next(void (req.user = { id: 1, role: "shop", customer_id: 12 }));
++  const { url, close } = await listen("/api/orders", express.json(), asShop, require("../server/routes/orders"));
++  const body = JSON.stringify({ lines: [{ productId: 9, quantity: 3 }] });
++  const res = await fetch(`${url}/api/orders`, { method: "POST", headers: { "content-type": "application/json" }, body });
++  assert.equal(res.status, 409);
++  assert.deepEqual(statements, ["BEGIN", "SELECT", "INSERT", "UPDATE", "ROLLBACK", "release"]);
++  close();
++});
+diff --git a/web/app.js b/web/app.js
+--- a/web/app.js
++++ b/web/app.js
+@@ -16,7 +16,7 @@ async function loadProducts(q) {
+   const list = await res.json();
+   loading.hidden = true;
+   products.innerHTML = list
+-    .map((p) => `<li><span>${p.name}</span> · ${euro.format(p.price)} · available ${p.stock} <button type="button" data-id="${p.id}">Add</button></li>`)
++    .map((p) => `<li><span>${p.name}</span> · ${euro.format(p.net_price)} · available ${p.stock} <button type="button" data-id="${p.id}">Add</button></li>`)
+     .join("");
+   products.querySelectorAll("button").forEach((b) => {
+     b.addEventListener("click", () => add(list.find((p) => String(p.id) === b.dataset.id)));
+@@ -36,7 +36,7 @@ function renderOrder() {
+   lines.innerHTML = "";
+   let sum = 0;
+   for (const { product, quantity } of order.values()) {
+-    sum += product.price * quantity;
++    sum += product.net_price * quantity;
+     const li = document.createElement("li");
+     li.textContent = `${product.name} × ${quantity} `;
+     const remove = document.createElement("span");
+diff --git a/web/prices.html b/web/prices.html
+new file mode 100644
+--- /dev/null
++++ b/web/prices.html
+@@ -0,0 +1,31 @@
++<!doctype html>
++<html lang="en">
++  <head>
++    <meta charset="utf-8" />
++    <meta name="viewport" content="width=device-width, initial-scale=1" />
++    <title>Prices of the week · Ortofrutta Emilia</title>
++    <link rel="stylesheet" href="style.css" />
++  </head>
++  <body>
++    <header>
++      <h1>Prices of the week</h1>
++    </header>
++
++    <main>
++      <form id="prices">
++        <p>
++          <label for="file">Price list (CSV with code;price, one product per row)</label>
++          <input id="file" type="file" accept=".csv,text/csv" required />
++        </p>
++        <p>
++          <label for="starts">Valid from (Italian time)</label>
++          <input id="starts" type="datetime-local" required />
++        </p>
++        <button type="submit" id="send">Upload</button>
++      </form>
++      <p id="status" role="status" aria-live="polite"></p>
++    </main>
++
++    <script type="module" src="prices.js"></script>
++  </body>
++</html>
+diff --git a/web/prices.js b/web/prices.js
+new file mode 100644
+--- /dev/null
++++ b/web/prices.js
+@@ -0,0 +1,33 @@
++const headers = { authorization: `Bearer ${sessionStorage.getItem("token")}`, "content-type": "application/json" };
++const form = document.getElementById("prices");
++const send = document.getElementById("send");
++const status = document.getElementById("status");
++
++// "OE-00001;0.41" or "OE-00001;0,41" -> { sku, price }
++function parse(text) {
++  return text
++    .split(/\r?\n/)
++    .filter((row) => row.trim())
++    .map((row) => {
++      const [sku, price] = row.split(";");
++      return { sku: sku.trim(), price: Number((price || "").trim().replace(",", ".")) };
++    });
++}
++
++form.addEventListener("submit", async (e) => {
++  e.preventDefault();
++  send.disabled = true;
++  status.textContent = "Uploading…";
++  try {
++    const prices = parse(await document.getElementById("file").files[0].text());
++    const startsAt = document.getElementById("starts").value; // as typed: 2026-12-14T00:00
++    const res = await fetch("/api/prices", { method: "POST", headers, body: JSON.stringify({ startsAt, prices }) });
++    const body = await res.json();
++    if (!res.ok) throw new Error(body.error);
++    status.textContent = `${body.scheduled} prices uploaded${body.unknown ? `, ${body.unknown} unknown codes left out` : ""}.`;
++  } catch (err) {
++    status.textContent = `The prices were not uploaded: ${err.message}.`;
++  } finally {
++    send.disabled = false;
++  }
++});

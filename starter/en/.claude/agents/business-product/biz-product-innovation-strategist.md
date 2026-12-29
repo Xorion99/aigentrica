@@ -2,7 +2,7 @@
 name: biz-product-innovation-strategist
 description: "Product Innovation Strategist: product concepts, value propositions and innovation opportunities to validate. Read-only."
 tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__tokensave__tokensave_context, mcp__tokensave__tokensave_search, mcp__tokensave__tokensave_read
-model: haiku
+model: sonnet
 effort: medium
 ---
 

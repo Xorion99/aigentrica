@@ -1,0 +1,72 @@
+{
+  "environment": "production",
+  "hosting": {
+    "vendor": "Nimbus Hosting GmbH",
+    "region": "Frankfurt, Germany",
+    "bucket": "partner-portal-files",
+    "encryptionAtRest": true
+  },
+  "backup": {
+    "target": "nimbus:partner-portal-backup",
+    "encryption": "AES-256",
+    "schedule": "0 3 * * *",
+    "keepDays": 30
+  },
+  "mail": {
+    "vendor": "Postino Blu S.r.l.",
+    "endpoint": "https://api.postinoblu.example/v1",
+    "region": "Milan, Italy"
+  },
+  "calendar": {
+    "vendor": "Calendra GmbH",
+    "endpoint": "https://api.calendra.example/v2",
+    "region": "Vienna, Austria",
+    "vendorKeepsDays": 1
+  },
+  "reports": {
+    "vendor": "DocuPress GmbH",
+    "regions": {
+      "fra": "Frankfurt, Germany",
+      "iad": "Ashburn, Virginia, USA"
+    },
+    "region": "fra",
+    "batch": { "fromRows": 150, "region": "iad" },
+    "keepMonths": 12
+  },
+  "exams": {
+    "partner": "Fondazione Certilingua",
+    "endpoint": "https://exams.certilingua.example/api/candidates",
+    "keepYears": 5
+  },
+  "classes": { "minLearners": 6 },
+  "learners": { "keepMonths": 12 },
+  "contacts": { "keepMonthsAfterContract": 6 },
+  "closing": { "runAfterDays": 29 },
+  "accessLog": { "keepDays": 90 },
+  "absenceCodes": {
+    "A": "holiday",
+    "B": "business trip",
+    "C": "other"
+  },
+  "banner": {
+    "text": "CT-1",
+    "online": { "it": "2026-12-01", "en": "2026-12-01" }
+  },
+  "news": {
+    "text": "CT-2/2",
+    "online": { "it": "2026-11-02", "en": "2026-11-21" }
+  },
+  "cookies": {
+    "pp_lang": { "days": 180 },
+    "pp_choice": { "days": 180 },
+    "mt_vid": { "days": 390 },
+    "mt_ses": { "minutes": 30 },
+    "mt_rec": { "minutes": 30 }
+  },
+  "statistics": {
+    "vendor": "Metrical SAS",
+    "script": "https://cdn.metrical.example/v2/m.js",
+    "recordPublicPages": true,
+    "keepDays": 390
+  }
+}

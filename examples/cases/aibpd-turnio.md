@@ -5,6 +5,7 @@
 - **Why**: analysis roles with no code, like AIBPD-05 which moved to Sonnet in F24, on content defects that show only by redoing a calculation or comparing two files: wrong denominators, numbers that do not match between documents, promises incompatible with the roadmap, correct parts that look suspicious.
 - **Configurations**: Opus 5.5 at medium effort and Sonnet 5.5, two runs each per role. No role has a mechanical result: no Haiku.
 - **Web**: the tasks do not forbid it (decision at the opening of F49). The result says which runs used it. A figure taken from the web that contradicts the project's invented data does not count as false if the report presents it as an external comparison.
+- **Left out of the copy**: `bets/`, `plan-2027/`, `pricing-test/`, the materials of later cases that `eval` does not copy.
 
 ## Tasks (`task` argument, to copy as they are)
 

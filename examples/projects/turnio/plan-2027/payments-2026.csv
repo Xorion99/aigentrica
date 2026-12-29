@@ -1,0 +1,232 @@
+date,supplier,item,description,paid_eur,vat_rate
+2026-01-02,Immobiliare Savena,rent_utilities,rent January,1900.00,0
+2026-01-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-01-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-01-05,Datacentro Lambro,hosting,servers January,1647.00,22
+2026-01-06,Messaggia,sms,text messages of the month before,951.60,22
+2026-01-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-01-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-01-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-01-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-01-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-01-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-01-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-01-14,Energia Reno,rent_utilities,electricity,252.54,22
+2026-01-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-01-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-01-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-01-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-01-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-01-19,Fiera Adriatica,marketing,stand at the January fair,2074.00,22
+2026-01-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-01-22,Studio Portici,marketing,photos and texts,409.92,22
+2026-01-27,Google Ads,marketing,search campaigns,863.76,22
+2026-01-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-02-02,Immobiliare Savena,rent_utilities,rent February,1900.00,0
+2026-02-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-02-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-02-05,Datacentro Lambro,hosting,servers February,1647.00,22
+2026-02-06,Messaggia,sms,text messages of the month before,884.50,22
+2026-02-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-02-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-02-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-02-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-02-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-02-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-02-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-02-14,Energia Reno,rent_utilities,electricity,250.10,22
+2026-02-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-02-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-02-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-02-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-02-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-02-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-02-22,Studio Portici,marketing,photos and texts,346.48,22
+2026-02-24,Hardware Saffi,software_tools,two laptops,2806.00,22
+2026-02-27,Google Ads,marketing,search campaigns,1011.38,22
+2026-02-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-03-02,Immobiliare Savena,rent_utilities,rent March,1900.00,0
+2026-03-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-03-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-03-05,Datacentro Lambro,hosting,servers March,1647.00,22
+2026-03-06,Messaggia,sms,text messages of the month before,911.34,22
+2026-03-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-03-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-03-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-03-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-03-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-03-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-03-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-03-14,Energia Reno,rent_utilities,electricity,244.00,22
+2026-03-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-03-16,Assicura Felsinea,professional_fees,liability and cyber policy 16/03/2026 - 15/03/2027,6400.00,0
+2026-03-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-03-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-03-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-03-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-03-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-03-22,Studio Portici,marketing,photos and texts,405.04,22
+2026-03-27,Google Ads,marketing,search campaigns,919.88,22
+2026-03-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-04-02,Immobiliare Savena,rent_utilities,rent April,1900.00,0
+2026-04-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-04-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-04-05,Datacentro Lambro,hosting,servers April,1647.00,22
+2026-04-06,Messaggia,sms,text messages of the month before,835.70,22
+2026-04-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-04-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-04-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-04-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-04-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-04-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-04-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-04-14,Energia Reno,rent_utilities,electricity,239.12,22
+2026-04-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-04-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-04-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-04-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-04-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-04-20,Avv. Corticella,professional_fees,due diligence for the second round,17080.00,22
+2026-04-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-04-22,Studio Portici,marketing,photos and texts,467.26,22
+2026-04-27,Google Ads,marketing,search campaigns,1088.24,22
+2026-04-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-05-02,Immobiliare Savena,rent_utilities,rent May,1900.00,0
+2026-05-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-05-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-05-05,Datacentro Lambro,hosting,servers May,1647.00,22
+2026-05-06,Messaggia,sms,text messages of the month before,957.70,22
+2026-05-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-05-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-05-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-05-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-05-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-05-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-05-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-05-14,Energia Reno,rent_utilities,electricity,289.14,22
+2026-05-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-05-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-05-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-05-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-05-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-05-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-05-22,Studio Portici,marketing,photos and texts,461.16,22
+2026-05-25,Tipografia Mascarella,marketing,leaflets for the salespeople,976.00,22
+2026-05-27,Google Ads,marketing,search campaigns,963.80,22
+2026-05-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-06-02,Immobiliare Savena,rent_utilities,rent June,1900.00,0
+2026-06-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-06-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-06-05,Datacentro Lambro,hosting,servers June,1647.00,22
+2026-06-06,Messaggia,sms,text messages of the month before,860.10,22
+2026-06-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-06-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-06-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-06-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-06-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-06-11,Marchi e Brevetti Riva,professional_fees,renewal of the trademark until 2036,1403.00,22
+2026-06-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-06-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-06-14,Energia Reno,rent_utilities,electricity,184.22,22
+2026-06-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-06-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-06-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-06-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-06-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-06-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-06-22,Studio Portici,marketing,photos and texts,474.58,22
+2026-06-27,Google Ads,marketing,search campaigns,1100.44,22
+2026-06-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-07-02,Immobiliare Savena,rent_utilities,rent July,1900.00,0
+2026-07-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-07-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-07-05,Datacentro Lambro,hosting,servers July,1647.00,22
+2026-07-06,Messaggia,sms,text messages of the month before,918.66,22
+2026-07-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-07-08,Arredi Bolognina,rent_utilities,four desks and chairs,1805.60,22
+2026-07-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-07-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-07-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-07-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-07-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-07-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-07-14,Energia Reno,rent_utilities,electricity,186.66,22
+2026-07-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-07-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-07-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-07-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-07-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-07-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-07-22,Studio Portici,marketing,photos and texts,466.04,22
+2026-07-27,Google Ads,marketing,search campaigns,871.08,22
+2026-07-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-08-02,Immobiliare Savena,rent_utilities,rent August,1900.00,0
+2026-08-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-08-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-08-05,Datacentro Lambro,hosting,servers August,1647.00,22
+2026-08-06,Messaggia,sms,text messages of the month before,1010.16,22
+2026-08-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-08-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-08-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-08-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-08-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-08-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-08-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-08-14,Energia Reno,rent_utilities,electricity,234.24,22
+2026-08-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-08-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-08-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-08-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-08-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-08-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-08-22,Studio Portici,marketing,photos and texts,372.10,22
+2026-08-27,Google Ads,marketing,search campaigns,1004.06,22
+2026-08-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-08-29,Instagram,marketing,sponsored posts,732.00,22
+2026-09-02,Immobiliare Savena,rent_utilities,rent September,1900.00,0
+2026-09-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-09-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-09-05,Datacentro Lambro,hosting,servers September,1647.00,22
+2026-09-06,Messaggia,sms,text messages of the month before,889.38,22
+2026-09-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-09-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-09-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-09-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-09-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-09-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-09-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-09-14,Energia Reno,rent_utilities,electricity,269.62,22
+2026-09-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-09-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-09-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-09-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-09-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-09-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-09-21,Verifica Sicura,software_tools,security test 2 of 3 (contract 2025-2027),3904.00,22
+2026-09-22,Studio Portici,marketing,photos and texts,378.20,22
+2026-09-27,Google Ads,marketing,search campaigns,980.88,22
+2026-09-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-09-29,Instagram,marketing,sponsored posts,854.00,22
+2026-10-02,Immobiliare Savena,rent_utilities,rent October,1900.00,0
+2026-10-03,Repo House,software_tools,code repository 7 users,158.60,22
+2026-10-04,Ticketlab,software_tools,customer support desk,256.20,22
+2026-10-05,Datacentro Lambro,hosting,servers October,1647.00,22
+2026-10-06,Messaggia,sms,text messages of the month before,930.86,22
+2026-10-07,Contatti CRM,software_tools,CRM 4 users,292.80,22
+2026-10-08,Fatturella,software_tools,invoicing system,219.60,22
+2026-10-09,Fibra Emilia,rent_utilities,internet and telephone,109.80,22
+2026-10-10,Paghe Santo Stefano,professional_fees,payroll 14 payslips,341.60,22
+2026-10-10,Studio Galvani,professional_fees,accountant monthly fee,512.40,22
+2026-10-11,Officina Mail,software_tools,emails to customers,195.20,22
+2026-10-12,Suite Ufficio,software_tools,office programs 14 users,231.80,22
+2026-10-14,Energia Reno,rent_utilities,electricity,168.36,22
+2026-10-15,Bottega Web,marketing,website monthly work,1098.00,22
+2026-10-16,Guardia Log,software_tools,monitoring of the servers,329.40,22
+2026-10-17,Tablet Rent,tablets,hire of 61 tablets for Kiosk,595.36,22
+2026-10-18,Disegno Vivo,software_tools,design program,115.90,22
+2026-10-19,Crash Desk,software_tools,error reports of the app,152.50,22
+2026-10-20,Avv. Corticella,professional_fees,lawyer monthly fee,244.00,22
+2026-10-22,Studio Portici,marketing,photos and texts,489.22,22
+2026-10-27,Google Ads,marketing,search campaigns,834.48,22
+2026-10-28,Pulizie Navile,rent_utilities,cleaning,268.40,22
+2026-10-29,Instagram,marketing,sponsored posts,976.00,22

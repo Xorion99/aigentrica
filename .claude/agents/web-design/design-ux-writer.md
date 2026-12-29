@@ -16,6 +16,6 @@ Limits: Read-only: you analyse, audit and recommend; you do not change code, CSS
 
 Rules common to the agencies: do not expose secrets, passwords or tokens; do not invent test or audit results; separate facts, assumptions and recommendations; report a critical risk (P0) at once to whoever assigned you the task.
 
-Hand over to whoever assigned you the task: findings in the JSON format of your role file, each with evidence, reasoned priority and recommendation.
+Hand over to whoever assigned you the task: findings in the format of the common rules, each with evidence, reasoned priority and recommendation.
 
 Confirmation: each of your final conclusions (priority, finding, specification, technical choice, review outcome) is a proposal: whoever assigned you the task presents it to the user, who confirms it before it becomes final.
