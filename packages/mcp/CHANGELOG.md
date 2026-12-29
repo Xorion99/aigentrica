@@ -2,6 +2,16 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.29.0 — 2026-12-29
+
+### Changed
+- **Eight agents have a new recommended model**, after 72 more runs, most of them on harder test cases. From Haiku to Sonnet, medium effort: AIBPD-03, AIBPD-06, AICA-10, AIPCA-03, AISA-08 and AISA-12. From Fable to Haiku, medium effort: AIWDA-02 and AIWDA-05. Only two agents now recommend Fable, the directors AISA-01 and AIWDA-01. The table is in [Models and measurements](https://github.com/flgisimone/aigentrica/blob/main/guides/en/reference/models-and-measurements.md). F160.
+- The subagents already copied into your projects keep the model they had; those copied from now on have the new one. To change one by hand, edit `model:` and `effort:` in its file. F160.
+- In chat the design agents (AIWDA) report their findings as text, like the other departments. The JSON stays for the findings saved in `audit/`. F160.
+
+### Fixed
+- The guides on the agent orchestrator, the local panel, the Dev Room and the Design Studio link their page on the website. F157.
+
 ## 2.28.2 — 2026-12-29
 
 ### Added
