@@ -2,7 +2,7 @@
 
 Questa guida spiega che cosa c'è nella Dev Room, come collegare la tua app e quali rischi restano quando apri un terminale nel browser. È per chi sviluppa con Claude Code e AIgentrica.
 
-[English](../en/dev-room.md)
+[English](../en/dev-room.md) · [La Dev Room su aigentrica.it](https://aigentrica.it/it/dev-room)
 
 ## In breve
 

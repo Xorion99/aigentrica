@@ -2,7 +2,7 @@
 
 Questa guida spiega che cosa succede fra la tua richiesta e il risultato: chi lavora, in che ordine e dove decidi tu. È per chi usa AIgentrica da poco o sta valutando se provarla.
 
-[English](../en/agent-orchestrator.md)
+[English](../en/agent-orchestrator.md) · [L'orchestratore su aigentrica.it](https://aigentrica.it/it/orchestratore)
 
 ## In breve
 

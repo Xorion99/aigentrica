@@ -2,7 +2,7 @@
 
 This guide explains what you find in the panel, how to answer the agents and what it reads from your computer. It is for people who have installed AIgentrica, or want to see what it does before trying it.
 
-[Italiano](../it/local-panel.md)
+[Italiano](../it/local-panel.md) · [The panel on aigentrica.it](https://aigentrica.it/en/panel)
 
 ## In short
 
