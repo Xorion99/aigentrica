@@ -308,7 +308,7 @@
     "update": "rss",
     "feed": "https://vercel.com/atom",
     "access": "free",
-    "checked": "2026-11-19",
+    "checked": "2026-12-29",
     "roles": [
       "AISA-10",
       "AICA-04",
@@ -346,7 +346,7 @@
     "update": "rss",
     "feed": "https://web.dev/static/blog/feed.xml",
     "access": "free",
-    "checked": "2026-11-19",
+    "checked": "2026-12-29",
     "roles": [
       "AISA-05",
       "AISA-11",
@@ -642,7 +642,7 @@
     "update": "rss",
     "feed": "https://blog.python.org/feeds/posts/default",
     "access": "free",
-    "checked": "2026-12-16",
+    "checked": "2026-12-29",
     "roles": [
       "AISA-04",
       "AISA-06",
@@ -1401,7 +1401,7 @@
     "update": "github",
     "feed": "https://api.github.com/repos/open-telemetry/opentelemetry-js/releases",
     "access": "free",
-    "checked": "2026-12-16",
+    "checked": "2026-12-29",
     "roles": [
       "AISA-10",
       "AISA-11"
@@ -1497,7 +1497,7 @@
     "update": "github",
     "feed": "https://api.github.com/repos/biomejs/biome/releases",
     "access": "free",
-    "checked": "2026-12-16",
+    "checked": "2026-12-29",
     "roles": [
       "AISA-12",
       "AISA-08"
