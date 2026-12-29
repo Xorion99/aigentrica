@@ -347,6 +347,6 @@ AIWDA-02 (wave 5 card) and AIWDA-05 ran on five configurations, the other eight 
 | AISA-12 (11) | 11, 11 / 0, 0 | 9, 9 / 0, 1 | – | – | – | Sonnet |
 
 - **Not measured.** AIBPD-03, AIPCA-03, AIPCA-06, AISA-08 and AISA-12 did not run on Fable and Opus; the result says nothing about those models there.
-- **Close calls.** AIPCA-03 is an exception to the rule: Haiku holds in two runs out of three, but the other has four false findings, and in a legal role a false finding costs more than the difference. In AIWDA-05 Haiku always misses the same minor defect, two nearly equal oranges. In AIBPD-06 one of Haiku's two false findings in the second run is debatable: with both acceptable a third run would be needed.
+- **Close calls.** AIPCA-03 is an exception to the rule, which gives Haiku: it holds in two runs out of three. The role runs on Sonnet medium because it is a legal role and in one run out of three Haiku made four false findings. AIWDA-05 on Haiku medium has a known limit, defect V6: two nearly equal oranges, a minor defect that Haiku missed in both runs. In AIBPD-06 one of Haiku's two false findings in the second run is debatable: with both acceptable a third run would be needed.
 - **False findings and format.** 13 false findings in 21 Haiku runs, none in the 51 of the other models. Signature and priorities were right in all 72.
 - **Limits.** Two or three runs per configuration. Six cards out of eight were already saturated on Sonnet in the saturation test. The other eight AIWDA roles stay measured on the previous text.
