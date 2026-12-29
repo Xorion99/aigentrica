@@ -2,6 +2,16 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.28.2 — 2026-12-29
+
+### Added
+- **Guides in English and Italian**, in `guides/` of the public repository and inside the package: the agent orchestrator, departments and specialists, the local panel, the Dev Room, the Design Studio, and eight reference pages on installation, configuration, projects, GitHub, commands, the format of the plan, models and measurements, privacy and network. F157.
+
+### Changed
+- The README is shorter: what AIgentrica is, who it is for and how to install it, with a link to the guide for everything else. The old reference is all in the guides. The messages of `init` and `install`, the panel and lessons 05 and 07 point to the new pages. F157.
+- A new symbol, the A of the name with the cyan dot, in the panel and in its icon. If you already have the icon, `aigentrica-mcp panel --icon` makes it again with the new symbol. F157.
+- Description and keywords on npm and in the MCP registry say what AIgentrica does today. F157.
+
 ## 2.28.1 — 2026-12-28
 
 ### Changed
