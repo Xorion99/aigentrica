@@ -187,6 +187,8 @@ export interface TerminalService {
   handover(): { terminal?: string };
   /** True for a request with the terminal's cookie and the page's key: only a paired page forces «Restart» over open terminals (SEC-153-08). */
   paired(req: IncomingMessage): boolean;
+  /** The terminal is on and this computer has a shell for it, so a page can be paired (SEC-176-06). */
+  available(): boolean;
   count(): number;
   /** F153-08: closes every terminal and resolves once each has ended or, after SIGHUP, has had SIGKILL. */
   closeAll(): Promise<void>;
@@ -408,6 +410,7 @@ export function terminalService(options: TerminalOptions): TerminalService {
     secret,
     handover: () => ({ terminal: secret }),
     paired: (req) => paired(req),
+    available: () => shellList().length > 0,
     count: () => terminals.size,
     async closeAll() {
       const ending = [...terminals.keys()].map(kill);
@@ -427,5 +430,5 @@ export function terminalService(options: TerminalOptions): TerminalService {
  */
 export function panelTerminal(on: boolean, options: TerminalOptions): TerminalService {
   if (on) return terminalService(options);
-  return { route: async (_req, res) => send(res, 404, T.panel.notFound), secret: "", handover: () => ({}), paired: () => false, count: () => 0, closeAll: async () => {} };
+  return { route: async (_req, res) => send(res, 404, T.panel.notFound), secret: "", handover: () => ({}), paired: () => false, available: () => false, count: () => 0, closeAll: async () => {} };
 }

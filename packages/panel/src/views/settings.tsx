@@ -8,7 +8,7 @@ import { lastProject, usePanelContext } from "@/components/panel-context";
 import { Choices, FieldError, HINT, ids, OFF, RepoChoice, Reveal } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
 import { SubagentsUse } from "@/components/subagents";
-import { RestartButton } from "@/components/upgrade";
+import { RestartButton } from "@/components/restart";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

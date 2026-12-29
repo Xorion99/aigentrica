@@ -89,9 +89,3 @@ export function launcherLatest(home: string): string | undefined {
   const state = readState(launcherPaths(home));
   return state.inactive ? state.latestSeen : undefined;
 }
-
-/** F150-06: the version the launcher switched to, if newer than this one: «Restart» of the panel goes there. */
-export function launcherCurrent(home: string, current: string): string | undefined {
-  const version = readState(launcherPaths(home)).current;
-  return version && isNewer(version, current) ? version : undefined;
-}

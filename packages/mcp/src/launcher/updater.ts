@@ -7,10 +7,10 @@ import { readdirSync, readFileSync, realpathSync, renameSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { CHECK_EVERY_MS, LAUNCHER_CONTRACT, LAUNCHER_ENV, LINKED_HOME_REFUSAL, PACKAGE, PREPARE_TIMEOUT_MS } from "./contract.ts";
+import { CHECK_EVERY_MS, LAUNCHER_CONTRACT, LAUNCHER_ENV, LINKED_HOME_REFUSAL, PACKAGE, PREPARE_TIMEOUT_MS, type UpdateStep } from "./contract.ts";
 import { clearStarts, copyLauncherCode, launcherPaths, logLine, packageDir, privateDir, prune, readState, serverScript, slowStart, takeLock, treeProblem, updateState, versionDir, type LauncherPaths, type UpdateState } from "./files.ts";
 import { auditArgs, installArgs, prepareNpm, registry, type RunNpm } from "./npm.ts";
-import { chooseCandidate, compareVersions, deprecated, type Candidate } from "./versions.ts";
+import { chooseCandidate, compareVersions, deprecated, publicationTime, type Candidate } from "./versions.ts";
 import { verifyStaging } from "./verify.ts";
 
 /** The names in a node_modules folder, scoped ones as scope/name (SEC-150-09: only the package may be there). */
@@ -38,6 +38,8 @@ export interface CycleOptions {
   fetchPackument?: (url: string) => Promise<unknown>;
   probe?: (script: string) => Promise<StartProof>;
   now?: () => number;
+  /** Told when a step of an installation begins (F176-07). */
+  onStep?: (step: UpdateStep) => void;
   uid?: number | undefined;
   env?: NodeJS.ProcessEnv;
   /** Only the tests pass another one, as for the test root of trust of SEC-150-10: never configuration nor environment. */
@@ -146,7 +148,12 @@ export async function updateCycle(options: CycleOptions): Promise<CycleResult> {
     const linked = realpathSync(paths.versions) !== paths.versions;
     const invalid = Object.keys(state.invalid).filter((v) => !(linked && state.invalid[v] === LINKED_HOME_REFUSAL));
     const choice = chooseCandidate({ packument, current: state.current, installed: Object.keys(state.installed), invalid, now: now(), waitHours: options.waitHours, force: options.force ?? false });
-    if (choice.latest) state.latestSeen = choice.latest;
+    if (choice.latest) {
+      state.latestSeen = choice.latest;
+      const published = publicationTime(packument, choice.latest);
+      if (published === undefined) delete state.latestPublishedAt;
+      else state.latestPublishedAt = new Date(published).toISOString();
+    }
     if (state.current && deprecated(packument, state.current)) state.lastError = { at: state.lastCheck, message: `${state.current} is deprecated on the registry` };
     const inactive = inactiveReason(options);
     if (inactive) state.inactive = inactive;
@@ -174,7 +181,7 @@ function finish(paths: LauncherPaths, state: UpdateState, message: string, error
 /** The cycle's fields over the file as it is now: current, previous and the bridges' marks stay theirs. */
 function save(paths: LauncherPaths, cycle: UpdateState, removed: readonly string[] = []): void {
   updateState(paths, (state) => {
-    for (const key of ["lastCheck", "lastCheckOk", "latestSeen", "lastUpdate", "lastError", "inactive"] as const) {
+    for (const key of ["lastCheck", "lastCheckOk", "latestSeen", "latestPublishedAt", "lastUpdate", "lastError", "inactive"] as const) {
       if (cycle[key] === undefined) delete state[key];
       else (state as unknown as Record<string, unknown>)[key] = cycle[key];
     }
@@ -210,8 +217,10 @@ async function install(paths: LauncherPaths, state: UpdateState, candidate: Cand
   staging = realpathSync(staging);
   prepareNpm(paths);
   const runNpm = options.runNpm!;
+  options.onStep?.("download");
   const installed = await runNpm(installArgs(staging, version));
   if (installed.code !== 0) return fail(`npm install exited with ${installed.code}`, true);
+  options.onStep?.("verify");
   const audit = await runNpm(auditArgs(staging));
   const read = (path: string) => {
     try {
@@ -235,6 +244,7 @@ async function install(paths: LauncherPaths, state: UpdateState, candidate: Cand
   if (!verdict.ok) return fail(verdict.reason, verdict.retry);
   const tree = treeProblem(staging);
   if (tree) return fail(`unsafe tree: ${tree}`, false);
+  options.onStep?.("start");
   const proof = await (options.probe ?? probeServer)(serverScript(staging));
   if (proof === "slow") {
     // SEC-150-14: tried again at the next cycles, invalid only after MAX_SLOW_STARTS.

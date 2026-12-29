@@ -56,7 +56,7 @@
   ],
   "aigentrica": {
     "launcher": {
-      "contract": 2,
+      "contract": 3,
       "requires": 1
     }
   },

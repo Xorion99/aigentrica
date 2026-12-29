@@ -49,7 +49,7 @@ interface Target {
   quiet?: boolean;
 }
 interface PairState {
-  target: Target;
+  target: Target | (() => void);
   error: string;
   blocked: boolean;
   busy: boolean;
@@ -79,6 +79,8 @@ let nextKey = 1;
 let status: TermStatus | null | undefined;
 let shells: TermShell[] | null = null;
 let pairing: PairState | null = null;
+/** What the pairing is for; it stays while the dialog closes. */
+let pairFor: "terminal" | "update" = "terminal";
 let pasteAsk: PasteAsk | null = null;
 /** F153-09: the terminal asked for before the notice of the first terminal was read (f153-design.md §4). */
 let warning: Target | null = null;
@@ -392,7 +394,11 @@ function reopen(session: Session): void {
   select(fresh);
 }
 
-async function startPairing(target: Target): Promise<void> {
+/** F176-07: the same pairing before an update, which then starts (SEC-176-06). */
+export const pairToUpdate = (then: () => void): Promise<void> => startPairing(then);
+
+async function startPairing(target: Target | (() => void)): Promise<void> {
+  pairFor = typeof target === "function" ? "update" : "terminal";
   pairing = { target, error: "", blocked: false, busy: true, since: Date.now() };
   changed();
   await askCode();
@@ -422,7 +428,7 @@ async function confirmCode(code: string): Promise<void> {
     const { target } = pairing;
     pairing = null;
     await refreshStatus();
-    return openTerminal(target);
+    return typeof target === "function" ? target() : openTerminal(target);
   }
   const error = outcome.kind === "wrong" ? t.term.pair.wrong(outcome.left) : outcome.kind === "expired" ? t.term.pair.expired : outcome.kind === "blocked" ? t.term.pair.blocked : outcome.text || t.term.noAnswer;
   pairing = { ...pairing, busy: false, error, blocked: outcome.kind === "blocked" };
@@ -551,7 +557,7 @@ function PairDialog() {
       <DialogContent className="sm:max-w-md" initialFocus={input}>
         <DialogHeader>
           <DialogTitle>{t.term.pair.title}</DialogTitle>
-          <DialogDescription>{t.term.pair.text}</DialogDescription>
+          <DialogDescription>{pairFor === "update" ? t.term.pair.updateText : t.term.pair.text}</DialogDescription>
         </DialogHeader>
         {/* A new code (since) starts the form again: empty field, no «can't see the window». */}
         <PairForm key={pairing?.since ?? 0} input={input} />

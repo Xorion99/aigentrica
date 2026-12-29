@@ -4,10 +4,10 @@
 
 /**
  * Raised when the launcher's protocol with the package changes, and when a fix in this folder must reach the computers
- * that already have a launcher: a downloaded version replaces its code only with a higher number (2: #89, #120). A package
- * declares the lowest one it needs (ADR D7).
+ * that already have a launcher: a downloaded version replaces its code only with a higher number (2: #89, #120; 3: the
+ * steps of `update` and latestPublishedAt, F176-07). A package declares the lowest one it needs (ADR D7).
  */
-export const LAUNCHER_CONTRACT = 2;
+export const LAUNCHER_CONTRACT = 3;
 
 export const PACKAGE = "@aigentrica/mcp";
 export const REGISTRY = "https://registry.npmjs.org/";
@@ -56,6 +56,17 @@ export const ROLLBACK_WINDOW_MS = 60_000;
 /** A prepared child waiting longer than this for a quiet moment is closed and prepared again later (ADR D2). */
 export const READY_MAX_MS = 10 * 60_000;
 export const STOP_GRACE_MS = 5_000;
+
+/**
+ * F176-07 (UX-176-01): the line `update` writes on stdout when a step begins. Fixed texts: the panel knows a step only by
+ * an equal line, never by reading the rest of the output (SEC-176-07).
+ */
+export const UPDATE_STEPS = {
+  download: "Downloading the package",
+  verify: "Checking signatures and origin",
+  start: "Checking that it starts",
+} as const;
+export type UpdateStep = keyof typeof UPDATE_STEPS;
 
 /** Set in the child's environment: the server knows a launcher runs it and leaves the registry to it. */
 export const LAUNCHER_ENV = "AIGENTRICA_LAUNCHER";

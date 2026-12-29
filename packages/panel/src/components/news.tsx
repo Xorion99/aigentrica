@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { LoadingRows } from "@/components/common";
 import { Markdown } from "@/components/markdown";
 import { usePanelContext } from "@/components/panel-context";
-import { useAutoUpdate } from "@/components/upgrade";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSidebar } from "@/components/ui/sidebar";
+import { useAutoUpdate } from "@/hooks/use-auto-update";
 import { useResource } from "@/hooks/use-panel";
 import { currentLang, day, t } from "@/lib/i18n";
 import { noticeOf, notInstalled, releaseUrl } from "@/lib/news";
@@ -57,7 +57,7 @@ export function WhatsNewCard() {
   }, [all]);
 
   // Already installed and waiting for a restart is not «not installed yet»: the sidebar offers the restart.
-  const out = update && notInstalled([update.latest, update.launcher?.latestSeen], [update.version, update.launcher?.current, panel?.restart]);
+  const out = update && notInstalled([update.latest, update.launcher?.latestSeen], [update.version, update.launcher?.current, update.restart]);
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
