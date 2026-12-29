@@ -1,4 +1,4 @@
-![AIgentrica, l'orchestratore di agenti per Claude Code: reparti di specialisti IA collegati a un centro. Le decisioni restano tue.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-it.png)
+![AIgentrica, l'orchestratore di agenti per Claude Code. Le decisioni restano tue.](https://raw.githubusercontent.com/flgisimone/aigentrica/main/guides/images/hero-it.png)
 
 # AIgentrica: l'orchestratore di agenti per Claude Code
 
@@ -23,7 +23,7 @@ Chiedi una funzione a Claude Code e AIgentrica la fa passare da chi serve: chi c
 **Dal terminale, su Mac, Windows e Linux.** Serve Node 22 o successivo:
 
 ```sh
-npx -y @aigentrica/mcp@2.28.1 install
+npx -y @aigentrica/mcp@2.28.2 install
 ```
 
 Riavvia Claude Code una volta. Da quel momento AIgentrica è in tutti i tuoi progetti e, con Node 24.15 o successivo, si aggiorna da sola.
