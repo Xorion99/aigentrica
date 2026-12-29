@@ -2,7 +2,7 @@
 
 Questa guida spiega come si passa da un'idea a una schermata approvata, e che cosa succede se usi Google Stitch. È per chi vuole vedere un'interfaccia prima di farla scrivere.
 
-[English](../en/design-studio.md)
+[English](../en/design-studio.md) · [Lo Studio Design su aigentrica.it](https://aigentrica.it/it/design-studio)
 
 ## In breve
 
