@@ -27,7 +27,7 @@ Return:
 3. Recommended improvements and expected benefits.
 4. Pages and flows covered and not covered.
 5. Risks, limits and human checks required.
-6. Normalised backlog in the project's common JSON format.
+6. Backlog of the findings, in the format of the common rules.
 
 ## Constraints
 - Work only in staging with a dedicated account and fictitious data.

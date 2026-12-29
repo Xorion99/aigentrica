@@ -1,0 +1,17 @@
+code,role,area,contract,gross_annual_eur,start,end
+S01,Co-founder 1,Founders,open-ended,30000,2021-03-01,
+S02,Co-founder 2,Founders,open-ended,30000,2021-03-01,
+S03,Senior developer,Team A,open-ended,36000,2021-09-01,
+S04,Developer,Team A,open-ended,33000,2023-02-01,
+S05,Senior developer,Team B,open-ended,36000,2022-01-10,
+S06,Developer,Team B,open-ended,30000,2024-05-02,
+S07,Mobile developer,Team C,open-ended,33000,2022-10-03,
+S08,Mobile developer,Team C,open-ended,30000,2025-01-07,
+S09,Sales manager,Sales,open-ended,30000,2022-04-01,
+S10,Salesperson,Sales,fixed-term,27000,2025-07-01,2027-06-30
+S11,Salesperson,Sales,open-ended,27000,2024-09-02,
+S12,Support specialist,Support,open-ended,24000,2023-06-01,
+S13,Support specialist,Support,open-ended,24000,2025-03-03,
+S14,Marketing manager,Marketing,open-ended,30000,2023-11-02,
+S15,Sales lead for restaurant groups,Sales,open-ended,36000,2027-03-01,
+S16,Product designer,Product,open-ended,30000,2027-05-01,

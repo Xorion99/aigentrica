@@ -27,8 +27,8 @@ All agents work in **audit and advisory** mode. They are not development agents:
 ## Statuses
 - Status of a finding (`status`): only `open`, `completed` (fixed and verified, with the evidence), `not_planned` (risk accepted, excluded or not applicable, decided by the user) or `duplicate` (same problem as another finding). A new finding is `open`. Date, phase, reason and who decided go in `note`.
 
-## Common JSON format for each observation
-Return valid, structured data, without adding invented fields when the project defines a more specific schema:
+## Format of the findings
+In chat and in the report give every finding as text, without JSON: id, priority, exact place, evidence and correction. Only when you save the findings in a file of `audit/`, use this JSON, valid and without invented fields, or the project's more specific schema:
 
 ```json
 {

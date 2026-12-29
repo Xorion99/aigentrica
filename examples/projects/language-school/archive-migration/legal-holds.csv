@@ -1,0 +1,28 @@
+hold_id,scope,ref,reason,opened_on,released_on
+H-01,invoice,2015/0050,amount disputed by the payer,2018-02-05,2019-06-28
+H-02,family,F-441,unpaid fees,2018-10-22,2023-05-31
+H-03,invoice,2017/0024,amount disputed by the payer,2019-03-11,2020-02-14
+H-04,family,F-262,unpaid fees: case pending before the court of Bologna,2019-05-16,
+H-05,student,S-1297,complaint about a teacher,2019-11-25,2021-06-30
+H-06,family,F-352,dispute on fees,2020-01-27,2026-09-14
+H-07,student,S-1137,request for a refund,2020-09-14,2022-01-20
+H-08,invoice,2015/0116,tax assessment under appeal,2020-11-04,
+H-09,invoice,2014/0110,tax assessment under appeal,2020-11-04,
+H-10,family,F-439,"unpaid fees: payment plan not respected, enforcement in progress",2021-01-18,
+H-11,student,S-1113,dispute on the refund of a course,2021-03-22,2026-10-30
+H-12,student,S-1085,dispute on the refund of a course,2021-10-04,2026-07-31
+H-13,student,S-1088,dispute on the refund of a course: mediation in progress,2022-03-21,
+H-14,family,F-443,unpaid fees: case pending,2022-04-26,
+H-15,student,S-1191,dispute on fees,2023-06-12,2024-03-08
+H-16,student,S-1059,claim for damages after an accident on the premises: case pending,2023-10-09,
+H-17,family,F-314,dispute on the fees of several years: appeal pending,2023-11-06,
+H-18,family,F-264,dispute on fees,2024-01-29,2026-10-12
+H-19,student,S-1016,complaint about a certificate: expert report awaited,2024-02-12,
+H-20,student,S-1134,objection to an exclusion from a course,2024-05-20,
+H-21,invoice,2019/0142,amount disputed by the payer,2024-06-10,
+H-22,student,S-1162,request for a refund,2024-07-08,
+H-23,student,S-1170,request for a refund,2024-09-02,2025-01-20
+H-24,family,F-410,dispute on fees,2024-10-07,
+H-25,student,S-1156,complaint about a certificate,2025-02-11,
+H-26,student,S-1224,dispute on fees,2025-06-16,2026-09-25
+H-27,student,S-1115,claim for damages: case pending,2025-10-13,

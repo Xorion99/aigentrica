@@ -2,6 +2,16 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.29.0 — 2026-12-29
+
+### Cambiato
+- **Otto agenti hanno un modello consigliato nuovo**, dopo altre 72 esecuzioni, in gran parte su casi di prova più difficili. Da Haiku a Sonnet, effort medium: AIBPD-03, AIBPD-06, AICA-10, AIPCA-03, AISA-08 e AISA-12. Da Fable a Haiku, effort medium: AIWDA-02 e AIWDA-05. Fable resta consigliato solo a due agenti, i direttori AISA-01 e AIWDA-01. La tabella è in [Modelli e misure](https://github.com/flgisimone/aigentrica/blob/main/guides/it/reference/models-and-measurements.md). F160.
+- I subagent già copiati nei tuoi progetti tengono il modello che avevano; quelli copiati da ora in poi hanno il nuovo. Per cambiarne uno a mano, modifica `model:` ed `effort:` nel suo file. F160.
+- In chat gli agenti di design (AIWDA) riferiscono i rilievi in testo, come gli altri reparti. Il JSON resta per i rilievi salvati in `audit/`. F160.
+
+### Corretto
+- Le guide sull'orchestratore di agenti, sul pannello locale, sulla Dev Room e sul Design Studio rimandano alla loro pagina sul sito. F157.
+
 ## 2.28.2 — 2026-12-29
 
 ### Nuovo

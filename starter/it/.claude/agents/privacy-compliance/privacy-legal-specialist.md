@@ -2,7 +2,7 @@
 name: privacy-legal-specialist
 description: "Privacy Legal Specialist: informative, cookie policy, testi di consenso, accordi art. 28 e 26, quadro cookie/ePrivacy. Individua lacune per la revisione legale umana. Sola lettura."
 tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__tokensave__tokensave_context, mcp__tokensave__tokensave_search, mcp__tokensave__tokensave_read
-model: haiku
+model: sonnet
 effort: medium
 ---
 

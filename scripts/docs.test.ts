@@ -73,6 +73,18 @@ test("guides: the README of each language links every guide, and each guide has 
     assert.deepEqual(guides(lang).filter((name) => !read(readme).includes(`/blob/main/guides/${lang}/${name})`)), [], readme);
 });
 
+test("guides: the four on a feature link the website's page on it, in their language", () => {
+  const website = {
+    "agent-orchestrator": { en: "orchestrator", it: "orchestratore" },
+    "local-panel": { en: "panel", it: "pannello" },
+    "dev-room": { en: "dev-room", it: "dev-room" },
+    "design-studio": { en: "design-studio", it: "design-studio" },
+  };
+  const missing = Object.entries(website).flatMap(([guide, page]) =>
+    LANGS.filter((lang) => !read(`guides/${lang}/${guide}.md`).includes(`](https://aigentrica.it/${lang}/${page[lang]})`)).map((lang) => `${lang}/${guide}`));
+  assert.deepEqual(missing, []);
+});
+
 test("images: every one has an alternative text and none in guides/images is left unused", () => {
   const texts = ["README.md", "README.it.md", ...LANGS.flatMap((lang) => pages(`guides/${lang}`))].map((file) => ({ file, text: read(file) }));
   assert.deepEqual(texts.filter(({ text }) => /!\[\s*\]\(/.test(text)).map(({ file }) => file), []);

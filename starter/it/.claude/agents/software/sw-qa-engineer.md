@@ -2,7 +2,7 @@
 name: sw-qa-engineer
 description: "QA e Test Automation Engineer: test unitari, casi limite, typecheck, lint e build. Da usare per ogni modifica."
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__tokensave__tokensave_context, mcp__tokensave__tokensave_search, mcp__tokensave__tokensave_read
-model: haiku
+model: sonnet
 effort: medium
 ---
 

@@ -2,7 +2,7 @@
 name: biz-business-financial-analyst
 description: "Business & Financial Analyst: costi, ricavi, margini, sostenibilità economica, ROI e scenari. Sola lettura."
 tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__tokensave__tokensave_context, mcp__tokensave__tokensave_search, mcp__tokensave__tokensave_read
-model: haiku
+model: sonnet
 effort: medium
 ---
 

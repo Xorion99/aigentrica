@@ -2,7 +2,7 @@
 
 Questa guida spiega che cosa trovi nel pannello, come rispondere agli agenti e che cosa legge dal tuo computer. È per chi ha già installato AIgentrica o vuole vedere che cosa fa prima di provarla.
 
-[English](../en/local-panel.md)
+[English](../en/local-panel.md) · [Il pannello su aigentrica.it](https://aigentrica.it/it/pannello)
 
 ## In breve
 

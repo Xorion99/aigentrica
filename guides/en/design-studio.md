@@ -2,7 +2,7 @@
 
 This guide explains how an idea becomes an approved screen, and what happens if you use Google Stitch. It is for people who want to see an interface before having it written.
 
-[Italiano](../it/design-studio.md)
+[Italiano](../it/design-studio.md) · [The Design Studio on aigentrica.it](https://aigentrica.it/en/design-studio)
 
 ## In short
 
