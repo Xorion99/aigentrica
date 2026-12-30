@@ -447,7 +447,7 @@ const said = (title: string, text: string) => ({ description: title, messages: [
   const t = T.server.coordinate;
   server.registerPrompt(
     "coordinate",
-    { title: t.title, description: t.description, argsSchema: { phase: z.string().max(20).optional().describe(t.phase) } },
+    { title: t.title, description: t.description, argsSchema: { phase: z.string().optional().describe(t.phase) } },
     async ({ phase }) => {
       const note = await firstCall();
       if (note) notes.push(note);
@@ -458,8 +458,8 @@ const said = (title: string, text: string) => ({ description: title, messages: [
         const problems = checkProject(root, state).filter((issue) => hasProblems([issue])).length;
         const agents = new Set(all.map((found) => found.agent.id));
         return said(t.title, coordinateText(state, problems, { phase, subagents: subagents !== undefined, code: codeAtStart() !== undefined, agents }));
-      } catch (error) {
-        return said(t.title, T.server.check.unreadable(reason(error)));
+      } catch {
+        return said(t.title, t.unreadable);
       }
     },
   );

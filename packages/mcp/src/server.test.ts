@@ -402,7 +402,7 @@ test("from a support folder the instructions say where the code is (F65-03); wit
   }
 });
 
-test("coordinate (F178-03): in a folder without a plan it says not to start and writes nothing", async () => {
+test("coordinate (F178-03): without a plan it says not to start, with one it names phase and tasks; it writes nothing", async () => {
   const empty = realpathSync(mkdtempSync(join(tmpdir(), "aigentrica-mcp-noplan-")));
   const other = new Client({ name: "test-senza-piano", version: "0" });
   await other.connect(
@@ -417,6 +417,22 @@ test("coordinate (F178-03): in a folder without a plan it says not to start and 
     const { messages } = await other.getPrompt({ name: "coordinate", arguments: {} });
     assert.match((messages[0]!.content as { text: string }).text, /Non iniziare/);
     assert.deepEqual(readdirSync(empty), []);
+
+    // The server reads the folder at every call: the same one, now with a plan.
+    mkdirSync(join(empty, "plan"));
+    writeFileSync(join(empty, "plan", "README.md"), "# Piano\n\n## Fasi\n\n| Fase | File | Contenuto | Stato |\n|---|---|---|---|\n| F1 | [01-uno.md](01-uno.md) | Uno | in corso |\n");
+    writeFileSync(
+      join(empty, "plan", "01-uno.md"),
+      "# F1 — Uno\n\n**Obiettivo**: fare.\n\n## Backlog\n\n| # | Attività | Priorità | Stato | Reparto | Dipende da |\n|---|---|---|---|---|---|\n| F1-01 | A | P1 | da fare | AISA-02 | — |\n| F1-02 | B | P1 | da fare | AISA-02 | F1-01 |\n",
+    );
+    const files = () => readdirSync(empty, { recursive: true }).map(String).sort().map((name) => [name, name.endsWith(".md") ? readFileSync(join(empty, name), "utf8") : ""]);
+    const untouched = files();
+    const ask = async (args: Record<string, string>) => ((await other.getPrompt({ name: "coordinate", arguments: args })).messages[0]!.content as { text: string }).text;
+    assert.match(await ask({}), /fase F1\.[^]*- Pronte: F1-01\n- In attesa: F1-02 \(aspetta F1-01\)\n/);
+    const long = await ask({ phase: "x".repeat(200) });
+    assert.match(long, /La fase indicata non è nel piano/);
+    assert.doesNotMatch(long, /xxxx/);
+    assert.deepEqual(files(), untouched);
   } finally {
     await other.close();
     rmSync(empty, { recursive: true, force: true });

@@ -51,6 +51,7 @@ function pick(state: State, asked: string | undefined): PlanPhase | string | num
   const ids = good.map((phase) => phase.id).join(", ");
   const bad = open.length - good.length;
 
+  if (!state.phases.length) return t.noPhases;
   if (asked) {
     const valid = ARGUMENT.test(asked);
     const found = valid ? state.phases.find((phase) => phase.id.toUpperCase() === asked.toUpperCase()) : undefined;
@@ -60,9 +61,9 @@ function pick(state: State, asked: string | undefined): PlanPhase | string | num
     return found ? t.closedPhase(found.id, ids) : t.notFound(valid ? asked.toUpperCase() : undefined, ids);
   }
   const running = good.filter((phase) => isInProgress(phase.status));
+  // A phase in progress, or the only open ones, with an id that cannot be named.
+  if (open.some((phase) => !PHASE.test(phase.id) && (isInProgress(phase.status) || !ids))) return bad;
   if (running.length === 1) return running[0]!;
-  // A phase in progress or the only open ones, with an id that cannot be named.
-  if (running.length === 0 && open.some((phase) => !PHASE.test(phase.id) && (isInProgress(phase.status) || !ids))) return bad;
   return ids ? t.which(running.map((phase) => phase.id), ids) : t.noneOpen;
 }
 
@@ -81,8 +82,13 @@ export function coordinateText(state: State, problems: number, { phase: asked, s
   if (!tasks.length) return t.noBacklog(phase.id);
 
   const open = tasks.filter((task) => !isClosedTask(task));
+  const departmentOf = (id: string) => id.split("-")[0]!;
+  const squad = new Set([...agents].map(departmentOf));
   const missing = open.flatMap((task) => {
     const out = task.agents.filter((id) => !agents.has(id));
+    const named = new Set(out.map(departmentOf));
+    // `departments` holds only catalogue acronyms (ASSIGNEE), never free text.
+    out.push(...task.departments.filter((code) => !squad.has(code) && !named.has(code)));
     return out.length ? [`${task.id} (${out.join(", ")})`] : [];
   });
   if (missing.length) return t.missingAgents(missing.join(", "));
@@ -101,7 +107,7 @@ export function coordinateText(state: State, problems: number, { phase: asked, s
     inReview: ids((task) => task.state === "inReview"),
     blocked: ids((task) => task.state === "blocked"),
     noDependsOn: open.some((task) => task.dependsOn === null),
-    issues: state.source === "github" ? open.filter((task) => /^https:\/\/github\.com\/\S+$/.test(task.at.file)).map((task) => `${task.id} ${task.at.file}`) : [],
+    issues: state.source === "github" ? open.filter((task) => /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/.test(task.at.file)).map((task) => `${task.id} ${task.at.file}`) : [],
     onlyInFile: ids((task) => task.onlyInFile === true),
     subagents,
     code,
