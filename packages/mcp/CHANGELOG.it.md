@@ -2,6 +2,12 @@
 
 Ogni versione con la data di pubblicazione su npm e le novità per tipo: Nuovo, Cambiato, Corretto, Incompatibile. Dalla 2.13.0, installata con `install`, AIgentrica si aggiorna da sola; con l'automatico spento, o con una versione fissata nel comando del server (`@aigentrica/mcp@<versione>`), un aggiornamento arriva solo quando lo chiedi tu. La versione inglese è [CHANGELOG.md](CHANGELOG.md). Fino alla 0.22.0 il pacchetto si chiamava `@agentrica/mcp` (AIgentrica era Agentrica): le voci di quelle versioni restano con il nome di allora.
 
+## 2.30.1 — 2026-12-30
+
+### Nuovo
+- **Biblioteca: account e Cron Jobs di Vercel.** Per AISA-10, AICA-04 e AIPCA-07. Ogni account Vercel deve avere un'app di autenticazione entro il 20 gennaio 2027; senza, dashboard, CLI e API non si possono più usare. Dopo il 30 giugno 2027 i Cron Jobs diventano Schedules da soli.
+- **Biblioteca: metadati delle email dei lavoratori.** Per AIPCA-01, 02, 03, 04, 06 e 10. Il Garante indica 21 giorni come riferimento. Dall'8 gennaio 2027 Microsoft fa scegliere fra 7, 21 e 90 giorni: che i 90 siano offerti non li rende leciti.
+
 ## 2.30.0 — 2026-12-29
 
 ### Nuovo
