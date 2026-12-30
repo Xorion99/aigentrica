@@ -33,6 +33,18 @@ If Node 22, npm or the `claude` command are missing, it says so and prints the c
 
 **Options.** Those of the server (`--lang`, `--agents`, `--no-panel`, `--no-history`, `--no-update-check`, `--no-auto-update`) go at the end of `install`. `--drop <name>`, for example `--drop no-panel`, takes one out and keeps the others. `--tokensave` and `--no-tokensave` concern only the installation of [tokensave](#tokensave).
 
+## Install for Codex CLI
+
+With Codex CLI on your PATH, run `aigentrica-mcp install --client codex` from a build that includes this option. From a source checkout with dependencies installed and Node 26, run:
+
+```sh
+node packages/mcp/src/server.ts install --client codex
+```
+
+This installs the matching published server in `~/.local/share/aigentrica-codex/<version>` and registers it in the current Codex profile. It leaves Claude Code alone. You can append `--lang it` or `--agents aisa`. The panel, history, update checks and automatic updates stay off.
+
+Open a new Codex session and check `/mcp`. Running the same command again keeps the registration. If the entry differs, inspect it with `codex mcp get aigentrica`. Save any custom settings before removing it with `codex mcp remove aigentrica`. Removal leaves the files on disk. To change versions or options, register again after removal.
+
 ## For a team
 
 Each person runs `install` once on their computer. The project's repository holds only what belongs to the project: `AGENTS.md`, `plan/` and, if you want them, `audit/` and `.claude/settings.json` with the [reminder](projects.md#reminder) and [check at the end of the answer](projects.md#check-at-the-end-of-the-answer), which call `aigentrica-mcp` with no version.
@@ -56,6 +68,23 @@ claude mcp add --scope user aigentrica -- npx -y @aigentrica/mcp@2.31.0
 ```
 
 On Windows: `claude mcp add --scope user aigentrica -- cmd /c npx -y @aigentrica/mcp@2.31.0`.
+
+## Codex CLI
+
+To try the agent catalog on Linux or macOS, you need Codex CLI and Node 22 or later. Run `codex mcp get aigentrica` first. If it already lists a server, keep its settings and skip registration. Otherwise, these commands install a separate copy and register it for all projects in your Codex profile.
+
+```sh
+npm install --prefix "$HOME/.local/share/aigentrica-codex" @aigentrica/mcp@2.31.0
+codex mcp add aigentrica -- "$HOME/.local/share/aigentrica-codex/node_modules/.bin/aigentrica-mcp" --no-panel --no-history --no-update-check --no-auto-update
+codex mcp get aigentrica
+```
+
+Check that the transport is `stdio`. Open a new Codex session and try these requests in order, approving the two tool calls if prompted.
+
+1. “Use AIgentrica’s `list_agents` to find the software director.” Look for `AISA-01`.
+2. “Call AIgentrica’s `agent` with id `aisa-01` and summarize the role.” Look for SIRIUS.
+
+This setup leaves the panel, session history, update checks and automatic updates off. It skips the Claude Code hooks. To disconnect the server you added, run `codex mcp remove aigentrica`. The package stays on disk.
 
 ## Other MCP clients
 
