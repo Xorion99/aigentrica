@@ -113,7 +113,7 @@ Without a phase it uses the one in progress; if there is not exactly one, it ask
 
 **Before starting** it shows you the tasks in the order it will do them, with the agents, the points where it already knows it will stop, how the specialists work, the branch, the checks it will run again and the uncommitted changes it finds. Then it asks a single question: start or not.
 
-**Your yes** holds for that phase and covers two things: a local commit for every task and marking it done. For everything else the model still asks you to confirm. Merge and push come at closing, in a single question.
+**Your yes** holds for that phase and covers two things: a local commit for every task and marking it done. For everything else the model still asks you to confirm. Merge and push come at closing, in a single question. In a project with GitHub connected the model does not close the issues: at the end it lists the ones to close from the panel.
 
 **It stops** and asks you when:
 

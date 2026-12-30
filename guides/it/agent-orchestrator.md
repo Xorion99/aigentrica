@@ -113,7 +113,7 @@ Senza fase usa quella in corso; se non ce n'è una sola, ti chiede quale. Non pa
 
 **Prima di iniziare** ti mostra le attività nell'ordine in cui le farà, con gli agenti, i punti in cui sa già che si fermerà, come lavorano gli specialisti, il branch, i controlli che rilancerà e le modifiche non committate che trova. Poi fa una domanda sola: iniziare o no.
 
-**Il tuo sì** vale per quella fase e copre due cose: un commit locale per ogni attività e segnarla fatta. Per tutto il resto il modello ti chiede ancora conferma. Merge e push arrivano alla chiusura, in una domanda sola.
+**Il tuo sì** vale per quella fase e copre due cose: un commit locale per ogni attività e segnarla fatta. Per tutto il resto il modello ti chiede ancora conferma. Merge e push arrivano alla chiusura, in una domanda sola. In un progetto con GitHub collegato il modello non chiude le issue: alla fine ti elenca quelle da chiudere dal pannello.
 
 **Si ferma** e ti chiede quando:
 
