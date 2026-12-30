@@ -57,6 +57,14 @@ export async function termPost(path: string, body: unknown = {}): Promise<Reply>
   return { status: response.status, json, text };
 }
 
+/** GET /api/devroom/<path> (devroom-api.ts, F177-10), with the pairing's key; status 0 if the panel does not answer. */
+export async function devGet<T>(path: string, params: Record<string, string | number>): Promise<{ status: number; json: T | null }> {
+  const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  const response = await fetch(`/api/devroom/${path}?${query}`, { headers: termHeaders(), signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  const json = response?.ok ? ((await response.json().catch(() => null)) as T | null) : null;
+  return { status: response?.ok && json === null ? 0 : (response?.status ?? 0), json };
+}
+
 /** Null also after 5 s without an answer: with six connections of the browser taken, a request waits without an end. */
 export async function termStatus(): Promise<TermStatus | null> {
   const response = await fetch("/api/terminal/status", { headers: termHeaders(), signal: AbortSignal.timeout(5_000) }).catch(() => null);

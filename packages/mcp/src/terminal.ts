@@ -194,6 +194,12 @@ export interface TerminalService {
   closeAll(): Promise<void>;
 }
 
+/** SEC-153-06: a request from another port of 127.0.0.1 carries the cookies too; the browsers that say so are refused. */
+export function otherSite(req: IncomingMessage): boolean {
+  const site = req.headers["sec-fetch-site"];
+  return site !== undefined && site !== "same-origin";
+}
+
 interface Pairing {
   code: string;
   end: number;
@@ -382,9 +388,7 @@ export function terminalService(options: TerminalOptions): TerminalService {
   }
 
   async function answer(req: IncomingMessage, res: ServerResponse, path: string, url: URL): Promise<void> {
-    // SEC-153-06: a request from another port of 127.0.0.1 carries the cookies too; the browsers that say so are refused.
-    const site = req.headers["sec-fetch-site"];
-    if (site !== undefined && site !== "same-origin") return send(res, 403, T.panel.badOrigin);
+    if (otherSite(req)) return send(res, 403, T.panel.badOrigin);
     if (req.method === "GET" && path === "status") return json(res, { supported: shellList().length > 0, paired: paired(req), blocked: failures >= MAX_FAILED_PAIRINGS });
     let body: unknown;
     if (req.method === "POST") {

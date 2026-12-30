@@ -553,6 +553,10 @@ export const it = {
     tooMany: "Al massimo 8 terminali aperti.",
     notStarted: "Il terminale non è partito.",
   },
+  devroom: {
+    noTerminal: "La conversazione chiede un browser abbinato al terminale del pannello, che qui non è disponibile.",
+    off: "La conversazione è spenta in questo progetto.",
+  },
   panel: {
     error: "Errore del pannello.",
     badHost: "Host non valido.",

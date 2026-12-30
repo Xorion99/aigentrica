@@ -536,6 +536,10 @@ export const en: Texts = {
     tooMany: "At most 8 terminals open.",
     notStarted: "The terminal did not start.",
   },
+  devroom: {
+    noTerminal: "The conversation needs a browser paired with the panel's terminal, which is not available here.",
+    off: "The conversation is off in this project.",
+  },
   panel: {
     error: "Panel error.",
     badHost: "Invalid host.",

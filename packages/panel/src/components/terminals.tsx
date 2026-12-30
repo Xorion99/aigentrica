@@ -5,13 +5,15 @@
 // it never writes in a terminal by itself (requirements of plan/153).
 import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
-import { ChevronDownIcon, PlusIcon, SquareTerminalIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, Maximize2Icon, Minimize2Icon, MonitorCheckIcon, PlusIcon, SquareTerminalIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CopyButton } from "@/components/common";
 import { DevRoomAnnouncer, DevRoomStrip, StudioSheet } from "@/components/devroom";
-import { DevRoomColumn } from "@/components/devroom-tabs";
+import { ConversationBar, DevConversation, focusConversation, Notice } from "@/components/dev-conversation";
+import { DevRoomTabs } from "@/components/devroom-tabs";
 import { LastViewSheet } from "@/components/studio/last-view";
 import { usePanelContext } from "@/components/panel-context";
+import { ResizeHandle } from "@/components/resize-handle";
 import { ResumeNewProject } from "@/components/resume-new-project";
 import { useWide } from "@/components/studio/columns";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -24,6 +26,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { columnRange, sizeIn, termRange, type Range } from "@/lib/devroom";
 import { onHub, openTerm } from "@/lib/hub-client";
 import { t } from "@/lib/i18n";
 import { usePreparation } from "@/lib/preparation";
@@ -75,8 +79,8 @@ let nextKey = 1;
 let status: TermStatus | null | undefined;
 let shells: TermShell[] | null = null;
 let pairing: PairState | null = null;
-/** What the pairing is for; it stays while the dialog closes. */
-let pairFor: "terminal" | "update" = "terminal";
+/** What the pairing is for; it stays while the dialog closes. «devroom» has no dialog: its form is in the view (F177-10). */
+let pairFor: "terminal" | "update" | "devroom" = "terminal";
 /** F176-09: the update of a pairing just confirmed, which starts when the dialog has closed (pairingClosed). */
 let afterPairing: (() => void) | null = null;
 let pasteAsk: PasteAsk | null = null;
@@ -393,10 +397,10 @@ function reopen(session: Session): void {
 }
 
 /** F176-07: the same pairing before an update, which then starts (SEC-176-06). */
-export const pairToUpdate = (then: () => void): Promise<void> => startPairing(then);
+export const pairToUpdate = (then: () => void): Promise<void> => startPairing(then, "update");
 
-async function startPairing(target: Target | (() => void)): Promise<void> {
-  pairFor = typeof target === "function" ? "update" : "terminal";
+async function startPairing(target: Target | (() => void), what: typeof pairFor = "terminal"): Promise<void> {
+  pairFor = what;
   pairing = { target, error: "", blocked: false, busy: true, since: Date.now() };
   changed();
   await askCode();
@@ -425,9 +429,14 @@ async function confirmCode(code: string): Promise<void> {
   if (outcome.ok) {
     const { target } = pairing;
     pairing = null;
-    if (typeof target === "function") afterPairing = target;
+    if (typeof target !== "function") {
+      await refreshStatus();
+      return openTerminal(target);
+    }
+    if (pairFor === "update") afterPairing = target;
     await refreshStatus();
-    return typeof target === "function" ? undefined : openTerminal(target);
+    if (pairFor === "devroom") target();
+    return;
   }
   const error = outcome.kind === "wrong" ? t.term.pair.wrong(outcome.left) : outcome.kind === "expired" ? t.term.pair.expired : outcome.kind === "blocked" ? t.term.pair.blocked : outcome.text || t.term.noAnswer;
   pairing = { ...pairing, busy: false, error, blocked: outcome.kind === "blocked" };
@@ -567,7 +576,7 @@ function PairDialog() {
     before.current = since;
   }, [since]);
   return (
-    <Dialog open={!!pairing} onOpenChange={(open) => !open && cancelPairing()} onOpenChangeComplete={(open) => !open && pairingClosed()}>
+    <Dialog open={!!pairing && pairFor !== "devroom"} onOpenChange={(open) => !open && cancelPairing()} onOpenChangeComplete={(open) => !open && pairingClosed()}>
       <DialogContent className="sm:max-w-md" initialFocus={input}>
         <DialogHeader>
           <DialogTitle>{t.term.pair.title}</DialogTitle>
@@ -580,7 +589,8 @@ function PairDialog() {
   );
 }
 
-function PairForm({ input }: { input: RefObject<HTMLInputElement | null> }) {
+/** `inline`: in the Dev Room, where there is no dialog to leave. */
+function PairForm({ input, inline = false }: { input: RefObject<HTMLInputElement | null>; inline?: boolean }) {
   const [code, setCode] = useState("");
   const [late, setLate] = useState(false);
   const state = pairing;
@@ -591,6 +601,22 @@ function PairForm({ input }: { input: RefObject<HTMLInputElement | null> }) {
     return () => clearTimeout(timer);
   }, [since]);
   const errorId = "term-pair-error";
+  const buttons = (
+    <>
+      <Button variant="ghost" disabled={state?.busy || state?.blocked} onClick={() => void askCode()}>
+        {t.term.pair.again}
+      </Button>
+      {!inline && (
+        <Button variant="outline" onClick={cancelPairing}>
+          {t.term.pair.cancel}
+        </Button>
+      )}
+      <Button type="submit" form="term-pair" disabled={!state || state.busy || state.blocked || code.length !== 6}>
+        {state?.busy && <Spinner aria-hidden />}
+        {t.term.pair.confirm}
+      </Button>
+    </>
+  );
   return (
     <>
       <form
@@ -610,7 +636,8 @@ function PairForm({ input }: { input: RefObject<HTMLInputElement | null> }) {
             onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
             inputMode="numeric"
             autoComplete="one-time-code"
-            maxLength={6}
+            // One more than the code: pasted as «123 456» it is whole (3.3.8).
+            maxLength={7}
             disabled={state?.blocked}
             aria-invalid={state?.error ? true : undefined}
             aria-describedby={state?.error ? errorId : undefined}
@@ -628,18 +655,7 @@ function PairForm({ input }: { input: RefObject<HTMLInputElement | null> }) {
       <p role="status" className="sr-only">
         {state?.busy ? t.term.pair.checking : (state?.error ?? "")}
       </p>
-      <DialogFooter>
-        <Button variant="ghost" disabled={state?.busy || state?.blocked} onClick={() => void askCode()}>
-          {t.term.pair.again}
-        </Button>
-        <Button variant="outline" onClick={cancelPairing}>
-          {t.term.pair.cancel}
-        </Button>
-        <Button type="submit" form="term-pair" disabled={!state || state.busy || state.blocked || code.length !== 6}>
-          {state?.busy && <Spinner aria-hidden />}
-          {t.term.pair.confirm}
-        </Button>
-      </DialogFooter>
+      {inline ? <div className="flex flex-wrap-reverse items-center gap-2">{buttons}</div> : <DialogFooter>{buttons}</DialogFooter>}
     </>
   );
 }
@@ -887,8 +903,11 @@ function State({ title, children }: { title: string; children?: ReactNode }) {
 
 const CONFIGURE = "/mcp__aigentrica__configure";
 
-/** The terminals themselves: tabs, the one in view, the way out; `empty`, what the empty area says and offers. */
-function TerminalPane({ blocked, empty, className = "min-h-0" }: { blocked: boolean; empty?: ReactNode; className?: string }) {
+/**
+ * The terminals themselves: tabs, the one in view, the way out; `empty`, what the empty area says and offers; `tools`, at the
+ * end of the tabs' bar. `folded`: the bar alone, for the Dev Room below 1024 px; what is under it stays mounted.
+ */
+function TerminalPane({ blocked, empty, tools, folded = false, className = "min-h-0" }: { blocked: boolean; empty?: ReactNode; tools?: ReactNode; folded?: boolean; className?: string }) {
   const prefs = usePrefs();
   const { panel, project } = usePanelContext();
   const mine = inPlace(project);
@@ -899,8 +918,9 @@ function TerminalPane({ blocked, empty, className = "min-h-0" }: { blocked: bool
       <div className="flex items-center gap-2 border-b p-1.5">
         <Tabs mine={mine} active={shown} />
         <NewTerminal disabled={blocked} />
+        {tools}
       </div>
-      <div className={cn("relative flex-1 bg-[#0b0d14]", className)}>
+      <div hidden={folded} className={cn("relative flex-1 bg-[#0b0d14]", className)}>
         {mine.length === 0 && (
           <div className="absolute inset-0 grid place-items-center p-6 text-center">
             <div className="flex flex-col items-center gap-1">
@@ -911,7 +931,7 @@ function TerminalPane({ blocked, empty, className = "min-h-0" }: { blocked: bool
         )}
         {mine.map((s) => (
           <div key={s.key} id={`term-panel-${s.key}`} role="tabpanel" aria-labelledby={`term-tab-${s.key}`} hidden={s.key !== shown} className="absolute inset-0">
-            <Surface session={s} visible={s.key === shown} />
+            <Surface session={s} visible={s.key === shown && !folded} />
             {s.phase === "starting" && (
               <p role="status" className="absolute top-2 right-3 z-10 flex items-center gap-2 text-body-sm text-neutral-400">
                 <Spinner aria-hidden />
@@ -929,19 +949,21 @@ function TerminalPane({ blocked, empty, className = "min-h-0" }: { blocked: bool
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-3 py-1.5 text-body-sm text-muted-foreground">
-        <span>{t.term.leave}</span>
-        <Label className="flex items-center gap-2 font-normal">
-          <Switch checked={prefs.screenReader} onCheckedChange={(on) => setScreenReader(on)} />
-          {t.term.screenReader}
-        </Label>
-      </div>
+      {!folded && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-3 py-1.5 text-body-sm text-muted-foreground">
+          <span>{t.term.leave}</span>
+          <Label className="flex items-center gap-2 font-normal">
+            <Switch checked={prefs.screenReader} onCheckedChange={(on) => setScreenReader(on)} />
+            {t.term.screenReader}
+          </Label>
+        </div>
+      )}
     </>
   );
 }
 
-/** Why there are no terminals here, or null; `extra`, a line under it. Shared by the Dev Room and «New project». */
-function terminalState(extra?: ReactNode): ReactNode {
+/** Why the panel gives no terminals, or null; `extra`, a line under it. What the conversation needs too (SEC-177-01). */
+function panelState(extra?: ReactNode): ReactNode {
   if (status === undefined)
     return (
       <p role="status" className="flex items-center gap-2 text-body-sm text-muted-foreground">
@@ -958,8 +980,10 @@ function terminalState(extra?: ReactNode): ReactNode {
         {extra}
       </State>
     );
-  return !status.supported || !webgl ? <State title={status.supported ? t.term.noWebgl : t.term.linux}>{extra}</State> : null;
+  return status.supported ? null : <State title={t.term.linux}>{extra}</State>;
 }
+/** The same, or that this browser cannot draw them. Shared by the Dev Room and «New project». */
+const terminalState = (extra?: ReactNode): ReactNode => panelState(extra) ?? (webgl ? null : <State title={t.term.noWebgl}>{extra}</State>);
 
 /** The terminals beside the steps of «New project» (F161-07), or why there are none and what to do with the commands. */
 export function NewProjectTerminals() {
@@ -990,17 +1014,142 @@ export function NewProjectTerminals() {
   );
 }
 
+/** The pairing in the conversation's place, before anything can be read. Its window opens when asked: three unused codes block it. */
+function PairHere() {
+  const input = useRef<HTMLInputElement>(null);
+  const here = pairing && pairFor === "devroom" ? pairing : null;
+  const since = here?.since;
+  useEffect(() => {
+    if (since) input.current?.focus();
+  }, [since]);
+  // Left half way, it does not come back as a dialog.
+  useEffect(() => () => void (pairing && pairFor === "devroom" && cancelPairing()), []);
+  return (
+    <Notice icon={MonitorCheckIcon} title={t.term.pair.title}>
+      <p className="text-muted-foreground">{t.devroom.conv.pairText}</p>
+      {here ? (
+        <PairForm key={here.since} input={input} inline />
+      ) : (
+        <Button className="self-start" onClick={() => void startPairing(focusConversation, "devroom")}>
+          {t.devroom.conv.pairStart}
+        </Button>
+      )}
+    </Notice>
+  );
+}
+
+const lostPairing = () => void refreshStatus();
+
+/** The area above the terminals (F177-10): the conversation, or why it is not there. */
+function ConversationArea() {
+  const { panel, project } = usePanelContext();
+  const none = panelState(<p>{t.devroom.conv.unavailable}</p>);
+  const name = panel?.current?.name ?? "";
+  if (!none && status && !status.off && status.paired)
+    return <DevConversation project={project} name={name} lost={lostPairing} openTerminal={webgl && !status.blocked ? () => void openTerminal({ project, projectName: name }) : undefined} />;
+  return (
+    <>
+      <ConversationBar />
+      {none ? <div className="p-4">{none}</div> : <PairHere />}
+    </>
+  );
+}
+
+/** The size of an element, followed. */
+function useSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } {
+  const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
+  useEffect(() => {
+    const el = ref.current!;
+    const observer = new ResizeObserver(() => setSize({ width: el.clientWidth, height: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return size;
+}
+
+function PaneButton({ label, icon: Icon, expanded, wide = false, onClick }: { label: string; icon: typeof XIcon; expanded?: boolean | undefined; wide?: boolean; onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button variant={wide ? "outline" : "ghost"} size="sm" className="shrink-0 px-2" aria-label={label} aria-expanded={expanded} onClick={onClick} />}>
+        <Icon aria-hidden />
+        {/* The words where they fit: at 320 px the icon alone (A9). */}
+        {wide && <span className="max-sm:hidden">{label}</span>}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A size of the Dev Room's areas: what is being dragged, else the saved one, within `range`. */
+function useAreaSize(pref: "termHeight" | "devroomColumn", range: Range) {
+  const saved = usePrefs()[pref];
+  const [drag, setDrag] = useState<number>();
+  return {
+    value: sizeIn(drag ?? saved, range),
+    range,
+    onChange: setDrag,
+    onCommit: (v: number | null) => {
+      setDrag(undefined);
+      setPrefs({ [pref]: v });
+    },
+  };
+}
+
+/** The questions and the decisions at full height, beside the rest, with the handle that sizes them; `room`, the Dev Room's width. */
+function SideColumn({ room }: { room: number }) {
+  const size = useAreaSize("devroomColumn", columnRange(room));
+  return (
+    <>
+      <ResizeHandle axis="x" label={t.devroom.columnResize} dir={-1} {...size} />
+      <aside aria-label={[t.devroom.questions, t.devroom.decisions].join(", ")} className="flex min-h-0 shrink-0 flex-col bg-sidebar" style={{ width: size.value }}>
+        <DevRoomTabs />
+      </aside>
+    </>
+  );
+}
+
+/** The terminals under the conversation, or in its place when `full`; below 1024 px, not `full`, their bar alone. */
+function TerminalArea({ isWide, room, blocked, full, setFull }: { isWide: boolean; room: number; blocked: boolean; full: boolean; setFull: (on: boolean) => void }) {
+  const size = useAreaSize("termHeight", termRange(room));
+  const split = isWide && !full;
+  const [label, icon] = full ? [t.devroom.termRestore, Minimize2Icon] : isWide ? [t.devroom.termMax, Maximize2Icon] : [t.devroom.termOpen, ChevronUpIcon];
+  return (
+    <>
+      {split && <ResizeHandle axis="y" label={t.devroom.termResize} dir={-1} {...size} />}
+      <div key="terminals" className={cn("flex flex-col", full ? "flex-1" : "shrink-0", isWide ? "min-h-0" : "shrink-0", !isWide && !full && "border-t")} style={split ? { height: size.value } : undefined}>
+        <TerminalPane blocked={blocked} folded={!isWide && !full} className={isWide ? "min-h-0" : "min-h-44"} tools={<PaneButton label={label} icon={icon} expanded={isWide ? undefined : full} wide={full} onClick={() => setFull(!full)} />} />
+      </div>
+    </>
+  );
+}
+
+/** Whether the terminals are maximised: from 1024 px a preference; below, until the view changes, and by itself for a new terminal. */
+function useFull(isWide: boolean, mine: number): [boolean, (on: boolean) => void] {
+  const { termMax } = usePrefs();
+  const [fold, setFold] = useState({ open: false, mine });
+  if (fold.mine !== mine) setFold({ open: mine > fold.mine || (fold.open && mine > 0), mine });
+  return isWide ? [termMax, (on) => setPrefs({ termMax: on })] : [fold.open, (on) => setFold({ open: on, mine })];
+}
+
 /**
- * The Dev Room (F153-07): from 1024 px the terminals, 2/3, and the questions at full height, 1/3 (F154, the user's choice
- * 2026-12-24); below, the strip of questions and revisions over the terminals. The studio and the last view open over it; its
- * header is in the page's top bar (F177, devroom-header.tsx). It fills the height the page leaves (App.tsx), so a banner
- * above shrinks the terminal instead of pushing its bottom bar out of the window.
+ * The Dev Room (F153-07, F177-10): from 1024 px the conversation with Claude above the terminals, and the questions at full
+ * height beside them (F154), with handles between them; maximised, the terminals take the conversation's place. Below, one
+ * area at a time in tabs, and the terminals are a row at the bottom that opens over them, under the strip of questions and
+ * revisions. The studio and the last view open over it; its header is in the page's top bar (F177, devroom-header.tsx). It
+ * fills the height the page leaves (App.tsx), so a banner above shrinks the areas instead of pushing the terminals' bar out.
  */
 export function DevRoom() {
   useTerms();
   const isWide = useWide();
-  const none = terminalState();
-  const ready = !none && status && !status.off ? status : null;
+  const { project } = usePanelContext();
+  const room = useRef<HTMLDivElement>(null);
+  const { width, height } = useSize(room);
+  const mine = inPlace(project).length;
+  const [asked, setFull] = useFull(isWide, mine);
+  const ready = status && !status.off && status.supported ? status : null;
+  // Before the pairing there is nothing to open, unless there are terminals from before it was lost.
+  const pane = !!ready && webgl && (ready.paired || mine > 0);
+  const full = pane && asked;
   return (
     <>
       <h1 id="view-title" tabIndex={-1} className="sr-only">
@@ -1014,12 +1163,15 @@ export function DevRoom() {
         </div>
       )}
       {/* #125: below 1024 px, on a low window (200% zoom) with a question open, the view scrolls and the terminal keeps its height. */}
-      <div className={cn("flex flex-1", isWide ? "min-h-80 overflow-hidden" : "min-h-0 flex-col overflow-y-auto")}>
-        <section aria-label={t.views.devroom} className={cn("flex min-w-0 flex-col", ready && "bg-card", isWide ? "flex-[2] overflow-hidden" : "flex-1 shrink-0")}>
-          {!isWide && <DevRoomStrip />}
-          {ready ? <TerminalPane blocked={ready.blocked} className={isWide ? "min-h-0" : "min-h-44"} /> : <div className="p-4">{none}</div>}
+      <div ref={room} className={cn("flex min-w-0 flex-1", isWide ? "min-h-80 overflow-hidden" : "min-h-0 flex-col overflow-y-auto")}>
+        <section aria-label={t.views.devroom} className={cn("flex min-w-0 flex-1 flex-col bg-card", isWide ? "overflow-hidden" : full ? "shrink-0" : "min-h-56")}>
+          {/* Hidden, not taken away: the conversation keeps its place while the terminals are maximised. */}
+          <div className={cn("flex flex-1 flex-col", isWide ? "min-h-0" : "min-h-44", full && "hidden")}>{isWide ? <ConversationArea /> : <DevRoomTabs conversation={<ConversationArea />} />}</div>
+          {!isWide && full && <DevRoomStrip />}
+          {pane && <TerminalArea isWide={isWide} room={height} blocked={ready.blocked} full={full} setFull={setFull} />}
+          {ready && !pane && (webgl ? <p className="shrink-0 border-t px-3 py-2 text-body-sm text-muted-foreground">{t.devroom.conv.afterPairing}</p> : <div className="shrink-0 border-t p-3">{terminalState()}</div>)}
         </section>
-        {isWide && <DevRoomColumn />}
+        {isWide && <SideColumn room={width} />}
       </div>
       <StudioSheet />
       <LastViewSheet />

@@ -16,6 +16,7 @@ import { autoUpdateView, setAutoUpdate } from "./auto-update.ts";
 import { loadCatalog } from "./catalog.ts";
 import { clientWriter, runAsync } from "./client-config.ts";
 import { configPath, DEFAULTS, readConfig, type Config } from "./config.ts";
+import { devroomRoute } from "./devroom-api.ts";
 import { readResults } from "./eval.ts";
 import { historyActive } from "./history.ts";
 import { launcherPaths, markInUse, serverScript, unmarkInUse, versionDir } from "./launcher/files.ts";
@@ -599,6 +600,7 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
     const url = admit(req, res, gate());
     if (!url) return;
     if (url.pathname.startsWith("/api/terminal/")) return terminal.route(req, res, url);
+    if (url.pathname.startsWith("/api/devroom/")) return devroomRoute(home, terminal, req, res, url);
     if (req.method === "POST") return writeRoute(routes, url, req, res);
     if (req.method === "GET" && url.pathname === "/api/events") return events(req, res);
     if (req.method === "GET" && (await readRoute(routes, url, res))) return;
