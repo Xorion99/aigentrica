@@ -23,6 +23,7 @@ import { launcherPaths, markInUse, serverScript, unmarkInUse, versionDir } from 
 import { pidAlive, portAnswers, safeDir, takeLock, writePrivate } from "./local-files.ts";
 import { admit, pageFiles, readBody, SECURITY_HEADERS, send, type CatalogEntry, type Gate } from "./panel.ts";
 import { checkApp, checkFolder, clientWrite, directory, migrateProject, migrations, panelState, projectLang, projectRoute, registerFolder, registerSession, resolveProject, signature, stateWritten, workspace, type ApiContext } from "./panel-api.ts";
+import { approveFirstPush, prepareFirstPush, type FirstPushContext } from "./first-push.ts";
 import { cloneProject, newProject } from "./new-project.ts";
 import { dataDir } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
@@ -250,6 +251,8 @@ interface ServeOptions {
   updateCheck?: boolean;
   /** F142-04: the tests give a fake keychain and GitHub; by default the system's. */
   writes?: Pick<WriteContext, "chain" | "get">;
+  /** F177-07: the tests give their own git, GitHub and server script. */
+  firstPush?: Omit<FirstPushContext, "home">;
   /** F147-05: port and token of the panel that restarted into this one, read from stdin by `panel --serve --handover`. */
   handover?: Handover;
   /** F147-05: the package.json of the installed package; by default this package's, for a global install only; undefined: none. */
@@ -291,6 +294,7 @@ interface Routes {
   home: string;
   ctx: ApiContext;
   writeCtx: WriteContext;
+  firstPush: FirstPushContext;
   /** F147-05: «Restart with vX.Y.Z»; F153-08: `force` closes the open terminals, only from a paired page. */
   restart: (req: IncomingMessage, force: unknown) => { status: number; result?: unknown; text?: string };
   /** F161-21: a restart would apply entries saved since this panel started. */
@@ -376,8 +380,8 @@ async function writeRoute(routes: Routes, url: URL, req: IncomingMessage, res: S
   // F118-04: the key is never sent back (SEC-CFG-02, SEC-CFG-06). F150-09: F118's
   // «Update to» no longer writes the client's configuration; without the launcher the page gives the install command.
   if (url.pathname === "/api/client/stitch") return reply(await clientWrite(ctx, body));
-  const updated = updateRoute(routes, url, req, sent);
-  if (updated) return reply(updated);
+  const paired = await pairedRoute(routes, url, req, sent);
+  if (paired) return reply(paired);
   // F150-09: the language of a registered project (as `projects lang`), only an id and it, en or null read.
   if (url.pathname === "/api/projects/lang") return reply(projectLang(home, body.project, body.lang));
   // F150-08: migrate of one project, after the confirmation in the page that showed the preview with this fingerprint.
@@ -452,12 +456,22 @@ function startUpdate({ updater, unpaired }: Routes, req: IncomingMessage, body: 
   return { status: 202, result: updater.start() };
 }
 
-/** The two POSTs of the update; undefined for any other path. */
-function updateRoute(routes: Routes, url: URL, req: IncomingMessage, sent: { on?: unknown } | null): Reply | undefined {
+/** The two POSTs of the update and those of the first push, which look at whether the page is paired; undefined for any other path. */
+function pairedRoute(routes: Routes, url: URL, req: IncomingMessage, sent: { on?: unknown } | null): Reply | undefined | Promise<Reply | undefined> {
   // F150-09: the switch of the automatic update (autoUpdate in config.json), only a boolean read.
   if (url.pathname === "/api/update/auto") return setAutoUpdate(routes.home, sent?.on);
   if (url.pathname === "/api/update/now") return startUpdate(routes, req, sent);
-  return undefined;
+  return firstPushRoute(routes, url, req, sent);
+}
+
+/**
+ * F177-07: the first push of a new project, with what it would do first. As for the update (SEC-176-06), where there is a
+ * terminal only a paired page: the token on disk alone must not publish files nor ask GitHub. Undefined for any other path.
+ */
+async function firstPushRoute({ firstPush, unpaired }: Routes, url: URL, req: IncomingMessage, sent: unknown): Promise<Reply | undefined> {
+  const step = { "/api/new-project/prepare": prepareFirstPush, "/api/new-project/approve": approveFirstPush }[url.pathname];
+  if (!step) return undefined;
+  return unpaired(req) ? { status: 403, text: T.terminal.notPaired } : step(firstPush, sent);
 }
 
 /** Runs an approved write; if anything was sent, also without an answer, the next «Refresh» reads GitHub again whatever the age of the last reading (F172). */
@@ -577,7 +591,7 @@ export async function servePanel(home = homedir(), options: ServeOptions = {}): 
   };
   const pages = panelPages(writeInfo, handover !== undefined, options.times);
   // SEC-153-08: `force` counts only from a paired page (terminal.ts), so the token on disk alone does not close the terminals.
-  const routes: Routes = { home, ctx, writeCtx, restart: (req, force) => restart(force === true && terminal.paired(req)), port: () => port, pages, updater, unpaired: (req) => terminal.available() && !terminal.paired(req), terminals: () => terminal.count(), outdated: () => outdated(home, config, recorded) };
+  const routes: Routes = { home, ctx, writeCtx, firstPush: { home, ...options.firstPush }, restart: (req, force) => restart(force === true && terminal.paired(req)), port: () => port, pages, updater, unpaired: (req) => terminal.available() && !terminal.paired(req), terminals: () => terminal.count(), outdated: () => outdated(home, config, recorded) };
   // F153-05: with «terminal» off nothing of the terminal exists and its routes answer 404 like any unknown one.
   const terminal = serveTerminal(options, config.terminal, home, () => port);
   // The defences of panel.ts's header: fixed Host, token exchanged for an HttpOnly cookie, closed routes.

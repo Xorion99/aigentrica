@@ -480,8 +480,8 @@ function Guide({ onRestart }: { onRestart: () => void }) {
     }),
     create: () => ({
       answer: added?.name ?? "",
-      ...(path === "published" ? { done: s.createDonePublished } : {}),
-      content: <CreateStep form={created.form} creation={creation} shell={shell} added={!!added} onTerminal={() => setTerminal(true)} onSkip={skipGitHub} onAsExisting={asExisting} />,
+      ...(path === "published" ? { what: s.createWhatPublished, done: s.createDonePublished } : {}),
+      content: <CreateStep form={created.form} creation={creation} shell={shell} added={!!added} offline={offline} onTerminal={() => setTerminal(true)} onSkip={skipGitHub} onAsExisting={asExisting} onDone={userGoes} onHere={() => change({ form: { ...draft().form, github: false } })} />,
     }),
     github: () => ({
       skipped,

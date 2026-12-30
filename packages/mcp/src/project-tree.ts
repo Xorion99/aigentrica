@@ -10,7 +10,7 @@ import { lstat, open, readdir, realpath, type FileHandle } from "node:fs/promise
 import { dirname, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { mask, PRIVATE_KEY, visible } from "./secrets.ts";
-import { GIT_PLACE } from "./terminal.ts";
+import { GIT_PLACE } from "./plan-git.ts";
 
 export type FileMark = "A" | "M" | "D";
 export type FilesView = { print: string } | { print: string; paths: string[]; changed: Record<string, FileMark>; more: boolean };

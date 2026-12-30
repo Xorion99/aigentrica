@@ -16,6 +16,7 @@ import { posix, win32 } from "node:path";
 import { z } from "zod";
 import { cookie, readBody, sameSecret, SECURITY_HEADERS, send } from "./panel.ts";
 import { LAUNCHER_ENV } from "./launcher/contract.ts";
+import { GIT_PLACE } from "./plan-git.ts";
 import { resolveProject } from "./panel-api.ts";
 import { T } from "./texts/index.ts";
 
@@ -99,8 +100,6 @@ export function findShells(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, ex
  * 2026-12-23; a new session variable passes until it is added here.
  */
 const SESSION_VARIABLE = /^(?:CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_AGENT_SDK_VERSION|CLAUDE_CODE_(?:SESSION|MESSAGING|CHILD|ENTRYPOINT|EXECPATH|HOST|STARTER|STARTUP|SSE|EMIT|ENABLE_SDK|ENABLE_TASKS|QUESTION|IDE)\w*|npm_\w+)$/i;
-/** SEC-161-03: inherited, these choose the repository in place of the folder git works in, `git -C` included. */
-export const GIT_PLACE = /^GIT_(?:DIR|WORK_TREE|INDEX_FILE)$/i;
 const UTF8 = /utf-?8/i;
 
 /**

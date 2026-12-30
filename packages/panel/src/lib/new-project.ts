@@ -1,6 +1,7 @@
 // Pure logic of «New project» (F161-06, F161-07): the values of the form, the request to POST /api/new-project and the
 // commands, which the page only shows. What is kept in this window: add-draft.ts. Contract and design: aigentrica-state docs/f161-architettura.md §2 and §5, docs/f161-design.md §2.
 import type { Common } from "../../../mcp/src/common-settings.ts";
+import type { FirstPush } from "../../../mcp/src/first-push.ts";
 import type { NewProject } from "../../../mcp/src/new-project.ts";
 
 export interface NewProjectForm {
@@ -88,4 +89,22 @@ export function commandParts(line: string): string[] {
     else if (c === "'" || c === '"') quote = c;
   }
   return parts;
+}
+
+/** The files by their first folder, in alphabetical order; those outside a folder together. */
+export function fileGroups(files: readonly string[]): { top: string[]; folders: { name: string; paths: string[] }[] } {
+  const byFolder = Map.groupBy([...files].sort(), (path) => (path.includes("/") ? path.slice(0, path.indexOf("/")) : ""));
+  const top = byFolder.get("") ?? [];
+  byFolder.delete("");
+  return { top, folders: [...byFolder].map(([name, paths]) => ({ name, paths })) };
+}
+
+/**
+ * F177-07: what the step offers. `here`: only on this computer, before anything is created; `skip`: GitHub left for later,
+ * once the project is there; `existing`: the folder has something else in it.
+ */
+export function pushActions(view: Pick<FirstPush, "stopped" | "sendable" | "approval" | "done"> | null, github: boolean): { main: "send" | "create" | "recheck"; here: boolean; skip: boolean; existing: boolean } {
+  const made = view?.done.includes("files") ?? false;
+  const main = view?.sendable ? "send" : !github && view?.approval ? "create" : "recheck";
+  return { main, here: github && !made && !!view?.approval, skip: github && made, existing: view?.stopped === "taken" };
 }

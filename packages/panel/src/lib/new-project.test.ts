@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { commandLine } from "../../../mcp/src/new-project.ts";
 import { isRepo } from "../../../mcp/src/projects.ts";
-import { codeRepo, commandParts, parseWritten, previewPath, repoName, requestOf, startForm } from "./new-project.ts";
+import { codeRepo, commandParts, fileGroups, parseWritten, previewPath, pushActions, repoName, requestOf, startForm } from "./new-project.ts";
 
 const start = startForm(null, "it");
 
@@ -54,4 +54,26 @@ test("new project: a command is split in its arguments, for every way of quoting
     assert.equal(parts.length, args.length, `${shell}: ${parts.join("|")}`);
     assert.equal(parts.join(" "), made.line);
   }
+});
+
+test("F177-07: the files to send are grouped by their first folder, none left out", () => {
+  const files = ["AGENTS.md", "plan/README.md", ".github/workflows/ci.yml", "README.md", "plan/00-base.md"];
+  assert.deepEqual(fileGroups(files), { top: ["AGENTS.md", "README.md"], folders: [{ name: ".github", paths: [".github/workflows/ci.yml"] }, { name: "plan", paths: ["plan/00-base.md", "plan/README.md"] }] });
+  assert.deepEqual(fileGroups([]), { top: [], folders: [] });
+});
+
+test("F177-07: the step offers to send only what the server says can be sent, and never the computer alone twice", () => {
+  const view = { stopped: null, sendable: true, approval: "a", done: [] } as const;
+  const offer = (more: object, github = true) => {
+    const { main, here, skip, existing } = pushActions({ ...view, done: [...view.done], ...more }, github);
+    return [main, here && "here", skip && "skip", existing && "existing"].filter(Boolean).join(" ");
+  };
+  assert.equal(offer({}), "send here");
+  assert.equal(offer({ stopped: "network", sendable: false }), "recheck here", "stopped before the creation");
+  assert.equal(offer({ stopped: "auth", done: ["files", "commit"] }), "send skip", "stopped after it");
+  assert.equal(offer({ stopped: "changed", sendable: false, approval: null, done: ["files", "commit"] }), "recheck skip");
+  assert.equal(offer({ stopped: "taken", sendable: false, approval: null }), "recheck existing");
+  assert.equal(offer({ sendable: false }, false), "create");
+  assert.equal(offer({ stopped: "noCommit", sendable: false, approval: null, done: ["files"] }, false), "recheck");
+  assert.deepEqual(pushActions(null, true), { main: "recheck", here: false, skip: false, existing: false });
 });

@@ -1,14 +1,16 @@
 // «New project» (F161-06, F177-06), the steps of a tab of «Add project»: name and folder, where the code lives, then
-// «Check and create» with the commands to copy. The server writes nothing. Design: aigentrica-state docs/f161-design.md §2.
+// «Check and create», done by the panel (first-push.tsx) or with the commands to copy. Design: aigentrica-state
+// docs/f161-design.md §2 and docs/f177-design.md §2.
 import { CheckIcon, TriangleAlertIcon } from "lucide-react";
-import { useCallback, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { NewProject } from "../../../mcp/src/new-project.ts";
 import type { Common } from "../../../mcp/src/common-settings.ts";
 import { CopyCommand, OpenTerminal, ShellLine, type useShell } from "@/components/add-commands";
 import { Inline } from "@/components/common";
+import { FirstPushStep, PublicWarning, useFirstPush } from "@/components/first-push";
 import { Choices, FieldError, HINT, ids, OFF, OptionCards, Reveal, Status } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -93,13 +95,15 @@ export function useCreation(form: NewProjectForm, withGitHub: boolean, active: b
   const asked = JSON.stringify(request);
   const key = JSON.stringify({ ...request, shell: shell.shell });
   const { know } = shell;
+  // F177-07: while the panel creates the project its folder is half-made, and would be read as «taken».
+  const held = useRef(false);
   // All done: nothing more to ask.
   const finished = answer?.key === key && isCreated(withGitHub && form.github ? "published" : "local", answer.value.done);
   const read = useCallback(
     async (live: () => boolean) => {
-      if (!active || finished) return;
+      if (!active || finished || held.current) return;
       const reply = await post("/api/new-project", { ...(JSON.parse(key) as object), project: undefined });
-      if (!live()) return;
+      if (!live() || held.current) return;
       if (reply.status !== 200 || !reply.json) {
         const errors = reply.status === 422 ? Object.values((reply.json as { errors: Record<string, string> }).errors).join(" ") : "";
         return setProblem(errors || (reply.status !== 200 && reply.text) || t.steps.noAnswer);
@@ -112,8 +116,15 @@ export function useCreation(form: NewProjectForm, withGitHub: boolean, active: b
     [asked, key, active, finished, know],
   );
   const again = usePolling(read, 3000);
+  const hold = useCallback(
+    (on: boolean) => {
+      held.current = on;
+      if (!on) again();
+    },
+    [again],
+  );
   // Another shell, same form: the last answer stays while the new one comes, or the step would go back.
-  return { answer: answer?.asked === asked ? answer.value : null, problem, again };
+  return { answer: answer?.asked === asked ? answer.value : null, problem, again, hold };
 }
 
 function TextField({ state, field, label, help, value, onChange, mono = false, maxLength }: { state: State; field: NewProjectField; label: string; help?: string; value: string; onChange: (value: string) => void; mono?: boolean; maxLength: number }) {
@@ -210,16 +221,6 @@ export function NameFields({ state, offline, asExisting, onOpen }: { state: Stat
   );
 }
 
-function PublicWarning({ id }: { id?: string }) {
-  return (
-    <Alert id={id} role="none" className="border-warn/50">
-      <TriangleAlertIcon aria-hidden className="text-warn" />
-      <AlertTitle>{t.newProject.publicTitle}</AlertTitle>
-      <AlertDescription>{t.newProject.publicText}</AlertDescription>
-    </Alert>
-  );
-}
-
 /** Step 2. `repo`: what git says of the folder, which can rule GitHub out. */
 export function WhereFields({ state, offline, repo }: { state: State; offline: boolean; repo: NewProject["repo"] }) {
   const s = t.newProject;
@@ -309,14 +310,13 @@ function CreateCommand({ answer, registered, recheck, onAsExisting }: { answer: 
   );
 }
 
-/** Step 3. F177-07 puts a button of the panel in place of this content. */
-export function CreateStep({ form, creation, shell, added, onTerminal, onSkip, onAsExisting }: { form: NewProjectForm; creation: ReturnType<typeof useCreation>; shell: ReturnType<typeof useShell>; added: boolean; onTerminal: () => void; onSkip: () => void; onAsExisting: (root: string) => void }) {
+/** The commands to copy: the same step done in a terminal, one after the other. */
+function Commands({ form, creation, shell, added, onAsExisting }: { form: NewProjectForm; creation: ReturnType<typeof useCreation>; shell: ReturnType<typeof useShell>; added: boolean; onAsExisting: (root: string) => void }) {
   const s = t.steps;
   const a = t.addSteps;
   const { answer, problem, again } = creation;
   const registered = added || answer?.state === "registered";
   const github = form.github;
-  const repository = `${form.owner}/${codeRepo(form)}`;
   const recheck = (
     <Button variant="outline" className="h-9 self-start" onClick={again}>
       {s.recheck}
@@ -325,17 +325,6 @@ export function CreateStep({ form, creation, shell, added, onTerminal, onSkip, o
   const why = answer && registered && github && answer.repo !== "ready" ? noCommands(answer.repo) : "";
   return (
     <>
-      <dl className="grid gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[auto_1fr]">
-        <dt className="font-medium">{t.addProject.folder}</dt>
-        <dd className="font-mono break-all">{answer?.root ?? previewPath(form)}</dd>
-        <dt className="font-medium">{a.repository}</dt>
-        <dd className="wrap-anywhere">{github ? `${repository}, ${form.visibility === "public" ? t.newProject.public : t.newProject.private}` : a.local}</dd>
-        <dt className="font-medium">{t.newProject.lang}</dt>
-        <dd>{t.langNames[form.lang]}</dd>
-        <dt className="font-medium">{a.rules}</dt>
-        <dd>{a.rulesText}</dd>
-      </dl>
-      {github && form.visibility === "public" && <PublicWarning />}
       {problem && (
         <Alert variant="destructive">
           <TriangleAlertIcon aria-hidden />
@@ -394,14 +383,19 @@ export function CreateStep({ form, creation, shell, added, onTerminal, onSkip, o
           {recheck}
         </>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <OpenTerminal onOpen={onTerminal} />
-        {registered && github && (
-          <Button variant="ghost" className="h-9" onClick={onSkip}>
-            {t.newProject.without}
-          </Button>
-        )}
-      </div>
     </>
+  );
+}
+
+/** Step 3 (F177-07): the panel creates and sends, or the commands to copy. */
+export function CreateStep({ form, creation, shell, added, offline, onTerminal, onSkip, onAsExisting, onDone, onHere }: { form: NewProjectForm; creation: ReturnType<typeof useCreation>; shell: ReturnType<typeof useShell>; added: boolean; offline: boolean; onTerminal: () => void; onSkip: () => void; onAsExisting: (root: string) => void; onDone: () => void; onHere: () => void }) {
+  const { answer, hold } = creation;
+  // A command run in a terminal went further than what the step shows.
+  const state = useFirstPush(form, (view) => (answer?.state === "registered" && !view.done.includes("files")) || (["main", "develop"] as const).some((branch) => answer?.done.includes(branch) && !view.done.includes(branch)), hold);
+  return (
+    <FirstPushStep form={form} state={state} offline={offline} onDone={onDone} onHere={onHere} onSkip={onSkip} onAsExisting={onAsExisting}>
+      <Commands form={form} creation={creation} shell={shell} added={added} onAsExisting={onAsExisting} />
+      <OpenTerminal onOpen={onTerminal} />
+    </FirstPushStep>
   );
 }

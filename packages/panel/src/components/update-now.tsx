@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OFF } from "@/components/form-parts";
 import { usePanelContext } from "@/components/panel-context";
 import { restartPanel, RestartButton, useRestartStep } from "@/components/restart";
-import { pairToUpdate } from "@/components/terminals";
+import { pairFirst } from "@/components/terminals";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { loadUpdate, updateStarted, useAutoUpdate } from "@/hooks/use-auto-update";
@@ -25,7 +25,7 @@ let mine = false;
 
 async function start(): Promise<void> {
   const status = await termStatus();
-  if (status && !status.off && status.supported && !status.paired) return pairToUpdate(() => void start());
+  if (status && !status.off && status.supported && !status.paired) return pairFirst(() => void start(), "update");
   const reply = await postExact("/api/update/now", {}, termHeaders());
   if (reply.status === 202) {
     mine = true;

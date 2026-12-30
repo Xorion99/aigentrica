@@ -433,6 +433,7 @@ export const en: Texts = {
     usage: 'usage: aigentrica-mcp init [folder] [--name "Name"] [--lang it|en] [--[no-]subagents] [--existing | --for <code>] [--[no-]reminder] [--no-confirm] [--[no-]stop-check] [--no-common]',
     /** F161-22: heading and introduction of the common rules in AGENTS.md (docs/f161-impostazioni-design.md). */
     commonRules: COMMON_RULES.en,
+    graphRoot: "`graph_root` with the absolute path of this project's folder",
     commonBad: (path: string, why: string) => `no file written, ${path} cannot be used. To create the project without the common values and rules add --no-common. Reason: ${why}`,
     both: (option: string) => `--${option} and --no-${option} do not go together: choose one`,
     commonUsed: (path: string, { lang, subagents, reminder, stopCheck, rules }: Common) => {
@@ -523,6 +524,9 @@ export const en: Texts = {
     cloneRepo: "Type owner/name or the address of the repository on GitHub.",
     pathCharacter: (character: string, shell: string) => `The path contains ${character}, which ${shell} interprets. Choose another shell.`,
     tooLong: "The command is too long for cmd. Choose another shell.",
+    expired: "This confirmation has been used or has expired: check again and confirm once more.",
+    changed: "Something has changed since you opened the confirmation: check again and confirm once more.",
+    busy: "This project is already being created.",
   },
 
   terminal: {

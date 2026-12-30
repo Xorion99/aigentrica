@@ -4,20 +4,19 @@
 // docs/f161-architettura.md §2 and §3, with SEC-161-01…12 of audit/2026-12-25-f161/report-sicurezza.md.
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { projectKey, realRoot } from "./history.ts";
 import { NETWORK, writtenPath } from "./panel-api.ts";
-import { runGit, type Git } from "./plan-git.ts";
+import { GIT_PLACE, runGit, type Git } from "./plan-git.ts";
 import { readGitHubRepo } from "./project.ts";
 import { isRepo, MAX_NAME, readRegistry, rootProblem } from "./projects.ts";
-import { GIT_PLACE } from "./terminal.ts";
 import { T } from "./texts/index.ts";
 import { launcherStart } from "./via-launcher.ts";
 
 const Text = z.string().max(5000);
 /** Closed (SEC-161-10): the state repository has no visibility to choose, the code's must be said. */
-const FormSchema = z.strictObject({
+export const FormSchema = z.strictObject({
   name: Text,
   folder: Text,
   lang: z.enum(["it", "en"]),
@@ -148,7 +147,7 @@ const GIT_MS = 2_000;
  * A local read of git: its output, null when it answers no, "noGit" without a git that works (exit codes other than 128
  * too: macOS's stand-in without the developer tools). Throws past GIT_MS: the page offers to try again.
  */
-function readGit(cwd: string, args: string[]): Promise<string | null | "noGit"> {
+export function readGit(cwd: string, args: string[]): Promise<string | null | "noGit"> {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
   for (const name of Object.keys(env)) if (GIT_PLACE.test(name)) delete env[name];
   return new Promise((resolve, reject) => {
@@ -161,13 +160,13 @@ function readGit(cwd: string, args: string[]): Promise<string | null | "noGit"> 
 }
 
 /** Before the creation, the same check as init (initGit): inside a repository it makes none of its own. */
-async function repoBefore(cwd: string): Promise<"new" | "inside" | "noGit"> {
+export async function repoBefore(cwd: string): Promise<"new" | "inside" | "noGit"> {
   const inside = await readGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
   return inside === "noGit" ? "noGit" : inside === "true" ? "inside" : "new";
 }
 
 /** After it (SEC-161-01): `git -C` acts on the project only if the repository's root is its folder; both branches must be there. */
-async function repoAfter(root: string): Promise<"ready" | "noBranches" | "inside" | "noGit"> {
+export async function repoAfter(root: string): Promise<"ready" | "noBranches" | "inside" | "noGit"> {
   const top = await readGit(root, ["rev-parse", "--show-toplevel"]);
   if (top === "noGit") return "noGit";
   if (!top) return "noBranches";
@@ -188,7 +187,7 @@ async function ownRepo(root: string): Promise<boolean> {
 const originIs = async (root: string, repo: string) => (await readGitHubRepo(root))?.toLowerCase() === `https://github.com/${repo}`.toLowerCase();
 
 /** The branches git last saw on origin: no network. */
-async function pushedBranches(root: string): Promise<("main" | "develop")[]> {
+export async function pushedBranches(root: string): Promise<("main" | "develop")[]> {
   const refs = ((await readGit(root, ["for-each-ref", "--format=%(refname)", "refs/remotes/origin/main", "refs/remotes/origin/develop"])) ?? "").split(/\r?\n/);
   return (["main", "develop"] as const).filter((branch) => refs.includes(`refs/remotes/origin/${branch}`));
 }
@@ -255,18 +254,15 @@ function compose(shell: Quoting, name: string, list: [Command, string[]][]): Pic
   return { commands, refused: null };
 }
 
-/**
- * POST /api/new-project: 422 with one text per wrong field, otherwise the answer above. No pairing asked: the steps are
- * there also with the terminal off (R-161-15). `script` is the panel's own, used when the launcher has nothing to start.
- */
-export async function newProject(home: string, sent: unknown, script = process.argv[1]!, platform: NodeJS.Platform = process.platform): Promise<{ status: number; result?: NewProject | { errors: Partial<Record<Field, string>> }; text?: string }> {
-  const parsed = FormSchema.safeParse(sent);
-  if (!parsed.success) return { status: 400, text: T.panel.badRequest };
-  const { name, folder, lang, github } = parsed.data;
-  const shells = shellChoices(platform);
-  const choice = parsed.data.shell ? shells.find((s) => s.id === parsed.data.shell) : shells[0];
-  if (!choice) return { status: 400, text: T.panel.badRequest };
+export interface Target {
+  id: string;
+  root: string;
+  place: Place;
+  state: NewProject["state"];
+}
 
+/** Where the form's project is or would be, or the answer that refuses the form. */
+export function newProjectTarget(home: string, { name, folder, github }: Form, platform: NodeJS.Platform): Target | { status: number; result?: { errors: Partial<Record<Field, string>> }; text?: string } {
   const errors: Partial<Record<Field, string>> = github ? githubProblems(github) : {};
   const badName = nameProblem(name, platform);
   if (badName) errors.name = badName;
@@ -281,7 +277,24 @@ export async function newProject(home: string, sent: unknown, script = process.a
   const read = readRegistry(home);
   if ("error" in read) return { status: 500, text: T.panel.registryFailed };
   const id = projectKey(root);
-  const state = read.projects.some((p) => p.id === id) ? "registered" : place === "taken" ? "taken" : "free";
+  return { id, root, place, state: read.projects.some((p) => p.id === id) ? "registered" : place === "taken" ? "taken" : "free" };
+}
+
+/**
+ * POST /api/new-project: 422 with one text per wrong field, otherwise the answer above. No pairing asked: the steps are
+ * there also with the terminal off (R-161-15). `script` is the panel's own, used when the launcher has nothing to start.
+ */
+export async function newProject(home: string, sent: unknown, script = process.argv[1]!, platform: NodeJS.Platform = process.platform): Promise<{ status: number; result?: NewProject | { errors: Partial<Record<Field, string>> }; text?: string }> {
+  const parsed = FormSchema.safeParse(sent);
+  if (!parsed.success) return { status: 400, text: T.panel.badRequest };
+  const { lang, github } = parsed.data;
+  const shells = shellChoices(platform);
+  const choice = parsed.data.shell ? shells.find((s) => s.id === parsed.data.shell) : shells[0];
+  if (!choice) return { status: 400, text: T.panel.badRequest };
+
+  const target = newProjectTarget(home, parsed.data, platform);
+  if ("status" in target) return target;
+  const { id, root, place, state } = target;
   const start = launcherStart(home);
   const aigentrica = [process.execPath, start ?? script];
   let repo: NewProject["repo"] = null;
@@ -289,7 +302,7 @@ export async function newProject(home: string, sent: unknown, script = process.a
   const done: Command[] = state === "registered" ? ["create"] : [];
   try {
     if (state === "free") {
-      repo = await repoBefore(place === "empty" ? root : parent.real);
+      repo = await repoBefore(place === "empty" ? root : dirname(root));
       list = [["create", [...aigentrica, "init", root, "--lang", lang]]];
     } else if (state === "registered" && github && place !== "missing") {
       const found = await githubState(root, `${github.owner}/${github.repo}`);

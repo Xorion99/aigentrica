@@ -84,7 +84,7 @@ let status: TermStatus | null | undefined;
 let shells: TermShell[] | null = null;
 let pairing: PairState | null = null;
 /** What the pairing is for; it stays while the dialog closes. «devroom» has no dialog: its form is in the view (F177-10). */
-let pairFor: "terminal" | "update" | "devroom" = "terminal";
+let pairFor: "terminal" | "update" | "project" | "devroom" = "terminal";
 /** F176-09: the update of a pairing just confirmed, which starts when the dialog has closed (pairingClosed). */
 let afterPairing: (() => void) | null = null;
 let pasteAsk: PasteAsk | null = null;
@@ -400,8 +400,8 @@ function reopen(session: Session): void {
   select(fresh);
 }
 
-/** F176-07: the same pairing before an update, which then starts (SEC-176-06). */
-export const pairToUpdate = (then: () => void): Promise<void> => startPairing(then, "update");
+/** F176-07, F177-07: the same pairing before an update or the creation of a project, which then goes on (SEC-176-06). */
+export const pairFirst = (then: () => void, what: "update" | "project"): Promise<void> => startPairing(then, what);
 
 async function startPairing(target: Target | (() => void), what: typeof pairFor = "terminal"): Promise<void> {
   pairFor = what;
@@ -437,7 +437,7 @@ async function confirmCode(code: string): Promise<void> {
       await refreshStatus();
       return openTerminal(target);
     }
-    if (pairFor === "update") afterPairing = target;
+    if (pairFor === "update" || pairFor === "project") afterPairing = target;
     await refreshStatus();
     if (pairFor === "devroom") target();
     return;
@@ -584,7 +584,7 @@ function PairDialog() {
       <DialogContent className="sm:max-w-md" initialFocus={input}>
         <DialogHeader>
           <DialogTitle>{t.term.pair.title}</DialogTitle>
-          <DialogDescription>{pairFor === "update" ? t.term.pair.updateText : t.term.pair.text}</DialogDescription>
+          <DialogDescription>{pairFor === "update" ? t.term.pair.updateText : pairFor === "project" ? t.term.pair.projectText : t.term.pair.text}</DialogDescription>
         </DialogHeader>
         {/* A new code (since) starts the form again: empty field, no «can't see the window». */}
         <PairForm key={pairing?.since ?? 0} input={input} />
