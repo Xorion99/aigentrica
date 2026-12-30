@@ -2,6 +2,12 @@
 
 Each version with its npm publication date and its changes by type: Added, Changed, Fixed, Breaking. From 2.13.0, installed with `install`, AIgentrica updates by itself; with the automatic update off, or with a version pinned in the server command (`@aigentrica/mcp@<version>`), an update arrives only when you ask for it. The Italian version is [CHANGELOG.it.md](CHANGELOG.it.md). Up to 0.22.0 the package was called `@agentrica/mcp` (AIgentrica was Agentrica): the entries of those versions keep the name of the time.
 
+## 2.30.1 — 2026-12-30
+
+### Added
+- **Library: Vercel accounts and Cron Jobs.** For AISA-10, AICA-04 and AIPCA-07. Every Vercel account needs an authenticator app by 20 January 2027, and without it the dashboard, the CLI and the API stop working. After 30 June 2027 the Cron Jobs become Schedules by themselves.
+- **Library: metadata of employees' emails.** For AIPCA-01, 02, 03, 04, 06 and 10. The Italian data protection authority gives 21 days as a guide. From 8 January 2027 Microsoft lets employers choose 7, 21 or 90 days: 90 days being on offer does not make them lawful.
+
 ## 2.30.0 — 2026-12-29
 
 ### Added
