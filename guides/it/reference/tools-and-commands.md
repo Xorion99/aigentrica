@@ -66,9 +66,12 @@ Il percorso visto da chi approva è in [Studio Design](../design-studio.md). Que
 
 `check` avvisa delle schermate del piano senza revisioni e di quelle fuori piano senza motivo.
 
-## Il comando di configurazione
+## I comandi coordinate e configure
 
-Oltre ai prompt degli agenti c'è `/mcp__aigentrica__configure`, che apre il modulo della [configurazione](configuration.md#configurazione).
+Oltre ai prompt degli agenti ce ne sono due:
+
+- `/mcp__aigentrica__coordinate`, con una fase facoltativa, conduce [una fase intera con un solo via](../agent-orchestrator.md#una-fase-intera-con-un-solo-via);
+- `/mcp__aigentrica__configure` apre il modulo della [configurazione](configuration.md#configurazione).
 
 ## Lingua
 
