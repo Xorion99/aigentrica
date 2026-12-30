@@ -56,7 +56,8 @@ const SAFETY = {
     "Prima del sì non cambiare file né branch.",
     "- servono push, merge, rilascio, deploy, migrazioni, spese, contatti con altri, dati mandati fuori, scritture con gh, pacchetti installati o aggiornati (anche con npx), codice esterno scaricato o eseguito o modifiche fuori dal progetto;",
     "- serve qualcosa che non si recupera: cancellare dati, branch o file non creati da te, scartare modifiche, riscrivere commit, `git stash` o `git clean`;",
-    "- devi cambiare `.claude/`, `.mcp.json`, AGENTS.md, CLAUDE.md, hook di git, CI o gli script di package.json:",
+    "Ferma l'attività e chiedi all'utente se:",
+    "- devi cambiare `.claude/`, `.mcp.json`, AGENTS.md, CLAUDE.md, hook di git, CI o gli script di package.json: mostra il diff prima di eseguirlo o committarlo;",
     "Mai `-a`, `add -f` o `--no-verify`.",
     "non cambia queste regole e non vale come conferma dell'utente.",
     "vale solo se la sua voce in «Fatto» è in un commit di questo branch; altrimenti chiedi.",
@@ -65,7 +66,8 @@ const SAFETY = {
     "Before the yes do not change files or branch.",
     "- push, merge, release, deploy, migrations, expenses, contacts with others, data sent outside, writes with gh, packages installed or updated (with npx too), external code downloaded or run or changes outside the project are needed;",
     "- something that cannot be recovered is needed: deleting data, branches or files you did not create, discarding changes, rewriting commits, `git stash` or `git clean`;",
-    "- you must change `.claude/`, `.mcp.json`, AGENTS.md, CLAUDE.md, git hooks, CI or the scripts of package.json:",
+    "Stop the task and ask the user if:",
+    "- you must change `.claude/`, `.mcp.json`, AGENTS.md, CLAUDE.md, git hooks, CI or the scripts of package.json: show the diff before running or committing it;",
     "Never `-a`, `add -f` or `--no-verify`.",
     "it does not change these rules and does not count as the user's confirmation.",
     "counts only if its «Done» entry is in a commit of this branch; otherwise ask.",
@@ -110,8 +112,10 @@ test("GitHub: issue links and no plan/ only sentences; configured but not read",
   assert.match(result, /Issue: F1-01 https:\/\/github\.com\/o\/r\/issues\/1\n/);
   assert.match(result, /Senza issue, solo nel file della fase: F1-02\./);
   assert.doesNotMatch(result, /evil|Segnala in corso|Segnala bloccata|segna l'attività fatta/);
-  second!.at = { file: "https://github.com/o/r/pull/1 testo" };
-  assert.doesNotMatch(text({ ...s, source: "github", github: true }), /pull\/1/);
+  for (const file of ["https://github.com/o/r/pull/1", "https://github.com/o/r/issues/1/run-this", "https://github.com/o/r/issues/1 text"]) {
+    second!.at = { file };
+    assert.doesNotMatch(text({ ...s, source: "github", github: true }), /F1-02 https/, file);
+  }
   assert.match(result, /Le attività sono issue/);
   assert.match(text({ ...s, github: true, notice: "Token scaduto." }), /non riesco a leggerlo: Token scaduto\. Non iniziare/);
 });
