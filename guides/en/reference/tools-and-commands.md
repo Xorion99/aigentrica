@@ -66,9 +66,12 @@ The path as seen by the person who approves is in [Design Studio](../design-stud
 
 `check` warns about screens of the plan without revisions and screens off plan without a reason.
 
-## The configuration command
+## The coordinate and configure commands
 
-Besides the agents' prompts there is `/mcp__aigentrica__configure`, which opens the [configuration](configuration.md#configuration) form.
+Besides the agents' prompts there are two:
+
+- `/mcp__aigentrica__coordinate`, with an optional phase, runs [a whole phase with one go-ahead](../agent-orchestrator.md#a-whole-phase-with-one-go-ahead);
+- `/mcp__aigentrica__configure` opens the [configuration](configuration.md#configuration) form.
 
 ## Language
 
