@@ -11,8 +11,8 @@ import { type PanelQuestion } from "@/lib/model";
 import { reviewKey } from "@/lib/studio";
 import { motionReduced } from "@/lib/prefs";
 import { holdLeaving } from "@/lib/settings-store";
-import { usePreparation } from "@/lib/preparation";
-import { currentProject, href, isNewProject, pageOf, parseHash, parseInspect, setProject, studioAlias, systemAlias, withInspect, type Inspect, type Route } from "@/lib/route";
+import { usePreparing } from "@/lib/add-draft";
+import { currentProject, href, newProjectAlias, pageOf, parseHash, parseInspect, setProject, studioAlias, systemAlias, withInspect, type Inspect, type Route } from "@/lib/route";
 
 export interface AnswerDraft {
   choices: string[];
@@ -49,8 +49,8 @@ interface Ctx extends PanelData {
   sendAnswer: (question: PanelQuestion) => Promise<string | null>;
   /** The project of the address (F140-06): "" in the Workspace and before the default one is chosen. */
   project: string;
-  /** The Dev Room of «New project» (F161-07), without a project. */
-  creating: boolean;
+  /** «Add project» (F177): no project in the address, and terminals of its own place. */
+  adding: boolean;
   /** The project shown, or the folder of «New project»; "" in the Workspace. */
   own: string;
   closed: Closed[];
@@ -81,9 +81,9 @@ export const lastProject = () => {
   }
 };
 
-/** The address of the page, with an old one of the studio (F153-09) or of System (F177) replaced, so Back does not return to it. */
+/** The address of the page, with an old one of the studio (F153-09), of System or of «New project» (F177) replaced, so Back does not return to it. */
 function currentHash(): string {
-  const alias = studioAlias(location.hash) ?? systemAlias(location.hash);
+  const alias = studioAlias(location.hash) ?? systemAlias(location.hash) ?? newProjectAlias(location.hash);
   if (alias === null) return location.hash;
   location.replace(alias);
   return alias;
@@ -94,10 +94,10 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const project = route.view === "workspace" ? "" : (route.params.get("project") ?? "");
   // F140-IA-03: href() and the API read it, so it is set before any child renders a link.
   setProject(project);
-  const creating = isNewProject(route);
-  const preparation = usePreparation();
+  const adding = route.view === "workspace" && route.sub === "add";
+  const folder = usePreparing();
   // F168 (R65): until the server says the folder's id, one that no folder has: never the questions of another.
-  const preparing = creating ? preparation.id || "-" : "";
+  const preparing = adding ? folder || "-" : "";
   const data = usePanel(project, preparing);
   const [seenUntil, setSeenUntil] = useState(() => new Date().toISOString());
   const [attentionOpen, setAttentionOpen] = useState(false);
@@ -142,20 +142,13 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   // §1.3: without a project in the address, the only project of the registry, else the last one chosen here, else the
   // Workspace. The address is replaced, so Back does not return to the address without a project.
   const projects = data.panel?.projects;
-  const prepared = preparation.form !== null;
   useEffect(() => {
     if (!projects || route.view === "workspace" || route.params.get("project")) return;
-    // UX-161-01: «New project» has no project yet. Without a preparation (another window's address, or one just ended) it
-    // leads to the Workspace, unless the page is already going elsewhere («Open the project»).
-    if (creating) {
-      if (!prepared && isNewProject(parseHash(location.hash))) location.replace(href("workspace"));
-      return;
-    }
     const known = (id: string) => projects.some((p) => p.id === id);
     const pick = projects.length === 1 ? projects[0]!.id : known(lastProject()) ? lastProject() : "";
     const params = Object.fromEntries(route.params);
     location.replace(pick ? href(route.view, route.sub, { ...params, project: pick }) : href("workspace"));
-  }, [projects, route, creating, prepared]);
+  }, [projects, route]);
   // F140-IA-05: an id not in the registry leads to the Workspace's Overview, which says so; the address is replaced.
   const unknown = data.panel?.unknown === true;
   useEffect(() => {
@@ -233,7 +226,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     closed: closed.filter((c) => c.scope === scope),
     decided: decided.filter((d) => d.scope === scope).map((d) => d.key),
     project,
-    creating,
+    adding,
     own: project || preparing,
     offline: data.link !== "live",
   };

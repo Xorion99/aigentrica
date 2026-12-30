@@ -109,9 +109,8 @@ export function href(view: View, sub = "", params: Record<string, string> = {}):
   return `#/${[PATHS[view], sub].filter(Boolean).join("/")}${query ? `?${query}` : ""}`;
 }
 
-/** The Dev Room of «New project» (F161-07), the only view of a project without one: its steps beside the terminals. */
-export const isNewProject = ({ view, params }: Route): boolean => view === "devroom" && params.get("new") === "1" && !params.get("project");
-export const newProjectHref = (): string => href("devroom", "", { new: "1", project: "" });
+/** «New project», a tab of «Add project» (F177). */
+export const newProjectHref = (): string => href("workspace", "add", { tab: "new" });
 
 /** The address of the Design Studio over the Dev Room, at full window («studio=1»), with its selection. */
 export const studioHref = (params: Record<string, string> = {}): string => href("devroom", "", { studio: "1", ...params, preview: "" });
@@ -157,6 +156,12 @@ export function systemAlias(hash: string): string | null {
   if (view !== "system") return null;
   if (params.get("news") === "1") return settingsHref("news");
   return params.get("project") ? null : href("workspace", "settings");
+}
+
+/** F177: the «New project» Dev Room of F161 is the «Add project» page now; null for any other address. */
+export function newProjectAlias(hash: string): string | null {
+  const { view, params } = parseHash(hash);
+  return view === "devroom" && params.get("new") === "1" && !params.get("project") ? newProjectHref() : null;
 }
 
 /** The page of an address: a view, and in the Workspace each of its pages. The title takes the focus when it changes. */

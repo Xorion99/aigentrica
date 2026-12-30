@@ -1,7 +1,7 @@
 // F140-IA-03: every internal link keeps the project of the address, in one point (href); the Workspace ignores it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityTab, backProject, href, isNewProject, newProjectHref, pageOf, parseHash, pickOrAll, previewHref, previewOpen, requestHref, searchViews, SETTINGS_SECTIONS, setProject, settingsHref, studioAlias, studioHref, systemAlias, withInspect, withoutPreview, withoutStudio, workspaceTab, WORKSPACE_TABS } from "./route.ts";
+import { activityTab, backProject, href, newProjectAlias, newProjectHref, pageOf, parseHash, pickOrAll, previewHref, previewOpen, requestHref, searchViews, SETTINGS_SECTIONS, setProject, settingsHref, studioAlias, studioHref, systemAlias, withInspect, withoutPreview, withoutStudio, workspaceTab, WORKSPACE_TABS } from "./route.ts";
 import type { PanelQuestion } from "./model.ts";
 
 test("href keeps the current project, unless the link changes it or leads to the Workspace (F140-IA-03)", () => {
@@ -56,12 +56,12 @@ test("F177 (RQ6): from the Workspace nothing leads to one project's settings, an
   setProject("");
 });
 
-test("«New project» is the Dev Room without a project, whatever the current one (UX-161-01)", () => {
+test("«New project» is a tab of «Add project», and the Dev Room of before leads there (F177)", () => {
   setProject("a1b2");
-  assert.equal(newProjectHref(), "#/devroom?new=1");
+  assert.equal(newProjectHref(), "#/workspace/add?tab=new");
   setProject("");
-  assert.equal(isNewProject(parseHash("#/devroom?new=1")), true);
-  for (const other of ["#/devroom", "#/devroom?project=a1b2&new=1", "#/plan?new=1"]) assert.equal(isNewProject(parseHash(other)), false);
+  assert.equal(newProjectAlias("#/devroom?new=1"), "#/workspace/add?tab=new");
+  for (const other of ["#/devroom", "#/devroom?project=a1b2&new=1", "#/plan?new=1", newProjectHref()]) assert.equal(newProjectAlias(other), null, other);
 });
 
 test("Activity opens «Earlier sessions» at #/activity/past and for a project whose folder is gone (F148-02, #147)", () => {

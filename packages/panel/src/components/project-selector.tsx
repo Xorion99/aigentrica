@@ -32,12 +32,12 @@ interface Row {
  * number of the other projects when it grows, never the text of their questions. Nothing at the first read.
  */
 export function ProjectStatus() {
-  const { panel, scope, own, route, creating } = usePanelContext();
+  const { panel, scope, own, route } = usePanelContext();
   const n = waitingElsewhere(panel, own);
   const [before, setBefore] = useState<{ scope: string | null; n: number; text: string }>({ scope: null, n: 0, text: "" });
   if (scope !== null && (scope !== before.scope || n !== before.n)) {
     // The Workspace says itself: its title takes the focus.
-    const opened = creating ? t.steps.title : panel?.current ? t.ws.changed(panel.current.name, t.views[route.view]) : "";
+    const opened = panel?.current ? t.ws.changed(panel.current.name, t.views[route.view]) : "";
     const text = before.scope === null ? "" : scope !== before.scope ? opened : n > before.n ? t.ws.others(n, own !== "") : "";
     setBefore({ scope, n, text });
   }
@@ -50,12 +50,12 @@ export function ProjectStatus() {
 }
 
 export function ProjectSelector({ compact = false }: { compact?: boolean }) {
-  const { panel, project, own, route, creating } = usePanelContext();
+  const { panel, project, own, route } = usePanelContext();
   const [open, setOpen] = useState(false);
   const { state: sidebar, isMobile } = useSidebar();
   const projects = panel?.projects ?? [];
   const current = projects.find((p) => p.id === project);
-  const name = current?.name ?? (creating ? t.steps.title : t.ws.allProjects);
+  const name = current?.name ?? t.ws.allProjects;
   const others = waitingElsewhere(panel, own);
   const waiting = t.ws.others(others, own !== "");
   // Choosing a project keeps the view when it is one of a project; the Workspace and System lead to Operations.

@@ -39,7 +39,7 @@ import { currentLang, date, t, time } from "@/lib/i18n";
 import { countByPriority, type PanelState } from "@/lib/model";
 import { resolvedTheme, setPrefs, usePrefs } from "@/lib/prefs";
 import type { GitState } from "../../../mcp/src/project.ts";
-import { usePreparation } from "@/lib/preparation";
+import { begunName, useDraft } from "@/lib/add-draft";
 import { useDesignRequests } from "@/components/design-request";
 import { DevRoomHeader } from "@/components/devroom-header";
 import { cn } from "@/lib/utils";
@@ -295,10 +295,10 @@ function HomeItem() {
   );
 }
 
-/** The project whose Dev Room is in the page, with the header of its own (F177); not «New project» nor a folder that is gone. */
+/** The project whose Dev Room is in the page, with the header of its own (F177); not a folder that is gone. */
 function useDevRoom(): boolean {
-  const { route, panel, creating } = usePanelContext();
-  return route.view === "devroom" && !creating && panel?.current?.missing !== true;
+  const { route, panel } = usePanelContext();
+  return route.view === "devroom" && panel?.current?.missing !== true;
 }
 
 /** F177 (RQ7): in the Dev Room the top bar has only its own header, so the bar's tools are here, below the menu: always in view, in a row or, with the sidebar collapsed, a column. */
@@ -396,16 +396,17 @@ function Nav() {
   );
 }
 
-/** The footer without a project: in the Workspace how many there are (F168, R64), in «New project» the one being prepared (R67). */
+/** The footer without a project: in the Workspace how many there are (F168, R64), in «Add project» the one being prepared (R67). */
 function NoProjectContext() {
-  const { panel, creating } = usePanelContext();
-  const { form } = usePreparation();
-  const text = creating ? form && t.steps.inPreparation(form.name) : panel && t.ws.footer(panel.projects.length);
+  const { panel, adding } = usePanelContext();
+  const draft = useDraft();
+  const name = adding && !draft.added ? begunName(draft) : "";
+  const text = name ? t.steps.inPreparation(name) : panel && t.ws.footer(panel.projects.length);
   return text && <p className="px-2 text-body-sm wrap-anywhere text-muted-foreground group-data-[collapsible=icon]:hidden">{text}</p>;
 }
 
 export function AppSidebar() {
-  const { state, panel, route, creating } = usePanelContext();
+  const { state, panel, route } = usePanelContext();
   const devroom = useDevRoom();
   return (
     // F172-09: a landmark, so its header and footer are reachable as the rest of the page (axe `region`).
@@ -433,7 +434,7 @@ export function AppSidebar() {
       </SidebarContent>
       {devroom && <DevRoomTools />}
       <SidebarFooter className="gap-4 border-t p-3 group-data-[collapsible=icon]:p-2">
-        {route.view === "workspace" || creating ? <NoProjectContext /> : state && <Context state={state} />}
+        {route.view === "workspace" ? <NoProjectContext /> : state && <Context state={state} />}
         <Connection />
       </SidebarFooter>
     </Sidebar>

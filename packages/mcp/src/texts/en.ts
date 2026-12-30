@@ -520,7 +520,7 @@ export const en: Texts = {
     owner: "Type a GitHub username or organisation, without spaces.",
     repo: "Use only unaccented letters, digits and . _ -",
     repoGit: "The repository name cannot end with .git.",
-    sameRepo: "The two repositories must have different names. To use one, choose «One repository».",
+    cloneRepo: "Type owner/name or the address of the repository on GitHub.",
     pathCharacter: (character: string, shell: string) => `The path contains ${character}, which ${shell} interprets. Choose another shell.`,
     tooLong: "The command is too long for cmd. Choose another shell.",
   },

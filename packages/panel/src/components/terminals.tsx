@@ -34,7 +34,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { columnRange, CONVERSATION, filesRange, sizeIn, termRange, type Range } from "@/lib/devroom";
 import { onHub, openTerm } from "@/lib/hub-client";
 import { t } from "@/lib/i18n";
-import { usePreparation } from "@/lib/preparation";
+import { begunName, useDraft } from "@/lib/add-draft";
 import { currentPrefs, setPrefs, usePrefs } from "@/lib/prefs";
 import { href, newProjectHref } from "@/lib/route";
 import { cleanPaste, hasWebgl, inputQueue, isMac, MAX_TERMINALS, pairOutcome, pasteLines, saveTermKey, termKey, termPost, termShells, termStatus, type TermShell, type TermStatus } from "@/lib/terminal";
@@ -726,7 +726,7 @@ function Surface({ session, visible }: { session: Session; visible: boolean }) {
  */
 function TerminalLimit({ project, children }: { project: string; children: ReactNode }) {
   const { panel } = usePanelContext();
-  const preparing = usePreparation().form !== null;
+  const preparing = begunName(useDraft()) !== "";
   const places = [...new Set(sessions.filter((s) => s.phase !== "closed").map(placeOf))].map((id) => ({
     id,
     n: openIn(id),
@@ -783,8 +783,8 @@ function TerminalLimit({ project, children }: { project: string; children: React
 
 /** «+ New terminal», in the project shown (F168): a click opens the default shell; the arrow, with two shells or more, chooses it. */
 function NewTerminal({ disabled }: { disabled: boolean }) {
-  const { panel, project, creating } = usePanelContext();
-  const current = creating ? { id: null, name: t.steps.title } : panel?.projects.find((p) => p.id === project && !p.missing);
+  const { panel, project, adding } = usePanelContext();
+  const current = adding ? { id: null, name: t.steps.title } : panel?.projects.find((p) => p.id === project && !p.missing);
   const [open, setOpen] = useState(false);
   const [shell, setShell] = useState("");
   const off = disabled || !current;

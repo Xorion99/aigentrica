@@ -23,7 +23,7 @@ import { launcherPaths, markInUse, serverScript, unmarkInUse, versionDir } from 
 import { pidAlive, portAnswers, safeDir, takeLock, writePrivate } from "./local-files.ts";
 import { admit, pageFiles, readBody, SECURITY_HEADERS, send, type CatalogEntry, type Gate } from "./panel.ts";
 import { checkApp, checkFolder, clientWrite, directory, migrateProject, migrations, panelState, projectLang, projectRoute, registerFolder, registerSession, resolveProject, signature, stateWritten, workspace, type ApiContext } from "./panel-api.ts";
-import { newProject } from "./new-project.ts";
+import { cloneProject, newProject } from "./new-project.ts";
 import { dataDir } from "./projects.ts";
 import { VERSION } from "./prompt.ts";
 import { clearEnded, DESIGN_VERSION, pendingQuestions, QUESTION_NEEDED, QUESTION_VERSIONS, writeAnswer } from "./questions.ts";
@@ -413,10 +413,10 @@ async function writeRoute(routes: Routes, url: URL, req: IncomingMessage, res: S
   const setup = { "/api/github/token": tokenSave, "/api/github/link": githubLink, "/api/github/link/check": githubLinkCheck, "/api/github/token/remove": tokenRemove }[url.pathname];
   if (setup) return reply(await setup(writeCtx, body));
   // F161-21: «Common settings», one save per file, refused if the file changed since the page read it.
-  // F161-04: new-project writes nothing; a POST for its defences, because the form's values carry paths.
+  // F161-04, F177-06: new-project and projects/clone write nothing; POSTs for their defences, because the values carry paths.
   // F166-07: the squad and panel of a registered project (as `projects agents` and `projects panel`), null for the common value.
   // F172-13: the subagents a registered project lacks, only its id read; new files only (subagents.ts).
-  const form = { "/api/projects/settings": saveProjectSettings, "/api/projects/subagents": addProjectSubagents, "/api/settings/config": saveConfig, "/api/settings/new-projects": saveCommon, "/api/new-project": newProject }[url.pathname];
+  const form = { "/api/projects/settings": saveProjectSettings, "/api/projects/subagents": addProjectSubagents, "/api/settings/config": saveConfig, "/api/settings/new-projects": saveCommon, "/api/new-project": newProject, "/api/projects/clone": cloneProject }[url.pathname];
   if (form) return reply(await form(home, sent));
   // F151-06: «Add project» in two steps, only the path written and then the real path confirmed (S151-02..05).
   if (url.pathname === "/api/projects/check") return reply(checkFolder(home, body.path));

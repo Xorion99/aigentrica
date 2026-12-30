@@ -537,7 +537,7 @@ export const it = {
     owner: "Scrivi un nome utente o un'organizzazione di GitHub, senza spazi.",
     repo: "Usa solo lettere senza accenti, cifre e . _ -",
     repoGit: "Il nome del repository non può finire con .git.",
-    sameRepo: "I due repository devono avere nomi diversi. Per usarne uno scegli «Un solo repository».",
+    cloneRepo: "Scrivi proprietario/nome o l'indirizzo del repository su GitHub.",
     pathCharacter: (character: string, shell: string) => `Il percorso contiene ${character}, che ${shell} interpreta. Scegli un'altra shell.`,
     tooLong: "Il comando è troppo lungo per cmd. Scegli un'altra shell.",
   },

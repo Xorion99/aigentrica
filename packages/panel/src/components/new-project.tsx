@@ -1,126 +1,122 @@
-// «New project» (F161-06), the second tab of «Add project» (views/add-project.tsx): the form, checked by the server, which writes nothing; then the
-// Dev Room with the commands to copy. Design, answers and texts: aigentrica-state docs/f161-design.md §2, §5 and §6.
-import { InfoIcon, TriangleAlertIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// «New project» (F161-06, F177-06), the steps of a tab of «Add project»: name and folder, where the code lives, then
+// «Check and create» with the commands to copy. The server writes nothing. Design: aigentrica-state docs/f161-design.md §2.
+import { CheckIcon, TriangleAlertIcon } from "lucide-react";
+import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import type { NewProject } from "../../../mcp/src/new-project.ts";
 import type { Common } from "../../../mcp/src/common-settings.ts";
-import type { SettingsView } from "../../../mcp/src/settings-api.ts";
-import { Choices, FieldError, HINT, ids, OFF, RepoChoice, Reveal } from "@/components/form-parts";
+import { CopyCommand, OpenTerminal, ShellLine, type useShell } from "@/components/add-commands";
+import { Inline } from "@/components/common";
+import { Choices, FieldError, HINT, ids, OFF, OptionCards, Reveal, Status } from "@/components/form-parts";
 import { CONTROL } from "@/components/forms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
-import { keepForm, keptForm } from "@/lib/add-draft";
-import { getJson, post } from "@/lib/api";
+import { usePolling } from "@/hooks/use-polling";
+import { draft, keep, unconfirm, useDraft } from "@/lib/add-draft";
+import { isCreated } from "@/lib/add-steps";
+import { post } from "@/lib/api";
 import { currentLang, t } from "@/lib/i18n";
-import { codeRepo, FIELDS, previewPath, requestOf, startForm, stateRepoName, type NewProjectField, type NewProjectForm } from "@/lib/new-project";
-import { preparation, prepare } from "@/lib/preparation";
+import { codeRepo, FIELDS, previewPath, requestOf, startForm, type NewProjectField, type NewProjectForm } from "@/lib/new-project";
 import { cn } from "@/lib/utils";
 
 const fieldId = (key: string) => `new-project-${key}`;
 /** After the render that shows it. */
 const focusField = (key: NewProjectField) => requestAnimationFrame(() => document.getElementById(fieldId(key))?.focus());
+type Errors = Partial<Record<NewProjectField, string>>;
 
-/** What the server found, when the form alone does not say it: a step with its own title and actions. */
-export interface Found {
-  kind: "inside" | "noGit" | "registered";
-  id: string;
-  root: string;
-  /** What was checked: the fields may have changed since. */
-  form: NewProjectForm;
-}
-
-/** The state of the form, held by the page so that changing tab keeps what is written. `toSteps` opens the Dev Room. */
-export function useNewProject(toSteps: () => void) {
-  const [common, setCommon] = useState<Common | null>(null);
-  // Only what the user wrote, so the common settings can arrive after the page opens.
-  const [written, setWritten] = useState<Partial<NewProjectForm>>(() => keptForm() ?? preparation() ?? {});
-  const [errors, setErrors] = useState<Partial<Record<NewProjectField, string>>>({});
+/** The form of steps 1 and 2: what the draft holds over the common settings, and its checks. `userGo`: the user moves on. */
+export function useNewProject(common: Common | null, userGo: () => void) {
+  const written = useDraft().form;
+  const [errors, setErrors] = useState<Errors>({});
   /** The folder already there, with something in it: «Use as existing folder». */
   const [taken, setTaken] = useState("");
+  /** The project the form describes is already in the registry. */
+  const [registered, setRegistered] = useState<{ id: string; root: string } | null>(null);
   const [problem, setProblem] = useState("");
-  const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState(false);
-  // An answer that arrives after a change of tab or of page is not followed.
-  const attempt = useRef(0);
   const form: NewProjectForm = { ...startForm(common, currentLang()), ...written };
 
-  useEffect(() => {
-    let live = true;
-    const requests = attempt;
-    void getJson<SettingsView>("/api/settings").then((view) => live && setCommon(view?.newProjects.values ?? null));
-    return () => {
-      live = false;
-      requests.current++;
-    };
-  }, []);
-
   const set = (patch: Partial<NewProjectForm>) => {
-    const next = { ...written, ...patch };
-    setWritten(next);
-    keepForm(next);
+    keep({ form: { ...draft().form, ...patch } });
     // The folder already there depends on both.
     const wrong = taken && ("name" in patch || "folder" in patch) ? ["name"] : [];
     if (wrong.length > 0) setTaken("");
+    setRegistered(null);
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([key]) => !(key in patch) && !wrong.includes(key))));
   };
-  const go = (values: NewProjectForm) => {
-    keepForm(null);
-    prepare(values);
-    toSteps();
-  };
-  const refuse = (wrong: Partial<Record<NewProjectField, string>>) => {
+  const refuse = (wrong: Errors) => {
     setErrors(wrong);
     const first = FIELDS.find((key) => wrong[key]);
     if (first) focusField(first);
   };
 
-  const submit = async () => {
+  const submit = async (step: "source" | "where", github: boolean) => {
     if (busy) return;
-    const n = ++attempt.current;
+    const sent = { ...form, github };
     setBusy(true);
     setErrors({});
     setTaken("");
     setProblem("");
     // Not the project of the address, which post() adds: this route takes only the form.
-    const reply = await post("/api/new-project", { ...requestOf(form), project: undefined });
-    if (n !== attempt.current) return;
+    const reply = await post("/api/new-project", { ...requestOf(sent), project: undefined });
     setBusy(false);
-    if (reply.status === 422 && reply.json) return refuse((reply.json as { errors: Partial<Record<NewProjectField, string>> }).errors);
+    // An answer about a form changed meanwhile, or given up, is not followed.
+    if (JSON.stringify(draft().form) !== JSON.stringify(written)) return;
+    if (reply.status === 422 && reply.json) return refuse((reply.json as { errors: Errors }).errors);
     if (reply.status !== 200 || !reply.json) return setProblem(reply.text && reply.status !== 200 ? reply.text : t.newProject.noAnswer);
-    const { id, root, state, repo } = reply.json as NewProject;
-    if (state === "taken") {
-      setTaken(root);
-      return refuse({ name: t.newProject.taken(form.name) });
+    const { id, root, state } = reply.json as NewProject;
+    if (step === "source") {
+      if (state === "taken") {
+        setTaken(root);
+        return refuse({ name: t.newProject.taken(form.name) });
+      }
+      if (state === "registered") return setRegistered({ id, root });
     }
-    const kind = state === "registered" ? "registered" : repo === "inside" || repo === "noGit" ? repo : null;
-    if (!kind) return go(form);
-    setFound({ kind, id, root, form });
+    userGo();
+    // The whole form, so common settings changed later do not change what was confirmed. Step 1 asks without GitHub
+    // and keeps the choice of step 2 as it was.
+    keep({ form: step === "source" ? form : sent, confirmed: [...unconfirm("name", "where"), ...(step === "source" ? (["name"] as const) : (["name", "where"] as const))] });
   };
-  const back = () => {
-    const kind = found?.kind;
-    setFound(null);
-    focusField(kind === "inside" ? "folder" : "name");
-  };
-  const stop = () => {
-    attempt.current++;
-    setBusy(false);
-  };
-  return { stop, form, set, errors, taken, problem, found, busy, submit, back, go };
+  return { form, set, errors, taken, registered, problem, busy, submit };
 }
 type State = ReturnType<typeof useNewProject>;
 
-/** The title and the text of a step of its own; `name`, the project's in the registry. */
-export function foundTexts({ kind }: Found, name: string): { title: string; text: string } {
-  const s = t.newProject;
-  if (kind === "registered") return { title: t.addProject.existsTitle, text: t.addProject.existsText(name) };
-  return kind === "inside" ? { title: s.insideTitle, text: s.insideText } : { title: s.noGitTitle, text: s.noGitText };
+/** What the server says of the confirmed form, asked again every 3 seconds while a step needs it. */
+export function useCreation(form: NewProjectForm, withGitHub: boolean, active: boolean, shell: ReturnType<typeof useShell>) {
+  const [answer, setAnswer] = useState<{ asked: string; key: string; value: NewProject } | null>(null);
+  const [problem, setProblem] = useState("");
+  const request = requestOf({ ...form, github: withGitHub && form.github });
+  const asked = JSON.stringify(request);
+  const key = JSON.stringify({ ...request, shell: shell.shell });
+  const { know } = shell;
+  // All done: nothing more to ask.
+  const finished = answer?.key === key && isCreated(withGitHub && form.github ? "published" : "local", answer.value.done);
+  const read = useCallback(
+    async (live: () => boolean) => {
+      if (!active || finished) return;
+      const reply = await post("/api/new-project", { ...(JSON.parse(key) as object), project: undefined });
+      if (!live()) return;
+      if (reply.status !== 200 || !reply.json) {
+        const errors = reply.status === 422 ? Object.values((reply.json as { errors: Record<string, string> }).errors).join(" ") : "";
+        return setProblem(errors || (reply.status !== 200 && reply.text) || t.steps.noAnswer);
+      }
+      const value = reply.json as NewProject;
+      setProblem("");
+      setAnswer({ asked, key, value });
+      know(value.shells);
+    },
+    [asked, key, active, finished, know],
+  );
+  const again = usePolling(read, 3000);
+  // Another shell, same form: the last answer stays while the new one comes, or the step would go back.
+  return { answer: answer?.asked === asked ? answer.value : null, problem, again };
 }
 
-function TextField({ state, field, label, help, value, onChange, mono = false, maxLength, children }: { state: State; field: NewProjectField; label: string; help?: string; value: string; onChange: (value: string) => void; mono?: boolean; maxLength: number; children?: ReactNode }) {
+function TextField({ state, field, label, help, value, onChange, mono = false, maxLength }: { state: State; field: NewProjectField; label: string; help?: string; value: string; onChange: (value: string) => void; mono?: boolean; maxLength: number }) {
   const base = fieldId(field);
   const error = state.errors[field];
   return (
@@ -140,7 +136,6 @@ function TextField({ state, field, label, help, value, onChange, mono = false, m
         className={cn(mono && "font-mono", CONTROL)}
       />
       <FieldError id={`${base}-error`} text={error} />
-      {children}
       {help && (
         <p id={`${base}-help`} className={HINT}>
           {help}
@@ -150,160 +145,261 @@ function TextField({ state, field, label, help, value, onChange, mono = false, m
   );
 }
 
-function PathShown({ path }: { path: string }) {
+function Submit({ state, offline }: { state: State; offline: boolean }) {
   return (
-    <div className="rounded-lg border px-3 py-2 text-body-sm">
-      <p className="text-muted-foreground">{t.newProject.preview}</p>
-      <p className="font-mono break-all">{path}</p>
-    </div>
-  );
-}
-
-function GitHubFields({ state }: { state: State }) {
-  const s = t.newProject;
-  const { form, set } = state;
-  const visibility = fieldId("visibility");
-  const stateRepo = fieldId("stateRepo");
-  // F170 (C3): one public repository is not linked, so its issues are not used.
-  const unused = form.visibility === "public" && !form.stateRepo;
-  return (
-    <FieldSet className="gap-5 pt-1">
-      <FieldLegend className="sr-only">GitHub</FieldLegend>
-      <TextField state={state} field="owner" label={s.owner} help={s.ownerHelp} value={form.owner} onChange={(owner) => set({ owner })} maxLength={100} />
-      <TextField state={state} field="repo" label={s.repo} value={codeRepo(form)} onChange={(repo) => set({ repo })} maxLength={100} />
-      <div className="flex flex-col gap-1.5">
-        <p id={`${visibility}-label`} className="text-sm font-medium">
-          {s.visibility}
+    <>
+      {state.problem && (
+        <p role="alert" className="text-body-sm text-destructive">
+          {state.problem}
         </p>
-        <Choices
-          base={visibility}
-          value={form.visibility}
-          options={[["private", s.private], ["public", s.public]]}
-          labelledBy={`${visibility}-label`}
-          describedBy={form.visibility === "public" ? `${visibility}-warning` : undefined}
-          onChange={(v) => set({ visibility: v === "public" ? "public" : "private" })}
-        />
-        {/* SEC-161-02: said as soon as «Public» is chosen, without moving the focus. */}
-        <div role="status">
-          {form.visibility === "public" && (
-            <Reveal>
-              <Alert id={`${visibility}-warning`} role="none" className="mt-1 border-warn/50">
-                <TriangleAlertIcon aria-hidden className="text-warn" />
-                <AlertTitle>{s.publicTitle}</AlertTitle>
-                <AlertDescription>{s.publicText}</AlertDescription>
-              </Alert>
-            </Reveal>
-          )}
-        </div>
-      </div>
-      <div className="flex flex-col gap-3">
-        <RepoChoice base={stateRepo} separate={form.stateRepo} describedBy={unused ? `${stateRepo}-public` : undefined} onChange={(separate) => set({ stateRepo: separate })} />
-        <div role="status">
-          {unused && (
-            <Reveal>
-              <Alert id={`${stateRepo}-public`} role="none">
-                <InfoIcon aria-hidden />
-                <AlertDescription className="text-foreground">{s.publicOne}</AlertDescription>
-              </Alert>
-            </Reveal>
-          )}
-        </div>
-        {form.stateRepo && (
-          <Reveal>
-            <TextField state={state} field="state" label={s.state} value={stateRepoName(form)} onChange={(value) => set({ state: value })} maxLength={100} />
-          </Reveal>
-        )}
-      </div>
-    </FieldSet>
+      )}
+      <Button type="submit" focusableWhenDisabled disabled={state.busy || offline} className={cn(OFF, "h-9 self-start")}>
+        {state.busy && <Spinner aria-hidden />}
+        {state.busy ? t.newProject.checking : t.newProject.go}
+      </Button>
+    </>
   );
 }
 
-/** The form with its button. `asExisting`: the folder written here, in the other tab. */
-export function NewProjectFields({ state, offline, asExisting }: { state: State; offline: boolean; asExisting: (root: string) => void }) {
+const onSubmit = (send: () => Promise<void>) => (e: FormEvent) => {
+  e.preventDefault();
+  void send();
+};
+
+/** Step 1. `asExisting`: the folder written here, in the other tab. */
+export function NameFields({ state, offline, asExisting, onOpen }: { state: State; offline: boolean; asExisting: (root: string) => void; onOpen: (id: string) => void }) {
   const s = t.newProject;
-  const { form, set, taken, problem, busy } = state;
+  const { form, set, taken, registered } = state;
   const lang = fieldId("lang");
-  const github = fieldId("github");
   const path = previewPath(form);
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void state.submit();
-      }}
-      className="flex flex-col gap-5"
-    >
-      <TextField state={state} field="name" label={s.name} help={s.nameHelp} value={form.name} onChange={(name) => set({ name })} maxLength={200}>
-        {taken && (
-          <Button variant="outline" size="sm" className="self-start" onClick={() => asExisting(taken)}>
-            {s.useExisting}
-          </Button>
-        )}
-      </TextField>
+    <form noValidate onSubmit={onSubmit(() => state.submit("source", false))} className="flex flex-col gap-4">
+      <TextField state={state} field="name" label={s.name} help={s.nameHelp} value={form.name} onChange={(name) => set({ name })} maxLength={200} />
+      {taken && (
+        <Button type="button" variant="outline" className="h-9 self-start" onClick={() => asExisting(taken)}>
+          {s.useExisting}
+        </Button>
+      )}
       <TextField state={state} field="folder" label={s.folder} help={s.folderHelp} value={form.folder} onChange={(folder) => set({ folder })} mono maxLength={4096} />
-      {path && <PathShown path={path} />}
+      {path && (
+        <div className="rounded-lg border px-3 py-2 text-body-sm">
+          <p className="text-muted-foreground">{s.preview}</p>
+          <p className="font-mono break-all">{path}</p>
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         <p id={`${lang}-label`} className="text-sm font-medium">
           {s.lang}
         </p>
         <Choices base={lang} value={form.lang} options={[["it", t.langNames.it], ["en", t.langNames.en]]} labelledBy={`${lang}-label`} onChange={(v) => set({ lang: v === "it" ? "it" : "en" })} />
       </div>
-      <div className="flex flex-col gap-3">
-        <div className="flex items-start gap-3">
-          <Switch id={github} aria-labelledby={`${github}-label`} aria-describedby={`${github}-help`} checked={form.github} onCheckedChange={(on) => set({ github: on })} className="mt-0.5" />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <FieldLabel id={`${github}-label`} htmlFor={github}>
-              {s.github}
-            </FieldLabel>
-            <p id={`${github}-help`} className={HINT}>
-              {s.githubHelp}
-            </p>
+      <Status>
+        {registered && (
+          <div className="flex flex-col items-start gap-2 rounded-lg border px-3 py-2 text-body-sm">
+            <p className="font-medium">{t.addProject.existsTitle}</p>
+            <p>{t.addProject.existsText(form.name)}</p>
+            <p className="font-mono break-all">{registered.root}</p>
+            <Button type="button" className="h-9" onClick={() => onOpen(registered.id)}>
+              {t.addProject.open}
+            </Button>
           </div>
-        </div>
-        {form.github && (
-          <Reveal>
-            <GitHubFields state={state} />
-          </Reveal>
         )}
-      </div>
-      {problem && (
-        <p role="alert" className="text-body-sm text-destructive">
-          {problem}
-        </p>
-      )}
-      <p role="status" className="sr-only">
-        {busy ? s.checking : ""}
-      </p>
-      <Button type="submit" focusableWhenDisabled disabled={busy || offline} className={cn(OFF, "self-start")}>
-        {busy && <Spinner aria-hidden />}
-        {busy ? s.checking : s.go}
-      </Button>
+      </Status>
+      {!registered && <Submit state={state} offline={offline} />}
     </form>
   );
 }
 
-/** The step after the check: the real path and what can be done. */
-export function NewProjectFound({ state, found, onOpen }: { state: State; found: Found; onOpen: () => void }) {
+function PublicWarning({ id }: { id?: string }) {
+  return (
+    <Alert id={id} role="none" className="border-warn/50">
+      <TriangleAlertIcon aria-hidden className="text-warn" />
+      <AlertTitle>{t.newProject.publicTitle}</AlertTitle>
+      <AlertDescription>{t.newProject.publicText}</AlertDescription>
+    </Alert>
+  );
+}
+
+/** Step 2. `repo`: what git says of the folder, which can rule GitHub out. */
+export function WhereFields({ state, offline, repo }: { state: State; offline: boolean; repo: NewProject["repo"] }) {
   const s = t.newProject;
-  const { kind, root, form } = found;
+  const a = t.addSteps;
+  const { form, set } = state;
+  const blocked = repo === "inside" ? s.insideText : repo === "noGit" ? s.noGitText : "";
+  const github = form.github && !blocked;
+  const visibility = fieldId("visibility");
+  const exists = fieldId("exists");
+  return (
+    <form noValidate onSubmit={onSubmit(() => state.submit("where", github))} className="flex flex-col gap-4">
+      <OptionCards base={fieldId("where")} title={a.whereCode} hideTitle value={github ? "github" : "local"} options={[["local", a.local, a.localHelp], ["github", a.also, a.alsoHelp]]} off={blocked ? "github" : undefined} describedBy={blocked ? fieldId("blocked") : undefined} onChange={(v) => set({ github: v === "github" })} />
+      {blocked && (
+        <p id={fieldId("blocked")} className="text-body-sm">
+          {blocked}
+        </p>
+      )}
+      {github && (
+        <Reveal>
+          <div className="flex flex-col gap-4">
+            <TextField state={state} field="owner" label={s.owner} help={s.ownerHelp} value={form.owner} onChange={(owner) => set({ owner })} maxLength={100} />
+            <TextField state={state} field="repo" label={s.repo} value={codeRepo(form)} onChange={(value) => set({ repo: value })} maxLength={100} />
+            <div className="flex flex-col gap-1.5">
+              <p id={`${visibility}-label`} className="text-sm font-medium">
+                {s.visibility}
+              </p>
+              <Choices base={visibility} value={form.visibility} options={[["private", s.private], ["public", s.public]]} labelledBy={`${visibility}-label`} describedBy={form.visibility === "public" ? `${visibility}-warning` : undefined} onChange={(v) => set({ visibility: v === "public" ? "public" : "private" })} />
+              {/* SEC-161-02: said as soon as «Public» is chosen, without moving the focus. */}
+              <div role="status">{form.visibility === "public" && <PublicWarning id={`${visibility}-warning`} />}</div>
+            </div>
+            <div className="flex min-h-6 items-center gap-2">
+              <Checkbox id={exists} checked={form.exists} onCheckedChange={(on) => set({ exists: on === true })} />
+              <FieldLabel htmlFor={exists} className="font-normal">
+                {a.exists}
+              </FieldLabel>
+            </div>
+          </div>
+        </Reveal>
+      )}
+      <Submit state={state} offline={offline} />
+    </form>
+  );
+}
+
+function Done({ label }: { label: string }) {
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium">
+      {label}
+      <Badge variant="outline" className="border-ok/50 text-ok">
+        <CheckIcon aria-hidden />
+        {t.steps.done}
+      </Badge>
+    </p>
+  );
+}
+
+/** Why there are no GitHub commands. */
+function noCommands(repo: NewProject["repo"]) {
+  if (repo === "noBranches") return t.steps.noBranches;
+  if (repo === "inside") return t.steps.inside;
+  if (repo === "noGit") return t.steps.noGit;
+  return repo === "otherRemote" ? t.addSteps.otherRemote : t.steps.gone;
+}
+
+/** The first command, «create», or what takes its place. */
+function CreateCommand({ answer, registered, recheck, onAsExisting }: { answer: NewProject | null; registered: boolean; recheck: ReactNode; onAsExisting: (root: string) => void }) {
+  const s = t.steps;
+  if (registered) return <Done label={s.commands.create} />;
+  if (answer?.commands.create) {
+    return (
+      <div className="flex flex-col gap-2">
+        <h3 className="text-body-sm font-medium">{s.commands.create}</h3>
+        <CopyCommand key={answer.commands.create} label={s.commands.create} line={answer.commands.create} />
+        <p className={HINT}>{s.waitingHelp}</p>
+      </div>
+    );
+  }
+  if (answer?.state !== "taken") return null;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-body-sm">{s.taken}</p>
+      <Button variant="outline" className="h-9" onClick={() => onAsExisting(answer.root)}>
+        {s.addExisting}
+      </Button>
+      {recheck}
+    </div>
+  );
+}
+
+/** Step 3. F177-07 puts a button of the panel in place of this content. */
+export function CreateStep({ form, creation, shell, added, onTerminal, onSkip, onAsExisting }: { form: NewProjectForm; creation: ReturnType<typeof useCreation>; shell: ReturnType<typeof useShell>; added: boolean; onTerminal: () => void; onSkip: () => void; onAsExisting: (root: string) => void }) {
+  const s = t.steps;
+  const a = t.addSteps;
+  const { answer, problem, again } = creation;
+  const registered = added || answer?.state === "registered";
+  const github = form.github;
+  const repository = `${form.owner}/${codeRepo(form)}`;
+  const recheck = (
+    <Button variant="outline" className="h-9 self-start" onClick={again}>
+      {s.recheck}
+    </Button>
+  );
+  const why = answer && registered && github && answer.repo !== "ready" ? noCommands(answer.repo) : "";
   return (
     <>
-      {kind === "registered" ? <p className="font-mono text-body-sm break-all">{root}</p> : <PathShown path={root} />}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={state.back}>
-          {s.back}
-        </Button>
-        {kind === "registered" ? (
-          <>
-            <Button variant={form.github ? "outline" : "default"} onClick={onOpen}>
-              {t.addProject.open}
+      <dl className="grid gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[auto_1fr]">
+        <dt className="font-medium">{t.addProject.folder}</dt>
+        <dd className="font-mono break-all">{answer?.root ?? previewPath(form)}</dd>
+        <dt className="font-medium">{a.repository}</dt>
+        <dd className="wrap-anywhere">{github ? `${repository}, ${form.visibility === "public" ? t.newProject.public : t.newProject.private}` : a.local}</dd>
+        <dt className="font-medium">{t.newProject.lang}</dt>
+        <dd>{t.langNames[form.lang]}</dd>
+        <dt className="font-medium">{a.rules}</dt>
+        <dd>{a.rulesText}</dd>
+      </dl>
+      {github && form.visibility === "public" && <PublicWarning />}
+      {problem && (
+        <Alert variant="destructive">
+          <TriangleAlertIcon aria-hidden />
+          <AlertDescription className="flex flex-col items-start gap-2 wrap-anywhere">
+            <span>{problem}</span>
+            <Button variant="outline" className="h-9" onClick={again}>
+              {s.retry}
             </Button>
-            {/* R-161-34: the GitHub commands not used yet, for a project already created. */}
-            {form.github && <Button onClick={() => state.go(form)}>{s.steps}</Button>}
-          </>
-        ) : (
-          <Button onClick={() => state.go({ ...form, github: false })}>{form.github ? s.without : s.go}</Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {!answer && !problem && <p className={HINT}>{t.loading}</p>}
+      {answer && <ShellLine answer={answer} state={shell} />}
+      {answer?.refused && <p className="text-body-sm wrap-anywhere">{answer.refused}</p>}
+      <CreateCommand answer={answer} registered={registered} recheck={recheck} onAsExisting={onAsExisting} />
+      {registered &&
+        github &&
+        (["repo", "main", "develop"] as const).map((k) => {
+          const label = k === "repo" && form.exists ? a.linkRepo : s.commands[k];
+          if (answer?.done.includes(k)) return <Done key={k} label={label} />;
+          const line = answer?.commands[k];
+          if (!line) return null;
+          return (
+            <div key={k} className="flex flex-col gap-2">
+              <h3 className="text-body-sm font-medium">{label}</h3>
+              {k === "repo" && !form.exists && (
+                <p className={HINT}>
+                  <Inline text={s.gh} />{" "}
+                  <a href="https://cli.github.com" target="_blank" rel="noreferrer" className="underline underline-offset-3">
+                    {s.installGh}
+                    <span className="sr-only"> {t.app.newTab}</span>
+                  </a>
+                </p>
+              )}
+              <CopyCommand key={line} label={label} line={line} />
+              {k === "repo" && !form.exists && (
+                <a href={`https://github.com/new?${new URLSearchParams({ owner: form.owner, name: codeRepo(form), visibility: form.visibility })}`} target="_blank" rel="noreferrer" className="inline-block min-h-6 text-body-sm underline underline-offset-3">
+                  {a.thenTick}
+                  <span className="sr-only"> {t.app.newTab}</span>
+                </a>
+              )}
+              {k === "main" && (
+                <>
+                  <p className={HINT}>
+                    {s.order} <Inline text={s.password} />
+                  </p>
+                  {form.visibility === "private" && <p className={HINT}>{s.checks}</p>}
+                </>
+              )}
+            </div>
+          );
+        })}
+      {why && (
+        <>
+          <p className="text-body-sm">{why}</p>
+          {recheck}
+        </>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <OpenTerminal onOpen={onTerminal} />
+        {registered && github && (
+          <Button variant="ghost" className="h-9" onClick={onSkip}>
+            {t.newProject.without}
+          </Button>
         )}
       </div>
     </>
