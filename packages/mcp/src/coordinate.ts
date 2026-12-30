@@ -28,6 +28,8 @@ export interface CoordinateView {
   blocked: string[];
   noDependsOn: boolean;
   issues: string[];
+  /** GitHub only: the open tasks with no issue yet, read from plan/. */
+  onlyInFile: string[];
   subagents: boolean;
   code: boolean;
   reviewer: boolean;
@@ -100,6 +102,7 @@ export function coordinateText(state: State, problems: number, { phase: asked, s
     blocked: ids((task) => task.state === "blocked"),
     noDependsOn: open.some((task) => task.dependsOn === null),
     issues: state.source === "github" ? open.filter((task) => /^https:\/\/github\.com\/\S+$/.test(task.at.file)).map((task) => `${task.id} ${task.at.file}`) : [],
+    onlyInFile: ids((task) => task.onlyInFile === true),
     subagents,
     code,
     reviewer: agents.has(REVIEWER),

@@ -144,6 +144,7 @@ export const it = {
           ...line("Bloccate", v.blocked),
           ...(v.noDependsOn ? ["Il backlog non ha la colonna «Dipende da»: l'ordine lo proponi tu, leggendo le attività."] : []),
           ...(v.issues.length ? [`Issue: ${v.issues.join(", ")}`] : []),
+          ...(v.onlyInFile.length ? [`Senza issue, solo nel file della fase: ${v.onlyInFile.join(", ")}. Il loro stato si segna nel backlog.`] : []),
           "",
           ...(open
             ? [

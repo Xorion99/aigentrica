@@ -62,9 +62,11 @@ test("GitHub: issue links and no plan/ only sentences; configured but not read",
   const [first, second] = s.phases[0]!.detail!.tasks;
   first!.at = { file: "https://github.com/o/r/issues/1" };
   second!.at = { file: "https://evil.example/2" };
+  second!.onlyInFile = true;
   const result = text({ ...s, source: "github", github: true });
   assert.match(result, /Fonte: GitHub/);
   assert.match(result, /Issue: F1-01 https:\/\/github\.com\/o\/r\/issues\/1\n/);
+  assert.match(result, /Senza issue, solo nel file della fase: F1-02\./);
   assert.doesNotMatch(result, /evil|Segnala in corso|Segnala bloccata|segna l'attività fatta/);
   assert.match(result, /Le attività sono issue/);
   assert.match(text({ ...s, github: true, notice: "Token scaduto." }), /non riesco a leggerlo: Token scaduto\. Non iniziare/);

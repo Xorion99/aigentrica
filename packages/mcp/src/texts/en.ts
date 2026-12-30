@@ -133,6 +133,7 @@ export const en: Texts = {
           ...line("Blocked", v.blocked),
           ...(v.noDependsOn ? ["The backlog has no «Depends on» column: you propose the order, reading the tasks."] : []),
           ...(v.issues.length ? [`Issues: ${v.issues.join(", ")}`] : []),
+          ...(v.onlyInFile.length ? [`Without an issue, only in the phase file: ${v.onlyInFile.join(", ")}. Mark their state in the backlog.`] : []),
           "",
           ...(open
             ? [
