@@ -19,6 +19,8 @@ after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDel
 const ME = "Anna Rossi <anna@example.com>";
 const config = join(temp, "gitconfig");
 const identity = (name = "Anna Rossi", email = "anna@example.com", more = "") => writeFileSync(config, `[user]\n${name ? `\tname = ${name}\n\temail = ${email}\n` : "\tuseConfigOnly = true\n"}${more}`);
+/** In git's configuration a backslash is an escape: Windows paths go with the slash. */
+const slashed = (path: string) => path.replaceAll("\\", "/");
 identity();
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file" });
 for (const name of ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"]) delete process.env[name];
@@ -240,7 +242,7 @@ test("anything different from what was shown stops before leaving this computer"
   const work = join(temp, "work.gitconfig");
   writeFileSync(work, "[user]\n\temail = anna@work.example\n");
   p = place();
-  identity("Anna Rossi", "anna@example.com", `[includeIf "gitdir:${p.root}/"]\n\tpath = ${work}\n`);
+  identity("Anna Rossi", "anna@example.com", `[includeIf "gitdir:${slashed(p.root)}/"]\n\tpath = ${slashed(work)}\n`);
   view = await p.prepare();
   assert.deepEqual(view.authors, [ME]);
   const again = await p.approve(view);
@@ -253,7 +255,7 @@ test("anything different from what was shown stops before leaving this computer"
   view = await p.prepare();
   const ignore = join(temp, "ignore");
   writeFileSync(ignore, ".nvmrc\n");
-  identity("Anna Rossi", "anna@example.com", `[core]\n\texcludesFile = ${ignore}\n`);
+  identity("Anna Rossi", "anna@example.com", `[core]\n\texcludesFile = ${slashed(ignore)}\n`);
   const fewer = await p.approve(view);
   identity();
   assert.deepEqual([fewer.done, fewer.files.length, fewer.sendable, p.pushes()], [["files", "commit"], view.files.length - 1, true, []]);
