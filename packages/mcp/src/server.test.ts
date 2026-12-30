@@ -153,7 +153,7 @@ test("F120, F141, F142: the outbound requests are the npm version check (update.
     const code = source.replace(/^\s*(?:\/\/|\/\*\*|\*).*$/gm, "");
     assert.ok(!/\/user\b|\/collaborators|\/comments|\/reactions|\/check-runs|\/check-suites/.test(code), `${f}: never /user, collaborators, comments, reactions or the Checks API`);
   }
-  for (const f of ["panel.ts", "panel-pages.ts", "panel-process.ts", "panel-api.ts", "devroom-api.ts", "conversation.ts", "terminal.ts", "installer.ts"]) assert.ok(!/\bfetch\(/.test(readFileSync(join(import.meta.dirname, f), "utf8")), `${f}: the panel opens no connection to the outside`);
+  for (const f of ["panel.ts", "panel-pages.ts", "panel-process.ts", "panel-api.ts", "devroom-api.ts", "conversation.ts", "project-tree.ts", "terminal.ts", "installer.ts"]) assert.ok(!/\bfetch\(/.test(readFileSync(join(import.meta.dirname, f), "utf8")), `${f}: the panel opens no connection to the outside`);
   // F154-04 (SEC-154-05): the one connection of the panel, to the project's app, goes to a loopback address by its type.
   const api = readFileSync(join(import.meta.dirname, "panel-api.ts"), "utf8");
   assert.equal(api.match(/\bhttps?Request\(/g)!.length, 2);
@@ -274,7 +274,7 @@ test("without agents/ next to the package the server does not start: one line on
   try {
     const src = join(root, "packages", "mcp", "src");
     mkdirSync(src, { recursive: true });
-    for (const file of ["server.ts", "mcp-server.ts", "auto-update.ts", "design-tool.ts", "cases.ts", "check.ts", "client-config.ts", "credentials.ts", "github.ts", "setup.ts", "design.ts", "eval.ts", "findings.ts", "orchestration.ts", "catalog.ts", "common-settings.ts", "config.ts", "conversation.ts", "devroom-api.ts", "history.ts", "history-choice.ts", "init.ts", "subagents.ts", "prompt.ts", "panel.ts", "app-frame.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "new-project.ts", "panel-process.ts", "panel-texts.ts", "plan-git.ts", "project-lang.ts", "project-settings.ts", "questions.ts", "safe-node.ts", "secrets.ts", "local-files.ts", "project.ts", "projects.ts", "sessions.ts", "settings-api.ts", "state.ts", "switches.ts", "terminal.ts", "tokensave.ts", "update.ts", "update-now.ts", "usage.ts", "via-launcher.ts", "writes.ts"]) copyFileSync(join(import.meta.dirname, file), join(src, file));
+    for (const file of ["server.ts", "mcp-server.ts", "auto-update.ts", "design-tool.ts", "cases.ts", "check.ts", "client-config.ts", "credentials.ts", "github.ts", "setup.ts", "design.ts", "eval.ts", "findings.ts", "orchestration.ts", "catalog.ts", "common-settings.ts", "config.ts", "conversation.ts", "devroom-api.ts", "project-tree.ts", "history.ts", "history-choice.ts", "init.ts", "subagents.ts", "prompt.ts", "panel.ts", "app-frame.ts", "panel-api.ts", "panel-open.ts", "panel-pages.ts", "new-project.ts", "panel-process.ts", "panel-texts.ts", "plan-git.ts", "project-lang.ts", "project-settings.ts", "questions.ts", "safe-node.ts", "secrets.ts", "local-files.ts", "project.ts", "projects.ts", "sessions.ts", "settings-api.ts", "state.ts", "switches.ts", "terminal.ts", "tokensave.ts", "update.ts", "update-now.ts", "usage.ts", "via-launcher.ts", "writes.ts"]) copyFileSync(join(import.meta.dirname, file), join(src, file));
     mkdirSync(join(src, "launcher"));
     for (const file of ["bridge.ts", "contract.ts", "der.ts", "files.ts", "main.ts", "npm.ts", "updater.ts", "verify.ts", "versions.ts"]) copyFileSync(join(import.meta.dirname, "launcher", file), join(src, "launcher", file));
     mkdirSync(join(src, "texts"));

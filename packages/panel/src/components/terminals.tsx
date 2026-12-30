@@ -7,10 +7,14 @@ import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 import { ChevronDownIcon, ChevronUpIcon, Maximize2Icon, Minimize2Icon, MonitorCheckIcon, PlusIcon, SquareTerminalIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { CopyButton } from "@/components/common";
 import { DevRoomAnnouncer, DevRoomStrip, StudioSheet } from "@/components/devroom";
-import { ConversationBar, DevConversation, focusConversation, Notice } from "@/components/dev-conversation";
+import { ConversationBar, DevConversation, focusConversation, Notice, SHOW_FILES } from "@/components/dev-conversation";
+import { WithFile } from "@/components/dev-file";
+import { DevFiles, FILE_SEARCH } from "@/components/dev-files";
 import { DevRoomTabs } from "@/components/devroom-tabs";
+import { FilesProvider, ShowFiles } from "@/components/files-context";
 import { LastViewSheet } from "@/components/studio/last-view";
 import { usePanelContext } from "@/components/panel-context";
 import { ResizeHandle } from "@/components/resize-handle";
@@ -27,7 +31,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { columnRange, sizeIn, termRange, type Range } from "@/lib/devroom";
+import { columnRange, CONVERSATION, filesRange, sizeIn, termRange, type Range } from "@/lib/devroom";
 import { onHub, openTerm } from "@/lib/hub-client";
 import { t } from "@/lib/i18n";
 import { usePreparation } from "@/lib/preparation";
@@ -1081,7 +1085,7 @@ function PaneButton({ label, icon: Icon, expanded, wide = false, onClick }: { la
 }
 
 /** A size of the Dev Room's areas: what is being dragged, else the saved one, within `range`. */
-function useAreaSize(pref: "termHeight" | "devroomColumn", range: Range) {
+function useAreaSize(pref: "termHeight" | "devroomColumn" | "devroomFiles", range: Range) {
   const saved = usePrefs()[pref];
   const [drag, setDrag] = useState<number>();
   return {
@@ -1096,15 +1100,58 @@ function useAreaSize(pref: "termHeight" | "devroomColumn", range: Range) {
 }
 
 /** The questions and the decisions at full height, beside the rest, with the handle that sizes them; `room`, the Dev Room's width. */
-function SideColumn({ room }: { room: number }) {
-  const size = useAreaSize("devroomColumn", columnRange(room));
+function SideColumn({ room, files, conversation }: { room: number; files: number; conversation: number }) {
+  const size = useAreaSize("devroomColumn", columnRange(room, files, conversation));
   return (
     <>
       <ResizeHandle axis="x" label={t.devroom.columnResize} dir={-1} {...size} />
       <aside aria-label={[t.devroom.questions, t.devroom.decisions].join(", ")} className="flex min-h-0 shrink-0 flex-col bg-sidebar" style={{ width: size.value }}>
-        <DevRoomTabs />
+        <WithFile>
+          <DevRoomTabs />
+        </WithFile>
       </aside>
     </>
+  );
+}
+
+const roomy = () => window.matchMedia("(min-width: 1280px)");
+const subscribeRoomy = (listener: () => void) => {
+  const query = roomy();
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+};
+
+/** The files column from 1024 px: from 1280 open unless the user closed it, below closed until asked, and not remembered. */
+function useFilesColumn(room: number) {
+  const isRoomy = useSyncExternalStore(subscribeRoomy, () => roomy().matches);
+  const { devroomFilesClosed } = usePrefs();
+  const [asked, setAsked] = useState(false);
+  const open = isRoomy ? !devroomFilesClosed : asked;
+  const conversation = isRoomy ? CONVERSATION.width : CONVERSATION.narrow;
+  const size = useAreaSize("devroomFiles", filesRange(room, conversation));
+  const set = (on: boolean) => {
+    flushSync(() => (isRoomy ? setPrefs({ devroomFilesClosed: !on }) : setAsked(on)));
+    document.getElementById(on ? FILE_SEARCH : SHOW_FILES)?.focus();
+  };
+  return { open, size, set, width: open ? size.value : 0, conversation: open ? conversation : CONVERSATION.width };
+}
+
+/** The conversation above the terminals, with the files beside it from 1024 px. */
+function TopArea({ files }: { files: ReturnType<typeof useFilesColumn> }) {
+  return (
+    <ShowFiles.Provider value={files.open ? null : () => files.set(true)}>
+      {files.open && (
+        <>
+          <div className="flex min-h-0 shrink-0 flex-col bg-sidebar" style={{ width: files.size.value }}>
+            <DevFiles onClose={() => files.set(false)} />
+          </div>
+          <ResizeHandle axis="x" label={t.devroom.files.resize} dir={1} {...files.size} />
+        </>
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <ConversationArea />
+      </div>
+    </ShowFiles.Provider>
   );
 }
 
@@ -1150,6 +1197,7 @@ export function DevRoom() {
   // Before the pairing there is nothing to open, unless there are terminals from before it was lost.
   const pane = !!ready && webgl && (ready.paired || mine > 0);
   const full = pane && asked;
+  const files = useFilesColumn(width);
   return (
     <>
       <h1 id="view-title" tabIndex={-1} className="sr-only">
@@ -1163,16 +1211,26 @@ export function DevRoom() {
         </div>
       )}
       {/* #125: below 1024 px, on a low window (200% zoom) with a question open, the view scrolls and the terminal keeps its height. */}
+      <FilesProvider project={project} paired={!!ready?.paired} lost={lostPairing} fallback={focusConversation}>
       <div ref={room} className={cn("flex min-w-0 flex-1", isWide ? "min-h-80 overflow-hidden" : "min-h-0 flex-col overflow-y-auto")}>
         <section aria-label={t.views.devroom} className={cn("flex min-w-0 flex-1 flex-col bg-card", isWide ? "overflow-hidden" : full ? "shrink-0" : "min-h-56")}>
           {/* Hidden, not taken away: the conversation keeps its place while the terminals are maximised. */}
-          <div className={cn("flex flex-1 flex-col", isWide ? "min-h-0" : "min-h-44", full && "hidden")}>{isWide ? <ConversationArea /> : <DevRoomTabs conversation={<ConversationArea />} />}</div>
+          <div className={cn("flex flex-1", isWide ? "min-h-0" : "min-h-44 flex-col", full && "hidden")}>
+            {isWide ? (
+              <TopArea files={files} />
+            ) : (
+              <WithFile>
+                <DevRoomTabs files={<DevFiles />} conversation={<ConversationArea />} />
+              </WithFile>
+            )}
+          </div>
           {!isWide && full && <DevRoomStrip />}
           {pane && <TerminalArea isWide={isWide} room={height} blocked={ready.blocked} full={full} setFull={setFull} />}
           {ready && !pane && (webgl ? <p className="shrink-0 border-t px-3 py-2 text-body-sm text-muted-foreground">{t.devroom.conv.afterPairing}</p> : <div className="shrink-0 border-t p-3">{terminalState()}</div>)}
         </section>
-        {isWide && <SideColumn room={width} />}
+        {isWide && <SideColumn room={width} files={files.width} conversation={files.conversation} />}
       </div>
+      </FilesProvider>
       <StudioSheet />
       <LastViewSheet />
     </>

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DevSession, Messages, Row } from "../../../mcp/src/conversation.ts";
-import { columnRange, itemsOf, sessionToShow, sizeIn, termRange, toolName, verbOf, withEarlier, withNext, type Log } from "./devroom.ts";
+import { columnRange, filesRange, itemsOf, sessionToShow, sizeIn, termRange, toolName, verbOf, withEarlier, withNext, type Log } from "./devroom.ts";
 
 const s = (id: string, more: Partial<DevSession> = {}): DevSession => ({ id, title: id, above: null, open: false, working: false, modified: "", ...more });
 const shown = (...args: Parameters<typeof sessionToShow>) => sessionToShow(...args)?.id ?? null;
@@ -69,4 +69,14 @@ test("the sizes: the saved ones within the room there is, the conversation alway
   assert.equal(sizeIn(800, termRange(900)), 700);
   assert.equal(sizeIn(800, termRange(300)), 160);
   assert.deepEqual([sizeIn(null, columnRange(1390)), sizeIn(null, columnRange(976)), sizeIn(900, columnRange(976))], [380, 340, 556]);
+});
+
+test("the files column: its width leaves room to the conversation and the questions (F177-13)", () => {
+  // From 1280 px the conversation keeps 420, between 1024 and 1279 it keeps 360.
+  assert.equal(sizeIn(null, filesRange(1216)), 248);
+  assert.equal(sizeIn(900, filesRange(1216)), 476);
+  assert.equal(sizeIn(900, columnRange(1216, 248)), 548);
+  assert.equal(sizeIn(null, filesRange(976, 360)), 248);
+  assert.equal(sizeIn(900, columnRange(976, 248, 360)), 368);
+  assert.equal(sizeIn(100, filesRange(976, 360)), 200);
 });

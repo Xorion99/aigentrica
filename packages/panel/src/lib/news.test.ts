@@ -35,7 +35,7 @@ test("Markdown as data: headings, lists, paragraphs, code blocks and inline mark
     { kind: "code", text: "- { }\n" },
     { kind: "text", content: ["end"] },
   ]);
-  assert.deepEqual(inline("<b>x</b> [y](javascript:alert)"), ["<b>x</b> ", { file: "y" }], "no HTML and only https links");
+  assert.deepEqual(inline("<b>x</b> [y](javascript:alert)"), ["<b>x</b> ", { file: "y", to: "javascript:alert" }], "no HTML and only https links");
   assert.deepEqual(blocks("```\nopen"), [{ kind: "code", text: "open" }], "a block never closed ends with the text");
 });
 

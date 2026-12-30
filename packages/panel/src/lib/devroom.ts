@@ -86,7 +86,9 @@ export const toolName = (name: string): string => name.replace(/^mcp__/, "").rep
 // The areas from 1024 px (f177-design.md §3): the terminals under the conversation, the questions beside both.
 const TERM = { def: 320, min: 160 };
 const COLUMN = { def: 380, narrow: 340, min: 320 };
-const CONVERSATION = { height: 200, width: 420 };
+/** `narrow`: between 1024 and 1279 px of window, with the files open. */
+export const CONVERSATION = { height: 200, width: 420, narrow: 360 };
+const FILES = { def: 248, min: 200 };
 
 export interface Range {
   def: number;
@@ -96,7 +98,11 @@ export interface Range {
 const range = (def: number, min: number, room: number): Range => ({ def: Math.max(min, Math.min(def, room)), min, max: Math.max(min, room) });
 /** The terminals' height; `room` is the height of both. */
 export const termRange = (room: number): Range => range(TERM.def, TERM.min, room - CONVERSATION.height);
-/** The questions' width; `room` is the width of the whole Dev Room, a little less than the window's. */
-export const columnRange = (room: number): Range => range(room < 1200 ? COLUMN.narrow : COLUMN.def, COLUMN.min, room - CONVERSATION.width);
+/** The questions' width; `room` is the width of the whole Dev Room, a little less than the window's; `files`, the column's. */
+export const columnRange = (room: number, files = 0, conversation = CONVERSATION.width): Range =>
+  range(room < 1200 ? COLUMN.narrow : COLUMN.def, COLUMN.min, room - conversation - files);
+// ponytail: under 1280 px with the sidebar open too, the conversation goes under its narrowest; close one of the two.
+/** The files' width: it leaves the conversation and the narrowest questions. */
+export const filesRange = (room: number, conversation = CONVERSATION.width): Range => range(FILES.def, FILES.min, room - conversation - COLUMN.min);
 /** A saved size in the room there is now: a smaller window narrows it, a larger one gives it back. */
 export const sizeIn = (saved: number | null, { def, min, max }: Range): number => Math.round(Math.min(max, Math.max(min, saved ?? def)));

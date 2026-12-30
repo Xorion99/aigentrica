@@ -30,3 +30,18 @@ test("a ghost button under the pointer, focused or open differs from every surfa
   }
   assert.ok(!ghost.some((c) => c.startsWith("dark:")), "no exception for the dark theme");
 });
+
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+
+test("the colours of an open file are at least 4.5:1 on its surface, in both themes (F177-13)", () => {
+  const dark = theme(":root");
+  for (const [id, colours] of Object.entries({ dark, light: { ...dark, ...theme(':root[data-theme="light"]') } })) {
+    for (const name of ["keyword", "string", "number", "comment", "function"]) {
+      const [low, high] = [luminance(colours[`syn-${name}`]!), luminance(colours["card"]!)].sort((a, b) => a - b);
+      assert.ok((high! + 0.05) / (low! + 0.05) >= 4.5, `${name}, ${id}`);
+    }
+  }
+});

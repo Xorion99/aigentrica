@@ -1,6 +1,8 @@
 // Markdown as elements (F167-12, F167-13): the text is never inserted as HTML. The package's own, and since F177-10 Claude's.
-import { Fragment } from "react";
+import { Fragment, useContext } from "react";
 import { MASKED } from "../../../mcp/src/secrets.ts";
+import { FileLinks } from "@/components/files-context";
+import { pathIn, shownName } from "@/lib/files";
 import { t } from "@/lib/i18n";
 import { blocks, type Inline } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
@@ -18,13 +20,28 @@ export function Masked({ text }: { text: string }) {
 }
 
 function Parts({ parts, address }: { parts: readonly Inline[]; address: boolean }) {
+  const files = useContext(FileLinks);
+  // A code, or a link without an address, that names a file of the project opens it.
+  const named = (p: { code: string } | { file: string; to: string }, key: number) => {
+    const words = "code" in p ? p.code : p.file;
+    const path = files && pathIn("code" in p ? p.code : p.to, files.has);
+    if (!path)
+      return (
+        <code key={key} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">
+          <Masked text={words} />
+        </code>
+      );
+    return (
+      <button key={key} type="button" aria-label={"to" in p ? shownName(path) : undefined} title={"to" in p ? shownName(path) : undefined} onClick={() => files.open(path)} className="inline rounded text-left font-mono text-[0.85em] text-brand underline underline-offset-2 [overflow-wrap:anywhere] hover:bg-muted">
+        <Masked text={words} />
+      </button>
+    );
+  };
   return parts.map((p, i) =>
     typeof p === "string" ? (
       <Masked key={i} text={p} />
     ) : "code" in p || "file" in p ? (
-      <code key={i} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">
-        <Masked text={"code" in p ? p.code : p.file} />
-      </code>
+      named(p, i)
     ) : "bold" in p ? (
       <strong key={i} className="font-semibold">
         <Parts parts={p.bold} address={address} />

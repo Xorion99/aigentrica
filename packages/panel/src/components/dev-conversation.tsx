@@ -1,18 +1,21 @@
 // F177-10: the conversation with Claude Code above the terminals (RQ10, RQ11), read only. The panel's process reads it from
 // Claude Code's files (packages/mcp/src/conversation.ts); here the texts stay in memory alone, and go when the switch goes
 // off or the view changes (PRIV-177-05). Design and texts: aigentrica-state docs/f177-design.md §3, §5, §6.
-import { CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, EyeOffIcon, KeyRoundIcon, LaptopIcon, MessagesSquareIcon, PuzzleIcon, SquareTerminalIcon, XIcon, type LucideIcon } from "lucide-react";
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, EyeOffIcon, KeyRoundIcon, LaptopIcon, MessagesSquareIcon, PanelLeftOpenIcon, PuzzleIcon, SquareTerminalIcon, XIcon, type LucideIcon } from "lucide-react";
+import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { DevSession, Messages } from "../../../mcp/src/conversation.ts";
 import type { ConversationView } from "../../../mcp/src/devroom-api.ts";
 import { Failed, LoadingRows } from "@/components/common";
+import { FileLinks, ShowFiles } from "@/components/files-context";
 import { Markdown, Masked } from "@/components/markdown";
 import { Reveal } from "@/components/reveal";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
+import { usePolling } from "@/hooks/use-polling";
 import { post } from "@/lib/api";
+import { pathIn } from "@/lib/files";
 import { itemsOf, sessionToShow, toolName, verbOf, withEarlier, withNext, type Choice, type Item, type Log } from "@/lib/devroom";
 import { t, when } from "@/lib/i18n";
 import { devGet } from "@/lib/terminal";
@@ -22,13 +25,20 @@ const ROWS_MS = 1_000;
 const SESSIONS_MS = 2_000;
 
 const TITLE = "devroom-conversation";
+export const SHOW_FILES = "devroom-files-show";
 /** After an answer in the area, whose buttons go away with it (2.4.3). */
 export const focusConversation = () => document.getElementById(TITLE)?.focus();
 
 /** The area's bar, the same in every state, so its title can take the focus. */
 export function ConversationBar({ children }: { children?: ReactNode }) {
+  const show = useContext(ShowFiles);
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
+      {show && (
+        <Button id={SHOW_FILES} variant="ghost" size="icon-sm" className="-ml-1.5 shrink-0" aria-label={t.devroom.files.show} title={t.devroom.files.show} onClick={show}>
+          <PanelLeftOpenIcon aria-hidden />
+        </Button>
+      )}
       <h2 id={TITLE} tabIndex={-1} className={children ? "sr-only" : "text-title-md font-medium"}>
         {t.devroom.conversation}
       </h2>
@@ -48,40 +58,6 @@ export function Notice({ icon: Icon, title, className, children }: { icon: Lucid
       </div>
     </div>
   );
-}
-
-/** Runs `read` now and `ms` after each answer, only while the page is in view; gives back the way to run it at once. */
-function usePolling(read: (live: () => boolean) => Promise<void>, ms: number): () => void {
-  const now = useRef(() => {});
-  useEffect(() => {
-    let on = true;
-    let busy = false;
-    let asked = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const turn = async () => {
-      // An answer on its way may be older than what asks now.
-      if (busy) return void (asked = true);
-      clearTimeout(timer);
-      if (!on || document.visibilityState !== "visible") return;
-      busy = true;
-      await read(() => on);
-      busy = false;
-      if (asked) {
-        asked = false;
-        void turn();
-      } else if (on) timer = setTimeout(() => void turn(), ms);
-    };
-    now.current = () => void turn();
-    const start = now.current;
-    start();
-    document.addEventListener("visibilitychange", start);
-    return () => {
-      on = false;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", start);
-    };
-  }, [read, ms]);
-  return useCallback(() => now.current(), []);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -168,6 +144,8 @@ function ToolRow({ row, outcome, project, session }: Omit<Extract<Item, { kind: 
   const verb = verbOf(row.name, outcome);
   const result = outcome?.kind === "result" ? outcome : null;
   const what = row.what || row.description;
+  const files = useContext(FileLinks);
+  const file = files && verb && verb !== "ran" ? pathIn(row.what, files.has) : null;
   return (
     <div className="rounded-md border text-body-sm">
       <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)} className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted/50 focus-visible:-outline-offset-2">
@@ -195,10 +173,16 @@ function ToolRow({ row, outcome, project, session }: Omit<Extract<Item, { kind: 
                 <Masked text={row.description} />
               </p>
             )}
-            {what && (
-              <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", row.what && "font-mono text-mono-sm")}>
+            {file ? (
+              <button type="button" onClick={() => files!.open(file)} className="min-h-6 self-start rounded text-left font-mono text-mono-sm text-brand underline underline-offset-2 [overflow-wrap:anywhere] hover:bg-muted">
                 <Masked text={what} />
-              </p>
+              </button>
+            ) : (
+              what && (
+                <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", row.what && "font-mono text-mono-sm")}>
+                  <Masked text={what} />
+                </p>
+              )
             )}
             {!outcome ? <p className="text-muted-foreground">{c.running}</p> : outcome.kind === "skipped" ? <p className="text-muted-foreground">{c.tooLarge}</p> : <ToolOutput project={project} session={session} at={outcome.at} id={row.id} />}
           </div>
@@ -293,6 +277,13 @@ function SessionLog({ project, session, refused }: Place & { refused: () => void
     [project, session, refused, keep],
   );
   const again = usePolling(read, ROWS_MS);
+
+  // A new change of a file: the list and the open one are read again at once.
+  const refresh = useContext(FileLinks)?.refresh;
+  const edit = log ? [...log.rows].reverse().find((r) => r.kind === "result" && (r.added > 0 || r.removed > 0 || r.created))?.at : undefined;
+  useEffect(() => {
+    if (edit !== undefined) refresh?.();
+  }, [edit, refresh]);
 
   const readEarlier = async () => {
     if (!log || loading) return;

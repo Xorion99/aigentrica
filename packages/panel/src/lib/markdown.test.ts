@@ -10,7 +10,7 @@ test("inline: code, bold, italic, links; what is not Markdown stays as it is wri
 
 test("inline: only an https address is a link; a script, a file or an image gives its name alone (SEC-177-07)", () => {
   assert.deepEqual(inline("[a](https://x.example/y)"), [{ text: "a", url: "https://x.example/y" }]);
-  for (const url of ["javascript:alert(1)", "http://x.example", "data:text/html,x", "src/a.ts#L42", "//x.example"]) assert.deepEqual(inline(`[a](${url})`), [{ file: "a" }], url);
+  for (const url of ["javascript:alert(1)", "http://x.example", "data:text/html,x", "src/a.ts#L42", "//x.example"]) assert.deepEqual(inline(`[a](${url})`), [{ file: "a", to: url }], url);
   assert.deepEqual(inline("![pixel](https://x.example/p.png)"), [{ text: "pixel", url: "https://x.example/p.png" }], "an address to follow, not an image to load");
 });
 

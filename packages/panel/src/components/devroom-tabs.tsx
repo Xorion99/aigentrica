@@ -93,8 +93,8 @@ function DecisionsTab({ decisions }: { decisions: ReturnType<typeof useDecisions
   );
 }
 
-/** `conversation`: a first tab with it, below 1024 px, where the areas show one at a time; it stays mounted behind the others. */
-export function DevRoomTabs({ conversation }: { conversation?: ReactNode }) {
+/** `files` and `conversation`: two first tabs, below 1024 px, where the areas show one at a time; they stay mounted behind the others. */
+export function DevRoomTabs({ conversation, files }: { conversation?: ReactNode; files?: ReactNode }) {
   const { panel, state } = usePanelContext();
   const decisions = useDecisions(state ? `${state.planAt}:${state.questions.length}` : undefined);
   const requests = useDesignRequests();
@@ -105,6 +105,11 @@ export function DevRoomTabs({ conversation }: { conversation?: ReactNode }) {
     <Tabs defaultValue={conversation ? "conversation" : "questions"} className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-0">
       <div className="border-b p-1.5">
         <TabsList className="w-full">
+          {files && (
+            <TabsTrigger value="files" className={tab}>
+              {t.devroom.files.title}
+            </TabsTrigger>
+          )}
           {conversation && (
             <TabsTrigger value="conversation" className={tab}>
               {t.devroom.conversation}
@@ -131,6 +136,11 @@ export function DevRoomTabs({ conversation }: { conversation?: ReactNode }) {
           </TabsTrigger>
         </TabsList>
       </div>
+      {files && (
+        <TabsContent value="files" keepMounted className="flex min-h-0 flex-col data-hidden:hidden">
+          {files}
+        </TabsContent>
+      )}
       {conversation && (
         <TabsContent value="conversation" keepMounted tabIndex={-1} className="flex min-h-0 flex-col data-hidden:hidden">
           {conversation}

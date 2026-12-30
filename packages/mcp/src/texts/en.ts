@@ -537,8 +537,9 @@ export const en: Texts = {
     notStarted: "The terminal did not start.",
   },
   devroom: {
-    noTerminal: "The conversation needs a browser paired with the panel's terminal, which is not available here.",
+    noTerminal: "The conversation and the files need a browser paired with the panel's terminal, which is not available here.",
     off: "The conversation is off in this project.",
+    filesUnreadable: "The project's files cannot be read right now.",
   },
   panel: {
     error: "Panel error.",

@@ -4,8 +4,8 @@
 // ponytail: headings, lists with their depth, tables, paragraphs line by line, code blocks; `code`, bold, italic, links.
 // Anything else stays as it is written. Every pattern is bounded: the text can be long and not the user's.
 
-/** `file`: a link to something that is not an https address, by its name alone. */
-export type Inline = string | { code: string } | { bold: Inline[] } | { italic: Inline[] } | { text: string; url: string } | { file: string };
+/** `file`: a link to something that is not an https address: its words, and `to`, where it says it goes, never an address. */
+export type Inline = string | { code: string } | { bold: Inline[] } | { italic: Inline[] } | { text: string; url: string } | { file: string; to: string };
 export type Block =
   | { kind: "heading"; content: Inline[] }
   | { kind: "text"; content: Inline[] }
@@ -24,7 +24,7 @@ export function inline(text: string): Inline[] {
     if (code) parts.push({ code });
     else if (bold) parts.push({ bold: inline(bold) });
     else if (italic) parts.push({ italic: inline(italic) });
-    else parts.push(url!.startsWith("https://") ? { text: label!, url: url! } : { file: label!.replaceAll("`", "") });
+    else parts.push(url!.startsWith("https://") ? { text: label!, url: url! } : { file: label!.replaceAll("`", ""), to: url! });
     from = m.index + all.length;
   }
   if (from < text.length) parts.push(text.slice(from));

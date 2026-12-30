@@ -360,4 +360,5 @@ test("PRIV-177-10: only the Dev Room's routes import the conversation, and only 
       .sort();
   assert.deepEqual(importers("conversation.ts"), ["devroom-api.ts"]);
   assert.deepEqual(importers("devroom-api.ts"), ["panel-process.ts"]);
+  assert.deepEqual(importers("project-tree.ts"), ["devroom-api.ts"]);
 });

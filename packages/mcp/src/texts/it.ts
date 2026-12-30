@@ -554,8 +554,9 @@ export const it = {
     notStarted: "Il terminale non è partito.",
   },
   devroom: {
-    noTerminal: "La conversazione chiede un browser abbinato al terminale del pannello, che qui non è disponibile.",
+    noTerminal: "La conversazione e i file chiedono un browser abbinato al terminale del pannello, che qui non è disponibile.",
     off: "La conversazione è spenta in questo progetto.",
+    filesUnreadable: "I file del progetto non si possono leggere adesso.",
   },
   panel: {
     error: "Errore del pannello.",

@@ -31,6 +31,9 @@ export interface Prefs {
   termMax: boolean;
   /** F177-10: width of the questions beside the conversation, in px (null for the default). */
   devroomColumn: number | null;
+  /** F177-13: width of the files beside the conversation and whether they are closed, from 1280 px. */
+  devroomFiles: number | null;
+  devroomFilesClosed: boolean;
   /** F154-04: where each project's app runs, by project id; only here, never read from the project's files (SEC-154-01). */
   apps: Record<string, AppAddress>;
   /** F177 (RQ9): what the Design Studio last showed, by project id. */
@@ -58,11 +61,13 @@ function read(): Omit<Prefs, "lang"> {
       termHeight: width(raw.termHeight),
       termMax: raw.termMax === true,
       devroomColumn: width(raw.devroomColumn),
+      devroomFiles: width(raw.devroomFiles),
+      devroomFilesClosed: raw.devroomFilesClosed === true,
       apps: savedApps(raw.apps, PANEL_PORT),
       lastViews: savedViews(raw.lastViews),
     };
   } catch {
-    return { theme: "system", collapsed: false, devroomSidebar: false, reduceMotion: false, closedGroups: [], studioWidths: NO_WIDTHS, keptLinks: [], screenReader: false, termWarned: false, termHeight: null, termMax: false, devroomColumn: null, apps: {}, lastViews: {} };
+    return { theme: "system", collapsed: false, devroomSidebar: false, reduceMotion: false, closedGroups: [], studioWidths: NO_WIDTHS, keptLinks: [], screenReader: false, termWarned: false, termHeight: null, termMax: false, devroomColumn: null, devroomFiles: null, devroomFilesClosed: false, apps: {}, lastViews: {} };
   }
 }
 
