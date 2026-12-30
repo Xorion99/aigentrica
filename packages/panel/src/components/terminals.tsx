@@ -5,17 +5,14 @@
 // it never writes in a terminal by itself (requirements of plan/153).
 import type { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
-import { ChevronDownIcon, Maximize2Icon, Minimize2Icon, PlusIcon, SquareTerminalIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon, SquareTerminalIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CopyButton } from "@/components/common";
-import { DevRoomAnnouncer, DevRoomStrip, EmbeddedStudio, StudioSheet } from "@/components/devroom";
+import { DevRoomAnnouncer, DevRoomStrip, StudioSheet } from "@/components/devroom";
 import { DevRoomColumn } from "@/components/devroom-tabs";
 import { PreviewSheet } from "@/components/studio/preview";
-import { PreviewButton } from "@/components/studio/preview-button";
 import { usePanelContext } from "@/components/panel-context";
 import { ResumeNewProject } from "@/components/resume-new-project";
-import { AppBrief } from "@/components/studio/app";
-import { StudioButton } from "@/components/studio/bar";
 import { useWide } from "@/components/studio/columns";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -27,7 +24,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { onHub, openTerm } from "@/lib/hub-client";
 import { t } from "@/lib/i18n";
 import { usePreparation } from "@/lib/preparation";
@@ -891,69 +887,8 @@ function State({ title, children }: { title: string; children?: ReactNode }) {
 
 const CONFIGURE = "/mcp__aigentrica__configure";
 
-/** F153-14: the terminals' height under the studio, in px; the studio keeps at least STUDIO_MIN. */
-const TERM_DEFAULT = 320;
-const TERM_MIN = 160;
-const STUDIO_MIN = 200;
-const HANDLE = 12;
-
-/**
- * The handle between the studio and the terminals (WCAG 2.5.7, like the studio's columns): drag, arrows ±16, Shift ±64,
- * double click for the default. The height is remembered in this browser.
- */
-function SplitHandle({ height, setHeight, box }: { height: number; setHeight: (h: number) => void; box: RefObject<HTMLElement | null> }) {
-  const [start, setStart] = useState<{ y: number; height: number } | null>(null);
-  // The view's height, followed: a lower window shrinks a saved height (the style in DevRoom), the value said here too.
-  const [room, setRoom] = useState(0);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setRoom(el.clientHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [box]);
-  const max = room ? Math.max(TERM_MIN, room - STUDIO_MIN - HANDLE) : Infinity;
-  const clampTo = (h: number) => Math.round(Math.min(Math.max(h, TERM_MIN), max));
-  return (
-    <div
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label={t.devroom.termResize}
-      aria-valuenow={clampTo(height)}
-      aria-valuemin={TERM_MIN}
-      aria-valuemax={max === Infinity ? undefined : max}
-      tabIndex={0}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        setStart({ y: e.clientY, height: clampTo(height) });
-      }}
-      onPointerMove={(e) => start && setHeight(clampTo(start.height + start.y - e.clientY))}
-      onPointerUp={() => {
-        setStart(null);
-        setPrefs({ termHeight: height });
-      }}
-      onDoubleClick={() => {
-        setHeight(TERM_DEFAULT);
-        setPrefs({ termHeight: null });
-      }}
-      onKeyDown={(e) => {
-        const step = e.shiftKey ? 64 : 16;
-        const delta = e.key === "ArrowUp" ? step : e.key === "ArrowDown" ? -step : 0;
-        if (!delta) return;
-        e.preventDefault();
-        const next = clampTo(height + delta);
-        setHeight(next);
-        setPrefs({ termHeight: next });
-      }}
-      className="group relative z-10 flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center border-t bg-sidebar outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-    >
-      <span className="h-1 w-12 rounded-full bg-muted-foreground/40 transition-colors group-hover:bg-primary group-focus-visible:bg-ring" />
-    </div>
-  );
-}
-
 /** The terminals themselves: tabs, the one in view, the way out; `empty`, what the empty area says and offers. */
-function TerminalPane({ blocked, tools, empty, className = "min-h-0" }: { blocked: boolean; tools?: ReactNode; empty?: ReactNode; className?: string }) {
+function TerminalPane({ blocked, empty, className = "min-h-0" }: { blocked: boolean; empty?: ReactNode; className?: string }) {
   const prefs = usePrefs();
   const { panel, project } = usePanelContext();
   const mine = inPlace(project);
@@ -964,7 +899,6 @@ function TerminalPane({ blocked, tools, empty, className = "min-h-0" }: { blocke
       <div className="flex items-center gap-2 border-b p-1.5">
         <Tabs mine={mine} active={shown} />
         <NewTerminal disabled={blocked} />
-        {tools}
       </div>
       <div className={cn("relative flex-1 bg-[#0b0d14]", className)}>
         {mine.length === 0 && (
@@ -1057,133 +991,38 @@ export function NewProjectTerminals() {
 }
 
 /**
- * The Dev Room (F153-07, F153-09): header with «Design Studio», the strip of questions and revisions, the terminals and
- * their states; the studio opens over it. It fills the height the page leaves (App.tsx), so a banner above shrinks the
- * terminal instead of pushing its bottom bar out of the window.
+ * The Dev Room (F153-07): from 1024 px the terminals, 2/3, and the questions at full height, 1/3 (F154, the user's choice
+ * 2026-12-24); below, the strip of questions and revisions over the terminals. The studio and the last view open over it; its
+ * header is in the page's top bar (F177, devroom-header.tsx). It fills the height the page leaves (App.tsx), so a banner
+ * above shrinks the terminal instead of pushing its bottom bar out of the window.
  */
 export function DevRoom() {
   useTerms();
-  const prefs = usePrefs();
   const isWide = useWide();
-  const box = useRef<HTMLElement>(null);
-  const [height, setHeight] = useState(() => prefs.termHeight ?? TERM_DEFAULT);
-  // F154: the row of the studio's bar, across both columns; the studio draws its bar there.
-  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
-  // F153-14: the Dev Room fills the content area, without the view's header (the title stays for screen readers).
-  const header = (
+  const none = terminalState();
+  const ready = !none && status && !status.off ? status : null;
+  return (
     <>
       <h1 id="view-title" tabIndex={-1} className="sr-only">
         {t.views.devroom}
       </h1>
       <DevRoomAnnouncer />
       <ResumeNewProject className="border-b px-3 py-1.5" />
-    </>
-  );
-  const studio = (
-    <>
-      <StudioSheet />
-      {isWide && <PreviewSheet />}
-    </>
-  );
-  // From 1024 px two columns (F154, the user's choice 2026-12-24): on the left, 2/3, the studio above the terminals (with
-  // «Design Studio» in its bar; not while the terminals are maximised), on the right, 1/3, the questions at full height.
-  // Below 1024 px a bar with «Design Studio» and the strip (§7).
-  const above = isWide && !prefs.termMax;
-  const top = (
-    <>
-      {/* F154-04: without the canvas the app opens in the browser. */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5">
-        <StudioButton size="sm" />
-        <AppBrief />
-      </div>
-      <DevRoomStrip />
-    </>
-  );
-  const state = (body: ReactNode) => (
-    <>
-      {header}
-      {isWide ? (
-        <>
-          <div ref={setBarSlot} data-studio-bar className="shrink-0" />
-          <div className="flex min-h-80 flex-1 overflow-hidden">
-            <div className="flex min-w-0 flex-[2] flex-col overflow-hidden">
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-b">
-                <EmbeddedStudio barSlot={barSlot} />
-              </div>
-              <div className="p-4">{body}</div>
-            </div>
-            <DevRoomColumn />
-          </div>
-        </>
-      ) : (
-        <>
-          {top}
-          <div className="p-4">{body}</div>
-        </>
-      )}
-      {studio}
-    </>
-  );
-  const none = terminalState();
-  if (none || !status || status.off) return state(none);
-  return (
-    <>
-      {header}
-      {status.blocked && (
+      {ready?.blocked && (
         <div className="p-3">
           <State title={t.term.pair.blocked} />
         </div>
       )}
-      {above && <div ref={setBarSlot} data-studio-bar className="shrink-0" />}
       {/* #125: below 1024 px, on a low window (200% zoom) with a question open, the view scrolls and the terminal keeps its height. */}
       <div className={cn("flex flex-1", isWide ? "min-h-80 overflow-hidden" : "min-h-0 flex-col overflow-y-auto")}>
-        <section ref={box} aria-label={t.views.devroom} className={cn("flex min-w-0 flex-col bg-card", isWide ? "flex-[2] overflow-hidden" : "flex-1 shrink-0")}>
-          {above && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <EmbeddedStudio barSlot={barSlot} />
-            </div>
-          )}
-          {!isWide && top}
-          {above && <SplitHandle height={height} setHeight={setHeight} box={box} />}
-          <div className={cn("flex flex-col", above ? "min-h-0 shrink-0" : isWide ? "min-h-0 flex-1" : "flex-1 shrink-0")} style={above ? /* a lower window shrinks a saved height: the studio keeps STUDIO_MIN above the handle */ { height, minHeight: TERM_MIN, maxHeight: `calc(100% - ${STUDIO_MIN + HANDLE}px)` } : undefined}>
-            <TerminalPane
-              blocked={status.blocked}
-              className={isWide ? "min-h-0" : "min-h-44"}
-              tools={
-                <>
-                  {isWide && !above && (
-                    <>
-                      <AppBrief />
-                      <PreviewButton />
-                      <StudioButton size="sm" />
-                    </>
-                  )}
-                  {isWide && (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={prefs.termMax ? t.devroom.termRestore : t.devroom.termMax}
-                            aria-pressed={prefs.termMax}
-                            onClick={() => setPrefs({ termMax: !prefs.termMax })}
-                          />
-                        }
-                      >
-                        {prefs.termMax ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
-                      </TooltipTrigger>
-                      <TooltipContent>{prefs.termMax ? t.devroom.termRestore : t.devroom.termMax}</TooltipContent>
-                    </Tooltip>
-                  )}
-                </>
-              }
-            />
-          </div>
+        <section aria-label={t.views.devroom} className={cn("flex min-w-0 flex-col", ready && "bg-card", isWide ? "flex-[2] overflow-hidden" : "flex-1 shrink-0")}>
+          {!isWide && <DevRoomStrip />}
+          {ready ? <TerminalPane blocked={ready.blocked} className={isWide ? "min-h-0" : "min-h-44"} /> : <div className="p-4">{none}</div>}
         </section>
         {isWide && <DevRoomColumn />}
       </div>
-      {studio}
+      <StudioSheet />
+      {isWide && <PreviewSheet />}
     </>
   );
 }

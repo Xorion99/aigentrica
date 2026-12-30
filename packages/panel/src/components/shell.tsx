@@ -4,7 +4,7 @@
 // On the phone Usage and Measurements stay in the menu, where the sidebar opens in a Sheet and, from 360 px, the Project
 // views are also in a bar at the bottom (F118-05).
 // A banner when the session is closed (F66-UX-05).
-import { ActivityIcon, ArrowLeftIcon, BarChart3Icon, ClipboardListIcon, CloudIcon, FileTextIcon, PlayIcon, RefreshCwIcon, FolderPlusIcon, GaugeIcon, KanbanIcon, LayoutDashboardIcon, LayoutGridIcon, LayoutTemplateIcon, ListChecksIcon, ListTodoIcon, LoaderIcon, MessagesSquareIcon, MilestoneIcon, MoonIcon, ScaleIcon, Settings2Icon, SlidersHorizontalIcon, SquareTerminalIcon, SunIcon, TriangleAlertIcon, UsersIcon, WifiIcon, WifiOffIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, ArrowLeftIcon, BarChart3Icon, ClipboardListIcon, CloudIcon, FileTextIcon, PlayIcon, RefreshCwIcon, FolderPlusIcon, GaugeIcon, KanbanIcon, LayoutDashboardIcon, LayoutGridIcon, LayoutTemplateIcon, ListChecksIcon, ListTodoIcon, LoaderIcon, MessagesSquareIcon, MilestoneIcon, MoonIcon, ScaleIcon, SearchIcon, Settings2Icon, SlidersHorizontalIcon, SquareTerminalIcon, SunIcon, TriangleAlertIcon, UsersIcon, WifiIcon, WifiOffIcon, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { BrandMark, Inline, Wordmark } from "@/components/common";
 import { PaletteButton } from "@/components/palette-button";
@@ -40,9 +40,10 @@ import { countByPriority, type PanelState } from "@/lib/model";
 import { resolvedTheme, setPrefs, usePrefs } from "@/lib/prefs";
 import type { GitState } from "../../../mcp/src/project.ts";
 import { usePreparation } from "@/lib/preparation";
-import { useDesignRequests, useRequestHref } from "@/components/design-request";
+import { useDesignRequests } from "@/components/design-request";
+import { DevRoomHeader } from "@/components/devroom-header";
 import { cn } from "@/lib/utils";
-import { backProject, GROUPS, groupOf, href, PROJECT_VIEWS, studioHref, TOP_VIEWS, WORKSPACE_TABS, workspaceTab, type View, type WorkspaceTab } from "@/lib/route";
+import { backProject, groupOf, GROUPS, href, PROJECT_VIEWS, requestHref, studioHref, TOP_VIEWS, type View, WORKSPACE_TABS, workspaceTab, type WorkspaceTab } from "@/lib/route";
 
 const ICONS: Record<View, LucideIcon> = {
   workspace: LayoutGridIcon,
@@ -62,6 +63,9 @@ const ICONS: Record<View, LucideIcon> = {
   quality: GaugeIcon,
   system: Settings2Icon,
 };
+
+/** The top bar's views, in the sidebar while the Dev Room is open. */
+const DEVROOM_VIEWS: readonly View[] = [...TOP_VIEWS, "system"];
 
 /** F66-IA-08: a badge only where something asks for attention. */
 function badge(view: View, state: PanelState | null): number {
@@ -152,7 +156,6 @@ function NavItems({ views }: { views: readonly View[] }) {
   const terminals = useOpenTerminals(project);
   const studio = route.view === "devroom" && route.params.get("studio") === "1";
   const requests = useDesignRequests();
-  const hrefOf = useRequestHref();
   return (
     <SidebarMenu>
       {views.map((view) => {
@@ -188,7 +191,7 @@ function NavItems({ views }: { views: readonly View[] }) {
                   isActive={studio}
                   className={cn("text-studio hover:text-studio! data-active:text-studio", requests.length > 0 && "bg-studio/15")}
                   tooltip={requests.length > 0 ? `${t.views.prototypes}, ${t.devroom.toApprove(requests.length)}` : t.studio.external}
-                  render={<a href={requests[0] ? hrefOf(requests[0]) : studioHref()} aria-current={studio ? "page" : undefined} />}
+                  render={<a href={requests[0] ? requestHref(requests[0]) : studioHref()} aria-current={studio ? "page" : undefined} />}
                   onClick={() => setOpenMobile(false)}
                 >
                   <LayoutTemplateIcon aria-hidden />
@@ -292,6 +295,33 @@ function HomeItem() {
   );
 }
 
+/** The project whose Dev Room is in the page, with the header of its own (F177); not «New project» nor a folder that is gone. */
+function useDevRoom(): boolean {
+  const { route, panel, creating } = usePanelContext();
+  return route.view === "devroom" && !creating && panel?.current?.missing !== true;
+}
+
+/** F177 (RQ7): in the Dev Room the top bar has only its own header, so the bar's tools are here, below the menu: always in view, in a row or, with the sidebar collapsed, a column. */
+function DevRoomTools() {
+  const { setPaletteOpen } = usePanelContext();
+  const { setOpenMobile } = useSidebar();
+  return (
+    // On a phone each of them closes the menu: the click bubbles up to here.
+    <div role="group" aria-label={t.devroom.tools} className="flex items-center justify-between gap-1 border-t p-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:px-0" onClick={() => setOpenMobile(false)}>
+      <AttentionButton compact />
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.search} onClick={() => setPaletteOpen(true)} />}>
+          <SearchIcon aria-hidden />
+        </TooltipTrigger>
+        <TooltipContent>{t.search}</TooltipContent>
+      </Tooltip>
+      {DEVROOM_VIEWS.map((view) => (
+        <ViewButton key={view} view={view} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * The groups open and close as an accordion (F80), remembered in this browser; arriving at a view opens its group. With
  * the sidebar collapsed to icons every group stays open, since there is no label to open it with.
@@ -300,6 +330,7 @@ function Nav() {
   const { route } = usePanelContext();
   const { state: sidebar, isMobile } = useSidebar();
   const { closedGroups } = usePrefs();
+  const devroom = useDevRoom();
   const current = groupOf(route.view);
   useEffect(() => {
     if (current && closedGroups.includes(current)) setPrefs({ closedGroups: closedGroups.filter((g) => g !== current) });
@@ -351,7 +382,7 @@ function Nav() {
           </AccordionItem>
         ))}
       </Accordion>
-      {isMobile && (
+      {isMobile && !devroom && (
         <SidebarGroup role="group" aria-labelledby="nav-insights" className="py-1">
           <h2 id="nav-insights" className="eyebrow text-sm! flex h-8 items-center px-2 text-sidebar-foreground/80">
             {t.navGroups.insights}
@@ -375,6 +406,7 @@ function NoProjectContext() {
 
 export function AppSidebar() {
   const { state, panel, route, creating } = usePanelContext();
+  const devroom = useDevRoom();
   return (
     // F172-09: a landmark, so its header and footer are reachable as the rest of the page (axe `region`).
     <Sidebar collapsible="icon" role="complementary" aria-label="AIgentrica">
@@ -399,6 +431,7 @@ export function AppSidebar() {
           <Nav />
         </nav>
       </SidebarContent>
+      {devroom && <DevRoomTools />}
       <SidebarFooter className="gap-4 border-t p-3 group-data-[collapsible=icon]:p-2">
         {route.view === "workspace" || creating ? <NoProjectContext /> : state && <Context state={state} />}
         <Connection />
@@ -502,27 +535,31 @@ export function ProjectBar() {
 
 /** The top bar (F76-02): menu, where you are, then search, language, theme, Usage, Measurements, System and attention.
  * Below 768 px the project is here too (F168); below 360 px (F118-R1) the spacing shrinks, so the header fits 320 px (WCAG 1.4.10).
- * From 768 to 1023 px, beside the open sidebar, the path is the page's name alone (F145-17). */
+ * From 768 to 1023 px, beside the open sidebar, the path is the page's name alone (F145-17). In the Dev Room it is the
+ * room's only header (F177, RQ7): the app's address and, on the right, «See the last view» and «Design Studio». */
 export function TopBar() {
   const { route, panel, project } = usePanelContext();
   const group = route.view === "workspace" ? "workspace" : groupOf(route.view);
   const name = panel?.projects.find((p) => p.id === project)?.name;
+  const devroom = useDevRoom();
+  // The Dev Room's header holds more, and the sidebar beside it opens and closes: the room it has decides, not the window.
+  const wide = devroom ? "@min-[54rem]:block" : "lg:block";
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-1 border-b bg-background/95 px-3 backdrop-blur max-[359px]:px-2 sm:gap-2 md:px-6">
+    <header className="@container sticky top-0 z-20 flex h-14 items-center gap-1 border-b bg-background/95 px-3 backdrop-blur max-[359px]:px-2 sm:gap-2 md:px-6">
       <SidebarTrigger className="size-9 shrink-0" />
       {/* F168-UX-01: the sidebar is in the menu here, and the other projects' number with it. The brand is in the menu. */}
       <div className="md:hidden">
         <ProjectSelector compact />
       </div>
-      <nav aria-label={t.breadcrumb} className="hidden min-w-0 flex-1 md:block">
+      <nav aria-label={t.breadcrumb} className={cn("hidden min-w-0 md:block", devroom ? "@max-[54rem]:shrink-0" : "flex-1")}>
         <ol className="flex items-center gap-2 text-body-md text-muted-foreground">
           {name && (
             <>
-              <li className="hidden truncate lg:block">{name}</li>
-              <li aria-hidden className="hidden lg:block">/</li>
+              <li className={cn("hidden truncate", wide)}>{name}</li>
+              <li aria-hidden className={cn("hidden", wide)}>/</li>
             </>
           )}
-          {group && (
+          {group && !devroom && (
             <>
               <li className="hidden lg:block">{t.navGroups[group]}</li>
               <li aria-hidden className="hidden lg:block">/</li>
@@ -533,17 +570,24 @@ export function TopBar() {
           </li>
         </ol>
       </nav>
-      <div className="ml-auto flex shrink-0 items-center gap-1 max-[359px]:gap-0.5 sm:gap-2">
-        <Connection compact />
-        <PaletteButton />
-        <LanguageButton />
-        <ThemeButton />
-        {route.view !== "workspace" && TOP_VIEWS.map((view) => <ViewButton key={view} view={view} className="hidden md:inline-flex" />)}
-        {/* F177 (RQ6): System is one project's; without a project there is «Common settings», in the sidebar. */}
-        {project && <ViewButton view="system" />}
-        {/* F168: in the Workspace each folder not registered has its questions in its card. */}
-        {route.view !== "workspace" && <AttentionButton compact />}
-      </div>
+      {devroom ? (
+        <>
+          <Connection compact />
+          <DevRoomHeader />
+        </>
+      ) : (
+        <div className="ml-auto flex shrink-0 items-center gap-1 max-[359px]:gap-0.5 sm:gap-2">
+          <Connection compact />
+          <PaletteButton />
+          <LanguageButton />
+          <ThemeButton />
+          {route.view !== "workspace" && TOP_VIEWS.map((view) => <ViewButton key={view} view={view} className="hidden md:inline-flex" />)}
+          {/* F177 (RQ6): System is one project's; without a project there is «Common settings», in the sidebar. */}
+          {project && <ViewButton view="system" />}
+          {/* F168: in the Workspace each folder not registered has its questions in its card. */}
+          {route.view !== "workspace" && <AttentionButton compact />}
+        </div>
+      )}
     </header>
   );
 }

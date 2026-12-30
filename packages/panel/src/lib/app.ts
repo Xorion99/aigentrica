@@ -1,4 +1,4 @@
-// Pure logic of the project's app in the Dev Room (F154-04, f154-design.md): what the canvas shows, the state of the app
+// Pure logic of the project's app in the Design Studio (F154-04, f154-design.md; from the Dev Room with F177): what the canvas shows, the state of the app
 // from the panel's check, the address of a screen in «Compare» and the addresses saved in this browser. The rules of the
 // address itself are the server's too (packages/mcp/src/app-frame.ts).
 import { appAddress, type AppAddress, type AppCheck } from "../../../mcp/src/app-frame.ts";
@@ -7,10 +7,10 @@ import { DEVICES, FRAME, GAP, versionFor, type Device, type Selection, type Vers
 export const CANVASES = ["prototype", "app", "compare"] as const;
 export type CanvasMode = (typeof CANVASES)[number];
 
-/** What the canvas shows (§1): the address's choice if it can be used, else the app with a saved port, else the prototypes. */
-export function canvasMode(param: string | undefined, can: { app: boolean; prototype: boolean; compare: boolean }): CanvasMode {
-  if (param === "app" || (param === "prototype" && can.prototype) || (param === "compare" && can.compare)) return param;
-  return can.app || !can.prototype ? "app" : "prototype";
+/** What the canvas shows: the address's choice if it can be used, else the prototypes (F177: it is the Design Studio's), else the app. */
+export function canvasMode(param: string | undefined, can: { prototype: boolean; compare: boolean }): CanvasMode {
+  if (param === "app" || (param === "compare" && can.compare)) return param;
+  return can.prototype ? "prototype" : "app";
 }
 
 export interface CanvasChoice {
@@ -25,13 +25,13 @@ export interface CanvasChoice {
   wanted: Device;
 }
 
-/** What the Dev Room's canvas shows for an address. `projects`: how many design projects, null while they are read. */
-export function chooseCanvas(params: Readonly<Record<string, string>>, { versions, version }: Pick<Selection, "versions" | "version">, projects: number | null, hasApp: boolean): CanvasChoice {
+/** What the canvas shows for an address. `projects`: how many design projects, null while they are read. */
+export function chooseCanvas(params: Readonly<Record<string, string>>, { versions, version }: Pick<Selection, "versions" | "version">, projects: number | null): CanvasChoice {
   const stored = versions.filter((v) => !v.toDo);
   const wanted = DEVICES.find((d) => d === params.device) ?? version?.device ?? "mobile";
   const beside = stored.find((v) => v.group.route === version?.group.route && v.device === wanted) ?? stored.find((v) => v.device === wanted);
   const reading = projects === null;
-  const shows = canvasMode(params.canvas, { app: hasApp, prototype: reading || projects > 0, compare: reading || beside !== undefined });
+  const shows = canvasMode(params.canvas, { prototype: reading || projects > 0, compare: reading || beside !== undefined });
   return {
     shows,
     device: shows === "app" ? wanted : (version?.device ?? "mobile"),

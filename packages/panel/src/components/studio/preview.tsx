@@ -1,15 +1,14 @@
 // The full-view preview over the Dev Room (F169-06, f169-design.md §5): the app, the prototype or both at their real size,
 // without zoom, and the clicks go straight to the page. It rises from the bottom and covers the window; the terminals go on
-// below. It opens with «preview=1» in the address, so Back closes it, and device and view are the Dev Room's own. Opening and
+// below. It opens with «preview=1» in the address, so Back closes it, with the device and the view last seen in the studio. Opening and
 // closing it the app starts again from the address written (the user's choice, 2026-12-27): a frame moved in the page reloads.
 import { ExternalLinkIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { SheetHandle, useOpener } from "@/components/sheet-edge";
 import { usePanelContext } from "@/components/panel-context";
 import { AppBadge, AppFrame, AppMessage, AppNote, stateText } from "@/components/studio/app";
-import { Devices } from "@/components/studio/bar";
+import { Devices, Views } from "@/components/studio/bar";
 import { CanvasMessage, Frame, noPrototype } from "@/components/studio/canvas";
-import { blockedText, Views } from "@/components/studio/environment";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -20,7 +19,7 @@ import { t } from "@/lib/i18n";
 import { navigate, previewOpen, studioLink, withoutPreview } from "@/lib/route";
 import { GAP, type Device } from "@/lib/studio";
 import { cn } from "@/lib/utils";
-import { useDevRoomCanvas, useSelection } from "@/views/prototypes";
+import { useCanvasChoice, useSelection } from "@/views/prototypes";
 
 const TITLE = "preview-title";
 type Side = "prototype" | "app";
@@ -37,7 +36,7 @@ function Preview({ onClose }: { onClose: () => void }) {
   const designs = useDesigns();
   const params = Object.fromEntries(route.params);
   const { selection } = useSelection(designs.data ?? [], params);
-  const { choice, shows, device, app } = useDevRoomCanvas(true, params, selection, designs.data && designs.data.length);
+  const { choice, shows, device, app } = useCanvasChoice(params, selection, designs.data && designs.data.length);
   const go = (changes: Record<string, string>) => navigate(studioLink({ ...params, ...changes }));
   const { version, screen, rev, project } = selection;
   const chooseDevice = (d: Device) => {
@@ -69,7 +68,6 @@ function Preview({ onClose }: { onClose: () => void }) {
       {frame}
     </div>
   );
-  const reason = blockedText(choice);
   const command = cn(buttonVariants({ variant: "outline", size: "sm" }), "no-underline");
   const word = "@max-[72rem]:sr-only";
   return (
@@ -81,11 +79,8 @@ function Preview({ onClose }: { onClose: () => void }) {
         {/* First in the order of Tab, with ×, before the page in the frame (A7). */}
         <SheetHandle edge="top" label={t.app.closePreview} onClose={onClose} />
         <div className="flex shrink-0 items-center gap-2">
-          <Devices device={device} group={version?.group} free={shows === "app"} onDevice={chooseDevice} column="bar" />
-          <Views label={t.app.view} reason="preview-reason" mode={shows} choice={choice} onMode={(next) => go(modeChange(next, choice, version))} />
-          <span id="preview-reason" className="sr-only">
-            {reason}
-          </span>
+          <Devices device={device} group={version?.group} free={shows === "app"} onDevice={chooseDevice} />
+          <Views mode={shows} choice={choice} onMode={(next) => !choice.blocked[next] && go(modeChange(next, choice, version))} />
           {oneOfTwo && (
             <ToggleGroup aria-label={t.app.seen} variant="outline" size="sm" spacing={0} value={[side]} onValueChange={([next]) => next && setSide(next as Side)}>
               <ToggleGroupItem value="prototype">{t.app.views.prototype}</ToggleGroupItem>

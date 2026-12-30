@@ -23,6 +23,8 @@ const inField = (target: EventTarget | null) => {
 };
 
 const CENTRE: Point = { x: 0, y: 0 };
+/** What the tools at the bottom of the canvas take (CanvasTools), in px. */
+const TOOLS = 52;
 const SHORTCUTS: Record<string, "fit" | "actual" | "zoomIn" | "zoomOut" | "help" | "interact"> = { "0": "fit", "1": "actual", "+": "zoomIn", "=": "zoomIn", "-": "zoomOut", "?": "help", i: "interact", I: "interact" };
 /**
  * F155-08 (#70): Ctrl/⌘ with these keys zooms the canvas, not the page, while the studio has the focus, also from inside
@@ -35,9 +37,10 @@ export type Canvas = ReturnType<typeof useCanvas>;
 
 /**
  * Size, zoom and pan of the canvas, with the wheel and the shortcuts of the whole studio. The zoom is the address's
- * (`zoom`, written by `setZoom`, null to fit), the pan stays in memory.
+ * (`zoom`, written by `setZoom`, null to fit), the pan stays in memory. `top`: the px that buttons on the canvas take there;
+ * the fitted screen is between them and the tools at the bottom.
  */
-export function useCanvas({ device, comparison, zoom, setZoom, onHelp }: { device: Device; comparison: CompareMode | null; zoom: string | undefined; setZoom: (percent: number | null) => void; onHelp: () => void }) {
+export function useCanvas({ device, comparison, zoom, setZoom, onHelp, top }: { device: Device; comparison: CompareMode | null; zoom: string | undefined; setZoom: (percent: number | null) => void; onHelp: () => void; top: number }) {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   useEffect(() => {
@@ -48,7 +51,7 @@ export function useCanvas({ device, comparison, zoom, setZoom, onHelp }: { devic
   }, [element]);
 
   const [pan, setPan] = useState(CENTRE);
-  const scale = scaleOf(zoom, fitScale(size, device, comparison));
+  const scale = scaleOf(zoom, fitScale({ w: size.w, h: Math.max(0, size.h - top - TOOLS) }, device, comparison));
   const percent = Math.round(scale * 100);
   const toLevel = (level: number | undefined) => {
     if (level !== undefined) setZoom(level);
@@ -94,12 +97,7 @@ export function useCanvas({ device, comparison, zoom, setZoom, onHelp }: { devic
   });
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      // F153-14: in the Dev Room the page has other controls next to the studio: only the studio's own or none focused.
-      // F154: there the studio's bar is drawn in a row of its own above the columns ([data-studio-bar]).
-      const inStudio =
-        e.target === document.body ||
-        (e.target instanceof Node && element?.closest("[data-studio]")?.contains(e.target) === true) ||
-        (e.target instanceof Element && e.target.closest("[data-studio-bar]") !== null);
+      const inStudio = e.target === document.body || (e.target instanceof Node && element?.closest("[data-studio]")?.contains(e.target) === true);
       const zoom = (e.ctrlKey || e.metaKey) && !e.altKey ? BROWSER_ZOOM[e.key] : undefined;
       if (zoom && inStudio && !inField(e.target)) {
         e.preventDefault();
@@ -141,7 +139,7 @@ export function useCanvas({ device, comparison, zoom, setZoom, onHelp }: { devic
     };
   }, [element]);
 
-  return { setElement, scale, percent, pan, setPan, centre, space, zoomIn, zoomOut, fit, interact, setInteract };
+  return { setElement, scale, percent, shift: (top - TOOLS) / 2, pan, setPan, centre, space, zoomIn, zoomOut, fit, interact, setInteract };
 }
 
 /** One frame, `full` in the full-view preview (F169): the preview of a revision at the device's real size, or why it cannot be shown (F131-UX-02). */
@@ -218,18 +216,18 @@ export function CanvasMessage({ children }: { children: ReactNode }) {
 }
 
 /** The frames, moved and scaled together. `still`: no transition, the pointer moves them. */
-function Stage({ canvas: { pan, scale }, stack, still, children }: { canvas: Canvas; stack: boolean; still: boolean; children: ReactNode }) {
+function Stage({ canvas: { pan, scale, shift }, stack, still, children }: { canvas: Canvas; stack: boolean; still: boolean; children: ReactNode }) {
   return (
     <div
       className={cn("absolute top-1/2 left-1/2 flex origin-center", stack ? "flex-col" : "flex-row", !still && "transition-transform duration-[120ms] ease-out")}
-      style={{ gap: stack ? GAP + LABEL / scale : GAP, transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px + ${LABEL / 2}px)) scale(${scale})` }}
+      style={{ gap: stack ? GAP + LABEL / scale : GAP, transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y + LABEL / 2 + shift}px)) scale(${scale})` }}
     >
       {children}
     </div>
   );
 }
 
-/** F154-04: the project's app on the Dev Room's canvas, alone or beside the prototype. */
+/** F154-04, F177: the project's app on the canvas, alone or beside the prototype. */
 export interface AppOnCanvas {
   app: App;
   beside: boolean;

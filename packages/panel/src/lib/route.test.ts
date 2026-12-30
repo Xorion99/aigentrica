@@ -1,7 +1,8 @@
 // F140-IA-03: every internal link keeps the project of the address, in one point (href); the Workspace ignores it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityTab, backProject, href, isNewProject, newProjectHref, pageOf, parseHash, pickOrAll, previewHref, previewOpen, searchViews, SETTINGS_SECTIONS, setProject, settingsHref, studioAlias, studioHref, systemAlias, withInspect, withoutPreview, withoutStudio, workspaceTab, WORKSPACE_TABS } from "./route.ts";
+import { activityTab, backProject, href, isNewProject, newProjectHref, pageOf, parseHash, pickOrAll, previewHref, previewOpen, requestHref, searchViews, SETTINGS_SECTIONS, setProject, settingsHref, studioAlias, studioHref, systemAlias, withInspect, withoutPreview, withoutStudio, workspaceTab, WORKSPACE_TABS } from "./route.ts";
+import type { PanelQuestion } from "./model.ts";
 
 test("href keeps the current project, unless the link changes it or leads to the Workspace (F140-IA-03)", () => {
   setProject("");
@@ -87,7 +88,7 @@ test("The Workspace item leads back to the last project still in the registry, e
 test("The Design Studio opens over the Dev Room; the old #/prototypes addresses lead there for ever (F153-09, F152-IA-04)", () => {
   setProject("a1b2");
   assert.equal(studioHref({ design: "catalogo" }), "#/devroom?project=a1b2&studio=1&design=catalogo");
-  assert.equal(withoutStudio(parseHash("#/devroom?project=a1b2&studio=1&design=catalogo&screen=home&rev=2&tab=compare&compare=1&device=mobile&zoom=75")), "#/devroom?project=a1b2&design=catalogo&screen=home&rev=2&tab=compare&compare=1&device=mobile&zoom=75", "closing the full window keeps the selection for the studio inside the Dev Room");
+  assert.equal(withoutStudio(parseHash("#/devroom?project=a1b2&studio=1&design=catalogo&screen=home&rev=2&tab=compare&compare=1&device=mobile&zoom=75")), "#/devroom?project=a1b2&design=catalogo&screen=home&rev=2&tab=compare&compare=1&device=mobile&zoom=75", "closing the studio keeps the selection for the next opening");
   assert.equal(studioAlias("#/prototypes?project=a1b2&design=catalogo&screen=home"), "#/devroom?studio=1&project=a1b2&design=catalogo&screen=home");
   assert.equal(studioAlias("#/prototypes"), "#/devroom?studio=1");
   assert.equal(studioAlias("#prototypes?studio=0"), "#/devroom?studio=1", "the old address without the slash too, and one studio parameter");
@@ -104,5 +105,15 @@ test("The full-view preview is in the address, keeps the selection and is never 
   assert.equal(withoutPreview(parseHash(open)), "#/devroom?project=a1b2&design=catalogo&device=mobile");
   assert.equal(studioHref(Object.fromEntries(parseHash(open).params)), "#/devroom?project=a1b2&studio=1&design=catalogo&device=mobile");
   assert.deepEqual(["#/devroom?preview=1", "#/devroom?preview=1&studio=1", "#/plan?preview=1", "#/devroom"].map((h) => previewOpen(parseHash(h))), [true, false, false, false]);
+  setProject("");
+});
+
+test("A design request opens the studio on its form, on the prototype whatever was in view (F169, F177 RQ8)", () => {
+  setProject("a1b2");
+  const question = (design?: object) => ({ id: "q1", design }) as unknown as PanelQuestion;
+  const base = "#/devroom?project=a1b2&studio=1&tab=approve&ask=q1";
+  assert.equal(requestHref(question()), base);
+  assert.equal(requestHref(question({ action: "generate", project: "shop" })), `${base}&design=shop`);
+  assert.equal(requestHref(question({ action: "review", project: "shop", screen: "pay", revision: 2 })), `${base}&design=shop&screen=pay&rev=2`);
   setProject("");
 });

@@ -26,7 +26,7 @@ export interface Prefs {
   screenReader: boolean;
   /** F153-09: the notice of the first terminal has been read in this browser (f153-design.md §4). */
   termWarned: boolean;
-  /** F153-14: height of the terminals under the studio in the Dev Room, in px (null for the default); maximised. */
+  /** F153-14: height of the terminals in the Dev Room, in px (null for the default); maximised. Kept for the conversation above them (F177-10). */
   termHeight: number | null;
   termMax: boolean;
   /** F154-04: where each project's app runs, by project id; only here, never read from the project's files (SEC-154-01). */

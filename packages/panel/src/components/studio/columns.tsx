@@ -5,7 +5,9 @@ import { S } from "@/components/studio/common";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { setPrefs, usePrefs } from "@/lib/prefs";
-import { clamp, columnRange, columnWidth, fitColumns, type Column, type StudioView } from "@/lib/studio";
+import { clamp, columnRange, columnWidth, fitColumns, type Column } from "@/lib/studio";
+
+const view = "studio";
 
 /** Below 1024 px the side columns become Sheets (F131-UI-01). */
 const wide = "(min-width: 1024px)";
@@ -65,22 +67,13 @@ export function StudioColumns({
   onCloseSheet,
   layers,
   inspector,
-  view,
-  label = S.layers,
-  resizeLabel = S.resizeLayers,
   children,
 }: {
   isWide: boolean;
   sheet: Column | null;
   onCloseSheet: () => void;
   layers: ReactNode;
-  /** F154: none in the Dev Room, where the agents' questions have a full-height column of their own. */
-  inspector?: ReactNode;
-  /** F155-07: each view keeps its own widths and defaults. */
-  view: StudioView;
-  /** F154-04: the names of the left column and of its handle, when it is not only Layers. */
-  label?: string;
-  resizeLabel?: string;
+  inspector: ReactNode;
   children: ReactNode;
 }) {
   const { studioWidths } = usePrefs();
@@ -98,19 +91,17 @@ export function StudioColumns({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const right = inspector !== undefined;
   const widths = fitColumns(view, stored, room);
   return (
     <>
       <div ref={box} className="flex min-h-0 flex-1">
         {isWide && (
           <>
-            <aside aria-label={label} className="flex min-h-0 shrink-0 flex-col border-r bg-sidebar" style={{ width: widths.layers }}>
-              {/* The Dev Room's column scrolls by itself, section by section. */}
-              {right ? <ScrollArea className="min-h-0 flex-1">{layers}</ScrollArea> : layers}
+            <aside aria-label={S.layers} className="flex min-h-0 shrink-0 flex-col border-r bg-sidebar" style={{ width: widths.layers }}>
+              <ScrollArea className="min-h-0 flex-1">{layers}</ScrollArea>
             </aside>
             <Handle
-              label={resizeLabel}
+              label={S.resizeLayers}
               value={widths.layers}
               range={columnRange(view, "layers", widths.inspector, room)}
               dir={1}
@@ -120,7 +111,7 @@ export function StudioColumns({
           </>
         )}
         {children}
-        {isWide && right && (
+        {isWide && (
           <>
             <Handle
               label={S.resizeInspector}

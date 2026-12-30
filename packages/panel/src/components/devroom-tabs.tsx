@@ -146,7 +146,7 @@ export function DevRoomColumn() {
   const messages = latestMessages(panel?.current?.sessions ?? [], questions, decisions.log?.answered ?? []);
   const tab = "gap-1 px-1 text-body-sm";
   return (
-    <aside aria-label={[t.devroom.questions, t.devroom.conversation, t.devroom.decisions].join(", ")} className="@container flex min-h-0 min-w-0 flex-1 flex-col border-l bg-sidebar">
+    <aside aria-label={[t.devroom.questions, t.devroom.conversation, t.devroom.decisions].join(", ")} className="@container flex min-h-0 min-w-80 flex-1 flex-col border-l bg-sidebar">
       <Tabs defaultValue="questions" className="flex min-h-0 flex-1 flex-col gap-0">
         <div className="border-b p-2">
           <TabsList className="w-full">

@@ -24,6 +24,7 @@ export const en = {
   },
   /** F153-09: the Dev Room (f153-design.md §1–§3, §10). */
   devroom: {
+    tools: "Tools",
     studio: "Design Studio",
     closeStudio: "Close the Design Studio",
     more: (n: number) => `${n} more`,
@@ -45,9 +46,6 @@ export const en = {
     noticeRequest: (agent: string, title: string) => `${agent} is waiting for an answer in Design Studio: ${title}.`,
     announceRequest: (text: string) => `To approve in Design Studio: ${text}`,
     noQuestions: "No open questions. When an agent asks something, answer from here.",
-    termMax: "Maximise the terminals",
-    termRestore: "Restore the terminals",
-    termResize: "Height of the terminals",
     navOpen: (n: number) => `Dev Room, ${n} ${plural(n, "terminal", "terminals")} open`,
     strip: "Questions and revisions",
     asks: (agent: string, start: string) => `${agent || "An agent"} asks · ${start} session`,
@@ -61,23 +59,19 @@ export const en = {
   },
   /** F154-04: the project's app in the Dev Room (texts of f154-design.md §7, AIWDA-10). */
   app: {
-    title: "Environment",
-    preview: "Full view",
+    lastView: "See the last view",
     previewName: "Full-view preview",
     closePreview: "Close the preview",
     previewArea: "Preview area",
     seen: "What you see",
     change: "Change",
-    resize: "Width of the Environment column",
     field: "Port or address",
     example: "3000 or localhost:5173",
     connect: "Connect",
-    edit: "Edit",
     disconnect: "Disconnect",
     recheck: "Check again",
     reload: "Reload",
     openBrowser: "Open in the browser",
-    openApp: "Open the app",
     newTab: "(opens in a new tab)",
     problem: {
       invalid: "Type a number from 1 to 65535, or a localhost address.",
@@ -101,7 +95,7 @@ export const en = {
     /** A state with the HTTP status, where there is one. */
     withStatus: { redirect: (n: number) => `Redirects (${n})`, signin: (n: number) => `Sign-in required (${n})`, ready: (n: number) => `Ready · ${n}` },
     help: {
-      none: () => "Start the app in the terminal below, then type its port.",
+      none: () => "Start the app in the Dev Room's terminal, then press «Connect» and type its port.",
       unreachable: (port: number) => `No answer from localhost:${port}. Start the app in the terminal; checking again every 5 seconds.`,
       forbidden: () => "The app does not allow being shown inside another page. Open it in the browser.",
       redirect: () => "If it asks you to sign in, that may not work here: open it in the browser.",
@@ -1380,9 +1374,8 @@ export const en = {
       layers: "Layers",
       inspector: "Inspector",
       canvas: "Canvas",
+      tools: "Canvas tools",
       revisions: "Revisions",
-      openLayers: "Show layers",
-      openInspector: "Show inspector",
       zoomIn: "Zoom in",
       zoomOut: "Zoom out",
       zoomFit: "Fit to screen",

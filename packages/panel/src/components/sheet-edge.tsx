@@ -70,8 +70,8 @@ export function SheetHandle({ edge, label, onClose }: { edge: "left" | "top"; la
 
 /**
  * F153-A11Y-04: at the close the focus goes back where the sheet was opened from, taken when it opens; an address opened
- * directly goes back to the view's title. The studio inside the Dev Room leaves the page meanwhile, so what opened the
- * sheet from there is found again by its id (R54). From one sheet to the other (a notice's link in the preview, Back) the
+ * directly goes back to the view's title. What opened it may have been drawn again meanwhile, so the
+ * opener is found again by its id (R54). From one sheet to the other (a notice's link in the preview, Back) the
  * focus is the new one's: false leaves it there, and what was in the old sheet is no opener (F169-A11Y-01).
  */
 export function useOpener(open: boolean) {

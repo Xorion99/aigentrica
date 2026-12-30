@@ -1,6 +1,7 @@
 // The address of the page (F66-IA-09): view, sub-view and filters in the hash, «#/agents/map» or «#/findings?prio=P1».
 // The browser's back and forward work without the server, and an address can be copied. Since F76 the inspector is a
 // parameter of the view below it (F76-IA-03): «#/findings?prio=P1&inspect=finding:F66-IA-01».
+import type { PanelQuestion } from "./model.ts";
 
 export const VIEWS = ["workspace", "overview", "activity", "agents", "conversation", "decisions", "plan", "roadmap", "backlog", "kanban", "findings", "prototypes", "devroom", "usage", "quality", "system"] as const;
 export type View = (typeof VIEWS)[number];
@@ -115,6 +116,11 @@ export const newProjectHref = (): string => href("devroom", "", { new: "1", proj
 /** The address of the Design Studio over the Dev Room, at full window («studio=1»), with its selection. */
 export const studioHref = (params: Record<string, string> = {}): string => href("devroom", "", { studio: "1", ...params, preview: "" });
 
+/** The studio on a request: its tab, its form and, for a review, its screen, always on the prototype. */
+export function requestHref({ id, design: d }: PanelQuestion): string {
+  return studioHref({ tab: "approve", ask: id, ...(d && { design: d.project }), ...(d?.action === "review" && { screen: d.screen, rev: String(d.revision) }) });
+}
+
 /** The full-view preview over the Dev Room (F169, R59), with the selection in view; never together with the studio. */
 export const previewHref = (route: Route): string => href("devroom", "", { ...Object.fromEntries(route.params), studio: "", preview: "1" });
 export const withoutPreview = (route: Route): string => href("devroom", route.sub, { ...Object.fromEntries(route.params), preview: "" });
@@ -122,13 +128,13 @@ export const studioOpen = ({ view, params }: Route): boolean => view === "devroo
 export const previewOpen = (route: Route): boolean => route.view === "devroom" && route.params.get("preview") === "1" && !studioOpen(route);
 
 /**
- * F153-14: a link inside the studio keeps the studio where it is, at full window or inside the Dev Room; the selection
- * (design, screen, rev…) is the same parameters in both.
+ * F153-14: a link of the studio's selection (design, screen, rev…) keeps what is open over the Dev Room: the studio, or
+ * the full view, which has the same parameters (F169).
  */
 export const studioLink = (params: Record<string, string> = {}): string =>
   href("devroom", "", { studio: new URLSearchParams(location.hash.split("?")[1] ?? "").get("studio") === "1" ? "1" : "", ...params });
 
-/** The Dev Room's address with the full-window studio closed: the selection stays, for the studio inside the Dev Room. */
+/** The Dev Room's address with the full-window studio closed: the selection stays, for the next opening and the full view. */
 export function withoutStudio(route: Route): string {
   const params = Object.fromEntries(route.params);
   delete params.studio;
