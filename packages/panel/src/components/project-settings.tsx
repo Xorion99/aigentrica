@@ -20,7 +20,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useResource } from "@/hooks/use-panel";
 import { post } from "@/lib/api";
 import { LANGS, serverLang, t, type Lang } from "@/lib/i18n";
-import { currentProject, href } from "@/lib/route";
+import { currentProject } from "@/lib/route";
 import { optionOf } from "@/lib/settings";
 import type { ProjectSettingsView } from "../../../mcp/src/settings-api.ts";
 
@@ -251,14 +251,9 @@ export function ProjectSettings() {
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <CardTitle>
-            <h2 className="text-headline-md font-semibold">{p.title}</h2>
-          </CardTitle>
-          <a href={href("workspace", "settings")} className="text-body-sm underline underline-offset-4">
-            {p.common}
-          </a>
-        </div>
+        <CardTitle>
+          <h2 className="text-headline-md font-semibold">{p.title}</h2>
+        </CardTitle>
         <CardDescription className="wrap-anywhere">{project ? p.text(project.name) : <Inline text={p.unregistered} />}</CardDescription>
       </CardHeader>
       {project && (

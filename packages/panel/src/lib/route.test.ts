@@ -1,7 +1,7 @@
 // F140-IA-03: every internal link keeps the project of the address, in one point (href); the Workspace ignores it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityTab, backProject, href, isNewProject, newProjectHref, parseHash, pick, pickOrAll, previewHref, previewOpen, setProject, studioAlias, studioHref, withInspect, withoutPreview, withoutStudio, WORKSPACE_TABS } from "./route.ts";
+import { activityTab, backProject, href, isNewProject, newProjectHref, pageOf, parseHash, pickOrAll, previewHref, previewOpen, searchViews, SETTINGS_SECTIONS, setProject, settingsHref, studioAlias, studioHref, systemAlias, withInspect, withoutPreview, withoutStudio, workspaceTab, WORKSPACE_TABS } from "./route.ts";
 
 test("href keeps the current project, unless the link changes it or leads to the Workspace (F140-IA-03)", () => {
   setProject("");
@@ -23,9 +23,36 @@ test("The Workspace lists the projects and holds the common settings: its old ac
   for (const old of ["#/workspace/activity", "#/workspace/usage"]) {
     const route = parseHash(old);
     assert.equal(route.view, "workspace");
-    assert.equal(pick(route.sub, WORKSPACE_TABS), "");
+    assert.equal(workspaceTab(route.sub), "");
   }
-  assert.equal(pick(parseHash("#/workspace/settings").sub, WORKSPACE_TABS), "settings");
+  assert.equal(workspaceTab(parseHash("#/workspace/settings").sub), "settings");
+});
+
+test("F177 (RQ2): «Add project» is a page of the Workspace, after the Overview, with its own address", () => {
+  assert.deepEqual([...WORKSPACE_TABS], ["", "add", "settings"], "the order of the sidebar");
+  setProject("a1b2");
+  assert.equal(href("workspace", "add"), "#/workspace/add", "the same from inside a project");
+  setProject("");
+  assert.equal(workspaceTab(parseHash("#/workspace/add?tab=new").sub), "add");
+  // Each page of the Workspace takes the focus and the transition; the tabs of a page do not.
+  const page = (hash: string) => pageOf(parseHash(hash));
+  assert.equal(new Set(WORKSPACE_TABS.map((tab) => page(href("workspace", tab)))).size, WORKSPACE_TABS.length);
+  assert.equal(page("#/workspace/add?tab=new"), page("#/workspace/add?tab=existing"));
+  assert.equal(page("#/workspace/usage"), page("#/workspace"), "an old address is the Overview");
+  assert.equal(page("#/agents/map"), page("#/agents/directory"));
+});
+
+test("F177 (RQ6): from the Workspace nothing leads to one project's settings, and the old addresses lead to the common ones", () => {
+  setProject("");
+  assert.equal(systemAlias(href("system")), "#/workspace/settings", "System without a project no longer opens the last one");
+  assert.equal(systemAlias("#/system?project=a1b2&news=1"), settingsHref("news"), "«Read what's new» of an earlier version");
+  for (const kept of ["#/system?project=a1b2", "#/system?project=a1b2&github=1", "#/plan", "#/workspace/settings", ""]) assert.equal(systemAlias(kept), null, kept);
+  assert.ok(!searchViews("workspace").includes("system"));
+  assert.ok(searchViews("plan").includes("system"));
+  // A link to a section is the same from every project.
+  setProject("a1b2");
+  assert.deepEqual(SETTINGS_SECTIONS.map(settingsHref), ["browser", "update", "panel", "config", "projects", "rules"].map((id) => `#/workspace/settings?section=${id}`));
+  setProject("");
 });
 
 test("«New project» is the Dev Room without a project, whatever the current one (UX-161-01)", () => {

@@ -12,7 +12,7 @@ import { reviewKey } from "@/lib/studio";
 import { motionReduced } from "@/lib/prefs";
 import { holdLeaving } from "@/lib/settings-store";
 import { usePreparation } from "@/lib/preparation";
-import { currentProject, href, isNewProject, parseHash, parseInspect, setProject, studioAlias, withInspect, type Inspect, type Route } from "@/lib/route";
+import { currentProject, href, isNewProject, pageOf, parseHash, parseInspect, setProject, studioAlias, systemAlias, withInspect, type Inspect, type Route } from "@/lib/route";
 
 export interface AnswerDraft {
   choices: string[];
@@ -58,15 +58,6 @@ interface Ctx extends PanelData {
   decided: string[];
   /** Forms are disabled while the session is not connected (F66-UX-05). */
   offline: boolean;
-  /** F151-06: «Add project» is open; a single Dialog at the root, since the selector and the phone menu close as it opens. */
-  addingProject: boolean;
-  /** Opens it; `from` takes the focus back when it closes, if it is still on the page (A151-05); `folder`, already written. */
-  openAddProject: (from: HTMLElement | null, folder?: string) => void;
-  closeAddProject: () => void;
-  /** The control that opened «Add project». */
-  addFrom: HTMLElement | null;
-  /** The folder it opens with, "" for none. */
-  addFolder: string;
 }
 
 const PanelContext = createContext<Ctx | null>(null);
@@ -90,9 +81,9 @@ export const lastProject = () => {
   }
 };
 
-/** The address of the page, with an old studio address replaced by the Dev Room's (F153-09), so Back does not return to it. */
+/** The address of the page, with an old one of the studio (F153-09) or of System (F177) replaced, so Back does not return to it. */
 function currentHash(): string {
-  const alias = studioAlias(location.hash);
+  const alias = studioAlias(location.hash) ?? systemAlias(location.hash);
   if (alias === null) return location.hash;
   location.replace(alias);
   return alias;
@@ -116,11 +107,9 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const [closed, setClosed] = useState<Closed[]>([]);
   const [decided, setDecided] = useState<{ scope: string | null; key: string }[]>([]);
   const [known, setKnown] = useState<{ scope: string | null; questions: PanelQuestion[] }>({ scope: null, questions: [] });
-  // `from` stays after the closing: the Dialog asks where the focus goes back once it is already closed.
-  const [adding, setAdding] = useState<{ open: boolean; from: HTMLElement | null; folder: string }>({ open: false, from: null, folder: "" });
 
   useEffect(() => {
-    let view = parseHash(location.hash).view;
+    let page = pageOf(parseHash(location.hash));
     let studio = false;
     const onHash = () => {
       const next = parseHash(currentHash());
@@ -139,9 +128,9 @@ export function PanelProvider({ children }: { children: ReactNode }) {
           if (before.view === "agents" && (before.sub === "" || before.sub === "timeline") && now.view !== before.view) setSeenUntil(new Date().toISOString());
           return now;
         });
-      // F85-03: a new view enters with the view transition of index.css; a sub-view, a filter or the inspector does not.
-      const changed = next.view !== view;
-      view = next.view;
+      // F85-03: a new page enters with the view transition of index.css; a sub-view, a filter or the inspector does not.
+      const changed = pageOf(next) !== page;
+      page = pageOf(next);
       // F153-10: a second change of view skips the first one's animation, whose «ready» then rejects: nothing to handle.
       if (changed && document.startViewTransition && !motionReduced()) document.startViewTransition(() => flushSync(update)).ready.catch(() => {});
       else update();
@@ -247,11 +236,6 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     creating,
     own: project || preparing,
     offline: data.link !== "live",
-    addingProject: adding.open,
-    openAddProject: (from, folder = "") => setAdding({ open: true, from, folder }),
-    closeAddProject: () => setAdding((a) => ({ ...a, open: false })),
-    addFrom: adding.from,
-    addFolder: adding.folder,
   };
   return <PanelContext.Provider value={value}>{children}</PanelContext.Provider>;
 }

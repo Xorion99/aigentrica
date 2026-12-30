@@ -32,9 +32,19 @@ export type AgentTab = (typeof AGENT_TABS)[number];
 export const USAGE_GROUPS = ["byDay", "byAgent", "byModel", "bySession"] as const;
 export type UsageGroup = (typeof USAGE_GROUPS)[number];
 
-// F140-06: the Workspace (the selector's «All projects») has its own views, as sub-views of «#/workspace»; F161-23: «settings»,
-// the common settings of every project. F168 (R64): the old «activity» and «usage» of every project lead to the first.
-export const WORKSPACE_TABS = ["", "settings"] as const;
+// F140-06: the Workspace (the selector's «All projects») has its own pages, as sub-views of «#/workspace»; F161-23: «settings»,
+// the common settings of every project; F177: «add», «Add project». F168 (R64): the old «activity» and «usage» of every
+// project lead to the first.
+export const WORKSPACE_TABS = ["", "add", "settings"] as const;
+export type WorkspaceTab = (typeof WORKSPACE_TABS)[number];
+export const workspaceTab = (sub: string): WorkspaceTab => pick(sub, WORKSPACE_TABS);
+
+/** The sections of «Common settings» (F177, RQ6), in the order of the page. */
+export const SETTINGS_SECTIONS = ["browser", "update", "panel", "config", "projects", "rules"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+/** Where a link into «Common settings» leads: a section, or «What's new», opened. */
+export type SettingsTarget = SettingsSection | "news";
+export const settingsHref = (section: SettingsTarget): string => href("workspace", "settings", { section });
 
 export const EVENT_KINDS = ["", "call", "report", "question"] as const;
 
@@ -134,6 +144,21 @@ export function studioAlias(hash: string): string | null {
   const rest = params.toString();
   return `#/devroom?studio=1${rest ? `&${rest}` : ""}`;
 }
+
+/** F177 (RQ6): what System had for every project is in «Common settings»: its old addresses, without a project or on
+ *  «What's new», lead there; null for any other address. */
+export function systemAlias(hash: string): string | null {
+  const { view, params } = parseHash(hash);
+  if (view !== "system") return null;
+  if (params.get("news") === "1") return settingsHref("news");
+  return params.get("project") ? null : href("workspace", "settings");
+}
+
+/** The page of an address: a view, and in the Workspace each of its pages. The title takes the focus when it changes. */
+export const pageOf = ({ view, sub }: Pick<Route, "view" | "sub">): string => (view === "workspace" ? `workspace/${workspaceTab(sub)}` : view);
+
+/** The views offered by the search: the Workspace never leads to the settings of one project (F177, RQ6). */
+export const searchViews = (from: View): readonly View[] => (from === "workspace" ? VIEWS.filter((v) => v !== "system") : VIEWS);
 
 /** One of the allowed values, or the first. */
 export function pick<T extends string>(value: string | null, allowed: readonly T[]): T {

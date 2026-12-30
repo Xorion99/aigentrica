@@ -1,4 +1,4 @@
-// F176-07: «Update now» at the top of System › «Automatic update» (docs/f176-design.md §4). The panel starts the launcher's
+// F176-07: «Update now» in «Common settings» › Update (docs/f176-design.md §4). The panel starts the launcher's
 // update; here its steps, how it went and the restart. The page restarts by itself only when nothing is lost: never with
 // open terminals, changes not saved, a half-written answer or while the user writes (SEC-176-10, UX-176-03, UX-176-05).
 import { CircleCheckIcon, CircleIcon, CircleXIcon, DownloadIcon, ExternalLinkIcon, LoaderIcon, RefreshCwIcon } from "lucide-react";
@@ -13,7 +13,7 @@ import { loadUpdate, updateStarted, useAutoUpdate } from "@/hooks/use-auto-updat
 import { postExact } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { releaseUrl } from "@/lib/news";
-import { href } from "@/lib/route";
+import { pageOf, settingsHref } from "@/lib/route";
 import { unsaved, useSettings } from "@/lib/settings-store";
 import { termHeaders, termStatus } from "@/lib/terminal";
 import { updateBox, updating, type AutoUpdate, type UpdateBox } from "@/lib/update";
@@ -43,6 +43,7 @@ export function UpdateHost() {
   const update = useAutoUpdate();
   const { panel, route, halfWritten, refresh } = usePanelContext();
   // An installation is not among the panel's events: the sidebar's «Restart» comes with the state read again.
+  const inSettings = pageOf(route) === "workspace/settings";
   const waiting = update?.restart ?? null;
   const known = panel?.restart ?? null;
   useEffect(() => {
@@ -53,10 +54,10 @@ export function UpdateHost() {
     mine = false;
     const { restart } = update;
     if (!restart) return;
-    if (route.view !== "system") return toast(t.auto.run.elsewhere(restart), true, false, { text: t.auto.run.openSystem, label: t.auto.run.openSystem, href: href("system") });
+    if (!inSettings) return toast(t.auto.run.elsewhere(restart), true, false, { text: t.auto.run.openSettings, label: t.auto.run.openSettings, href: settingsHref("update") });
     // With terminals open the panel says so and nothing closes: the box then offers «Restart now».
     if (unsaved().length === 0 && !halfWritten && !writing()) void restartPanel(panel?.version).then(() => loadUpdate());
-  }, [update, panel, route.view, halfWritten]);
+  }, [update, panel, inSettings, halfWritten]);
   return null;
 }
 

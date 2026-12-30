@@ -1,7 +1,7 @@
-// «New project» (F161-06), the second tab of «Add project»: the form, checked by the server, which writes nothing; then the
+// «New project» (F161-06), the second tab of «Add project» (views/add-project.tsx): the form, checked by the server, which writes nothing; then the
 // Dev Room with the commands to copy. Design, answers and texts: aigentrica-state docs/f161-design.md §2, §5 and §6.
 import { InfoIcon, TriangleAlertIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { NewProject } from "../../../mcp/src/new-project.ts";
 import type { Common } from "../../../mcp/src/common-settings.ts";
 import type { SettingsView } from "../../../mcp/src/settings-api.ts";
@@ -9,11 +9,11 @@ import { Choices, FieldError, HINT, ids, OFF, RepoChoice, Reveal } from "@/compo
 import { CONTROL } from "@/components/forms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { keepForm, keptForm } from "@/lib/add-draft";
 import { getJson, post } from "@/lib/api";
 import { currentLang, t } from "@/lib/i18n";
 import { codeRepo, FIELDS, previewPath, requestOf, startForm, stateRepoName, type NewProjectField, type NewProjectForm } from "@/lib/new-project";
@@ -33,53 +33,42 @@ export interface Found {
   form: NewProjectForm;
 }
 
-/**
- * The state of the form, held by the Dialog so that changing tab keeps what is written. `toSteps` closes the Dialog and
- * opens the Dev Room; `title` is the Dialog's, which takes the focus when the step changes (A151-03).
- */
-export function useNewProject({ open, title, toSteps }: { open: boolean; title: RefObject<HTMLElement | null>; toSteps: () => void }) {
+/** The state of the form, held by the page so that changing tab keeps what is written. `toSteps` opens the Dev Room. */
+export function useNewProject(toSteps: () => void) {
   const [common, setCommon] = useState<Common | null>(null);
-  // Only what the user wrote, so the common settings can arrive after the Dialog opens.
-  const [written, setWritten] = useState<Partial<NewProjectForm>>({});
+  // Only what the user wrote, so the common settings can arrive after the page opens.
+  const [written, setWritten] = useState<Partial<NewProjectForm>>(() => keptForm() ?? preparation() ?? {});
   const [errors, setErrors] = useState<Partial<Record<NewProjectField, string>>>({});
   /** The folder already there, with something in it: «Use as existing folder». */
   const [taken, setTaken] = useState("");
   const [problem, setProblem] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState(false);
-  // An answer that arrives after «Cancel» or a change of tab is not followed.
+  // An answer that arrives after a change of tab or of page is not followed.
   const attempt = useRef(0);
   const form: NewProjectForm = { ...startForm(common, currentLang()), ...written };
 
-  const [wasOpen, setWasOpen] = useState(open);
-  if (wasOpen !== open) {
-    setWasOpen(open);
-    if (open) {
-      setWritten(preparation() ?? {});
-      setErrors({});
-      setTaken("");
-      setProblem("");
-      setFound(null);
-      setBusy(false);
-    }
-  }
   useEffect(() => {
-    if (!open) return;
     let live = true;
+    const requests = attempt;
     void getJson<SettingsView>("/api/settings").then((view) => live && setCommon(view?.newProjects.values ?? null));
     return () => {
       live = false;
+      requests.current++;
     };
-  }, [open]);
+  }, []);
 
   const set = (patch: Partial<NewProjectForm>) => {
-    setWritten((w) => ({ ...w, ...patch }));
+    const next = { ...written, ...patch };
+    setWritten(next);
+    keepForm(next);
     // The folder already there depends on both.
     const wrong = taken && ("name" in patch || "folder" in patch) ? ["name"] : [];
     if (wrong.length > 0) setTaken("");
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([key]) => !(key in patch) && !wrong.includes(key))));
   };
   const go = (values: NewProjectForm) => {
+    keepForm(null);
     prepare(values);
     toSteps();
   };
@@ -109,13 +98,10 @@ export function useNewProject({ open, title, toSteps }: { open: boolean; title: 
     }
     const kind = state === "registered" ? "registered" : repo === "inside" || repo === "noGit" ? repo : null;
     if (!kind) return go(form);
-    title.current?.focus();
     setFound({ kind, id, root, form });
   };
   const back = () => {
     const kind = found?.kind;
-    // The button with the focus goes: from the title, or the Dialog would take the focus for itself after the field has it.
-    title.current?.focus();
     setFound(null);
     focusField(kind === "inside" ? "folder" : "name");
   };
@@ -127,7 +113,7 @@ export function useNewProject({ open, title, toSteps }: { open: boolean; title: 
 }
 type State = ReturnType<typeof useNewProject>;
 
-/** The title and the text of the Dialog on a step of its own; `name`, the project's in the registry. */
+/** The title and the text of a step of its own; `name`, the project's in the registry. */
 export function foundTexts({ kind }: Found, name: string): { title: string; text: string } {
   const s = t.newProject;
   if (kind === "registered") return { title: t.addProject.existsTitle, text: t.addProject.existsText(name) };
@@ -232,8 +218,8 @@ function GitHubFields({ state }: { state: State }) {
   );
 }
 
-/** The form with its buttons. `asExisting`: the folder written here, in the other tab. */
-export function NewProjectFields({ state, offline, onCancel, asExisting }: { state: State; offline: boolean; onCancel: () => void; asExisting: (root: string) => void }) {
+/** The form with its button. `asExisting`: the folder written here, in the other tab. */
+export function NewProjectFields({ state, offline, asExisting }: { state: State; offline: boolean; asExisting: (root: string) => void }) {
   const s = t.newProject;
   const { form, set, taken, problem, busy } = state;
   const lang = fieldId("lang");
@@ -289,15 +275,10 @@ export function NewProjectFields({ state, offline, onCancel, asExisting }: { sta
       <p role="status" className="sr-only">
         {busy ? s.checking : ""}
       </p>
-      <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>
-          {t.addProject.cancel}
-        </Button>
-        <Button type="submit" focusableWhenDisabled disabled={busy || offline} className={OFF}>
-          {busy && <Spinner aria-hidden />}
-          {busy ? s.checking : s.go}
-        </Button>
-      </DialogFooter>
+      <Button type="submit" focusableWhenDisabled disabled={busy || offline} className={cn(OFF, "self-start")}>
+        {busy && <Spinner aria-hidden />}
+        {busy ? s.checking : s.go}
+      </Button>
     </form>
   );
 }
@@ -309,7 +290,7 @@ export function NewProjectFound({ state, found, onOpen }: { state: State; found:
   return (
     <>
       {kind === "registered" ? <p className="font-mono text-body-sm break-all">{root}</p> : <PathShown path={root} />}
-      <DialogFooter className="flex-wrap">
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={state.back}>
           {s.back}
         </Button>
@@ -324,7 +305,7 @@ export function NewProjectFound({ state, found, onOpen }: { state: State; found:
         ) : (
           <Button onClick={() => state.go({ ...form, github: false })}>{form.github ? s.without : s.go}</Button>
         )}
-      </DialogFooter>
+      </div>
     </>
   );
 }

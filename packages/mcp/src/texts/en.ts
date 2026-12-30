@@ -265,7 +265,7 @@ export const en: Texts = {
     global: (latest: string) => `To move to the installation that updates itself: npx -y @aigentrica/mcp@${latest} install, then restart the client.`,
     npx: (latest: string) => `To move to the global installation that updates itself: npx -y @aigentrica/mcp@${latest} install, then aigentrica-mcp migrate in the project and restart the client.`,
     source: "To update the clone: git pull, then restart the client.",
-    launcher: "The automatic update is not active: turn it back on in the panel (System › Automatic update) or with autoUpdate in ~/.aigentrica/config.json, or run aigentrica-mcp update in a terminal; the new tools appear without restarting the client.",
+    launcher: "The automatic update is not active: turn it back on in the panel (Common settings › Update) or with autoUpdate in ~/.aigentrica/config.json, or run aigentrica-mcp update in a terminal; the new tools appear without restarting the client.",
     message: (latest: string, current: string, how: string) => `AIgentrica ${latest} is out (you are using ${current}). ${how}`,
   },
 
@@ -554,7 +554,7 @@ export const en: Texts = {
     noRestart: "No newer version is installed for this panel: nothing to restart.",
     restarting: "The panel is already restarting.",
     updating: "An update is in progress: restart when it has finished.",
-    noUpdate: "This installation cannot be updated from the panel: System › Automatic update says how.",
+    noUpdate: "This installation cannot be updated from the panel: Common settings › Update says how.",
     notBuilt: "The panel page is not built: run npm run build -w @aigentrica/panel from the root of the repository.",
     unknownProject: "This project is not in the registry.",
     folderMissing: "The project's folder is no longer there.",

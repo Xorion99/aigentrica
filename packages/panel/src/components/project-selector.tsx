@@ -7,7 +7,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { ChevronsUpDownIcon, LayoutGridIcon, MessageCircleQuestionIcon, RadioIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
-import { AddProjectButton } from "@/components/add-project";
+import { AddProjectLink } from "@/components/add-project-link";
 import { usePanelContext } from "@/components/panel-context";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -153,8 +153,8 @@ export function ProjectSelector({ compact = false }: { compact?: boolean }) {
               </Autocomplete.List>
             </div>
             {/* F151-06 (A151-07): outside the listbox, reached with Tab from the filter; the filter never hides it. */}
-            <div className="border-t p-1 [&>button]:w-full [&>button]:justify-start">
-              <AddProjectButton variant="ghost" onOpen={() => setOpen(false)} />
+            <div className="border-t p-1">
+              <AddProjectLink variant="ghost" className="h-9 w-full justify-start gap-2 px-2 text-body-md font-normal" onOpen={() => setOpen(false)} />
             </div>
           </Autocomplete.Root>
         )}

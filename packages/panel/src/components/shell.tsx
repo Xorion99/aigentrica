@@ -1,10 +1,10 @@
 // The shell (F66-04, F76-02): sidebar in groups (Session, Cowork since F81, Project), collapsible to icons with
 // the name in a tooltip, with project, phase in progress, folders and connection at the bottom; a top bar with where you
-// are, search (palette), language, theme, Usage and Measurements (F145), System (F118), «Share the token totals» and attention.
+// are, search (palette), language, theme and, in a project, Usage and Measurements (F145), System (F118) and attention.
 // On the phone Usage and Measurements stay in the menu, where the sidebar opens in a Sheet and, from 360 px, the Project
 // views are also in a bar at the bottom (F118-05).
 // A banner when the session is closed (F66-UX-05).
-import { ActivityIcon, ArrowLeftIcon, BarChart3Icon, ClipboardListIcon, CloudIcon, FileTextIcon, PlayIcon, RefreshCwIcon, GaugeIcon, KanbanIcon, LayoutDashboardIcon, LayoutGridIcon, LayoutTemplateIcon, ListChecksIcon, ListTodoIcon, LoaderIcon, MessagesSquareIcon, MilestoneIcon, MoonIcon, ScaleIcon, Settings2Icon, SlidersHorizontalIcon, SquareTerminalIcon, SunIcon, TriangleAlertIcon, UsersIcon, WifiIcon, WifiOffIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, ArrowLeftIcon, BarChart3Icon, ClipboardListIcon, CloudIcon, FileTextIcon, PlayIcon, RefreshCwIcon, FolderPlusIcon, GaugeIcon, KanbanIcon, LayoutDashboardIcon, LayoutGridIcon, LayoutTemplateIcon, ListChecksIcon, ListTodoIcon, LoaderIcon, MessagesSquareIcon, MilestoneIcon, MoonIcon, ScaleIcon, Settings2Icon, SlidersHorizontalIcon, SquareTerminalIcon, SunIcon, TriangleAlertIcon, UsersIcon, WifiIcon, WifiOffIcon, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { BrandMark, Inline, Wordmark } from "@/components/common";
 import { PaletteButton } from "@/components/palette-button";
@@ -42,7 +42,7 @@ import type { GitState } from "../../../mcp/src/project.ts";
 import { usePreparation } from "@/lib/preparation";
 import { useDesignRequests, useRequestHref } from "@/components/design-request";
 import { cn } from "@/lib/utils";
-import { backProject, GROUPS, groupOf, href, PROJECT_VIEWS, studioHref, TOP_VIEWS, WORKSPACE_TABS, type View } from "@/lib/route";
+import { backProject, GROUPS, groupOf, href, PROJECT_VIEWS, studioHref, TOP_VIEWS, WORKSPACE_TABS, workspaceTab, type View, type WorkspaceTab } from "@/lib/route";
 
 const ICONS: Record<View, LucideIcon> = {
   workspace: LayoutGridIcon,
@@ -216,13 +216,13 @@ function NavItems({ views }: { views: readonly View[] }) {
   );
 }
 
-const WORKSPACE_ICONS: Record<(typeof WORKSPACE_TABS)[number], LucideIcon> = { "": LayoutGridIcon, settings: SlidersHorizontalIcon };
+const WORKSPACE_ICONS: Record<WorkspaceTab, LucideIcon> = { "": LayoutGridIcon, add: FolderPlusIcon, settings: SlidersHorizontalIcon };
 
 /** F140-06: with «All projects» the sidebar shows the Workspace's group alone (§1.4). */
 function WorkspaceNav() {
   const { route } = usePanelContext();
   const { setOpenMobile } = useSidebar();
-  const sub = (WORKSPACE_TABS as readonly string[]).includes(route.sub) ? route.sub : "";
+  const sub = workspaceTab(route.sub);
   return (
     <SidebarGroup role="group" aria-labelledby="nav-workspace">
       <h2 id="nav-workspace" className="eyebrow flex h-8 items-center px-2 text-sidebar-foreground/80 group-data-[collapsible=icon]:sr-only">
@@ -388,7 +388,7 @@ export function AppSidebar() {
         </a>
         {panel && <span className="font-mono text-mono-sm text-muted-foreground group-data-[collapsible=icon]:hidden">v{panel.version}</span>}
         {/* F147-05: restarting comes first. F150-09: then, with the launcher, only a problem of the automatic update. */}
-        {panel?.restart ? <RestartButton version={panel.restart} /> : state && <UpdateSignal />}
+        {panel && (panel.restart ? <RestartButton version={panel.restart} /> : <UpdateSignal />)}
         {panel && !panel.restart && <NewsNotice key={panel.version} version={panel.version} />}
         <div className="mt-2 group-data-[collapsible=icon]:mt-1">
           <ProjectSelector />
@@ -418,7 +418,7 @@ export function LanguageButton() {
   );
 }
 
-/** Dark ⇄ light (F76-13); «Match system» is in System. */
+/** Dark ⇄ light (F76-13); «Match system» is in «Common settings». */
 export function ThemeButton() {
   const prefs = usePrefs();
   const now = resolvedTheme(prefs.theme);
@@ -529,7 +529,7 @@ export function TopBar() {
             </>
           )}
           <li aria-current="page" className="truncate font-medium text-foreground">
-            {route.view === "workspace" ? t.ws.tabs[(WORKSPACE_TABS as readonly string[]).includes(route.sub) ? (route.sub as (typeof WORKSPACE_TABS)[number]) : ""] : t.views[route.view]}
+            {route.view === "workspace" ? t.ws.tabs[workspaceTab(route.sub)] : t.views[route.view]}
           </li>
         </ol>
       </nav>
@@ -538,9 +538,9 @@ export function TopBar() {
         <PaletteButton />
         <LanguageButton />
         <ThemeButton />
-        {/* The Workspace has its own Usage in the sidebar. */}
         {route.view !== "workspace" && TOP_VIEWS.map((view) => <ViewButton key={view} view={view} className="hidden md:inline-flex" />)}
-        <ViewButton view="system" />
+        {/* F177 (RQ6): System is one project's; without a project there is «Common settings», in the sidebar. */}
+        {project && <ViewButton view="system" />}
         {/* F168: in the Workspace each folder not registered has its questions in its card. */}
         {route.view !== "workspace" && <AttentionButton compact />}
       </div>

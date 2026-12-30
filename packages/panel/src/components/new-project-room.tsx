@@ -15,6 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { keepFolder } from "@/lib/add-draft";
 import { post } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { commandParts, previewPath, requestOf, stepsOf, type CommandKey, type NewProjectForm, type StepGroup } from "@/lib/new-project";
@@ -225,7 +226,6 @@ function Recheck({ room }: { room: Room }) {
 /** A group without commands: why, and what can be done about it. */
 function NoCommands({ group, room }: { group: number; room: Room }) {
   const s = t.steps;
-  const { openAddProject } = usePanelContext();
   const { answer, created } = room;
   if (!answer) return null;
   if (group === 0 && created) return null;
@@ -234,7 +234,7 @@ function NoCommands({ group, room }: { group: number; room: Room }) {
     return (
       <>
         <p className="text-body-sm">{s.taken}</p>
-        <Button variant="outline" size="sm" className="self-start" onClick={(e) => openAddProject(e.currentTarget, answer.root)}>
+        <Button variant="outline" size="sm" className="self-start" onClick={() => (keepFolder(answer.root), navigate(href("workspace", "add", { tab: "existing" })))}>
           {s.addExisting}
         </Button>
       </>

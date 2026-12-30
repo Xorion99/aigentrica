@@ -216,20 +216,19 @@ export const en = {
     label: (v: string) => `Update to v${v}`,
     title: (v: string) => `AIgentrica v${v} is out`,
     install:
-      "This installation does not update by itself. Run this command in a terminal: AIgentrica is registered once for your user and from then on updates by itself. Then restart Claude Code; if a project still has its own installation, System › Migration shows it.",
+      "This installation does not update by itself. Run this command in a terminal: AIgentrica is registered once for your user and from then on updates by itself. Then restart Claude Code; if a project still has its own installation, Common settings › Migration shows it.",
     source: "AIgentrica runs from a clone of the repository: update the clone and build it again, then restart Claude Code.",
     problem: "Update to check",
     notice: "AIgentrica now updates by itself, after checking each new version.",
-    noticeLink: "Settings in System",
+    noticeLink: "Common settings",
     noticeClose: "Close the notice",
-    problemHint: "Something stopped the automatic update: see System › Automatic update.",
+    problemHint: "Something stopped the automatic update: see Common settings › Update.",
     copy: "Copy the command",
     copied: "Command copied",
     scopes: { user: "user", project: "project", local: "local" },
   },
-  /** F150-09: System › «Automatic update», from ~/.aigentrica/update.json and config.json. */
+  /** F150-09: «Common settings» › Update, from ~/.aigentrica/update.json and config.json. */
   auto: {
-    head: "Automatic update",
     hint: (hours: number) => `AIgentrica updates by itself at least ${hours} hours after a version is released, and only if the version passes the checks.`,
     noLauncher: "This installation does not update by itself: run this command in a terminal to move to the one that does.",
     oldNpm: (npm: string) => `This Node has npm ${npm}: to update by itself AIgentrica needs npm 11.12, that is Node 24.15 or newer. To update by hand run this command in a terminal, then restart Claude Code:`,
@@ -285,8 +284,8 @@ export const en = {
       unsaved: "To use it, restart the panel. First save your changes or send your half-written answers: the restart loses them.",
       restartNow: "Restart now",
       until: (v: string) => `Until then the panel stays on ${v}.`,
-      elsewhere: (v: string) => `AIgentrica ${v} is installed. Restart whenever you want from System.`,
-      openSystem: "Open System",
+      elsewhere: (v: string) => `AIgentrica ${v} is installed. Restart whenever you want from Common settings.`,
+      openSettings: "Open Common settings",
       offline: "The npm registry does not answer. Check the connection and try again.",
       failedChecks: (v: string, kept: string) => `${v} did not pass the checks and was not installed. You stay on ${kept} and have nothing to do.`,
       failed: (kept: string) => `Installation failed: you stay on ${kept}. Try again; if it happens again, run aigentrica-mcp doctor in a terminal.`,
@@ -295,7 +294,7 @@ export const en = {
       refused: (reason: string) => `The update did not start: ${reason}`,
     },
   },
-  /** F167-12: System › «What's new», from the package's changelog, and the sidebar's notice after an update. */
+  /** F167-12: «Common settings» › Update, «What's new», from the package's changelog, and the sidebar's notice after an update. */
   news: {
     head: "What's new",
     hint: "What changed in each version of AIgentrica. The text is in the installed package, so you can read it offline.",
@@ -312,7 +311,6 @@ export const en = {
   /** F166-07: System › «This project's settings» (docs/f166-design.md §2, §5), with the project's Stitch key. */
   projectSettings: {
     title: "This project's settings",
-    titleOf: (project: string) => `${project}'s settings`,
     text: (project: string) => `They apply only to ${project}, from the next Claude Code session in its folder. They stay on this computer: the project's files are written only if you add the subagents.`,
     common: "Common settings",
     unregistered: "This project is not registered: to give it settings of its own, register it from “All projects” or with `aigentrica-mcp projects add`.",
@@ -408,12 +406,12 @@ export const en = {
   views: { workspace: "Workspace", overview: "Operations", activity: "Activity", agents: "Agents", conversation: "Conversation", decisions: "Decisions", plan: "Plan", roadmap: "Roadmap", backlog: "Backlog", kanban: "Kanban", findings: "Findings", prototypes: "Design Studio", devroom: "Dev Room", quality: "Measurements", usage: "Usage", system: "System" },
   intro: {
     devroom: "Your computer's shell in a project's folder.",
-    workspace: "One card per project, each with its own data. Open one to work on it.",
+    workspace: "Your projects on this computer.",
     overview: "Who is working, what is waiting for you, what is wrong.",
     activity: "Calls, reports and questions: of the project's live sessions and, in Earlier sessions, of the ones already closed.",
     conversation: "The session as a conversation: tasks, reports, questions and answers, by channel.",
     decisions: "The project's decisions with their status, the proposals to decide and your answers.",
-    system: "This project's settings, this browser's preferences and the state of the panel.",
+    system: "They apply to this project only. Those of every project are in Common settings.",
     agents: "Who worked, on what, with which outcome.",
     plan: "Where the project stands.",
     roadmap: "Every phase of the plan, with its progress.",
@@ -426,7 +424,7 @@ export const en = {
   },
   /** F140-06: the single panel's projects, selector and Workspace (texts reviewed by AIWDA-10). */
   ws: {
-    tabs: { "": "Overview", settings: "Common settings" },
+    tabs: { "": "Overview", add: "Add project", settings: "Common settings" },
     allProjects: "All projects",
     chooseProject: "Choose project",
     // F148-02 (#147): the sidebar's Workspace item, inside the Workspace.
@@ -445,9 +443,8 @@ export const en = {
     notRegistered: "Not registered",
     unknown: "This project is no longer in the registry.",
     unknownHelp: "It may have been removed from the registry, or the link is old. Choose a project below or from the selector.",
-    empty: "No project registered",
-    emptyHelp: "Add a project's folder, here or from a terminal. A session opened in a new folder also offers to add it.",
-    addCommand: "aigentrica-mcp projects add <folder>",
+    empty: "There are no projects yet",
+    emptyHelp: "Start from a folder you already have or from a new project.",
     add: "Add to the registry",
     addTitle: "Add this folder to the registry?",
     addText: "The panel will read the plan, the findings and the usage of this folder. Its questions are already shown.",
@@ -468,9 +465,6 @@ export const en = {
     questions: (n: number) => `${n} ${plural(n, "question", "questions")}`,
     sessions: (n: number) => `${n} live ${plural(n, "session", "sessions")}`,
     footer: (projects: number) => `${projects} ${plural(projects, "project", "projects")}`,
-    /** F168 (R67), in System: what is the same in every project and what is only of the open one. */
-    shared: "These apply to the whole panel: language, theme, column widths, notifications and updates.",
-    own: (project: string) => `Only for ${project}: project settings, GitHub and client.`,
     twice: (name: string) => `“${name}” is registered twice`,
     twiceText: (plan: string, code: string) => `The plan is in \`${plan}\` and the code in \`${code}\`. Questions and agents are split between the two. Keep the plan and remove the code from the registry: no files are touched.`,
     copyRemove: "the command that removes the code from the registry",
@@ -522,10 +516,11 @@ export const en = {
     left: "Files still missing",
   },
   settings: {
-    intro: "They apply to all your projects and stay on this computer.",
+    intro: "They apply to every project. Those of a single project are in its System.",
+    sectionNav: "Sections of the settings",
     form: CONFIG_FORM.en,
     commonRules: COMMON_RULES.en,
-    sections: { config: "AIgentrica", projects: "New projects", rules: "Working rules" },
+    sections: { browser: "This browser", update: "Update", panel: "Panel", config: "AIgentrica", projects: "New projects", rules: "Working rules" },
     on: "On",
     off: "Off",
     groups: { agents: "Language and agents", updates: "Updates", panel: "Panel and history" },
@@ -542,7 +537,6 @@ export const en = {
     fixed: (option: string) => `Set by \`${option}\` in AIgentrica's command in Claude Code. To change it here, remove the option and open a new session.`,
     limits: "This shows the options of the command registered in Claude Code for your user. Those of a single project or of other programs take precedence and do not appear.",
     checkOff: "To use it, turn on «New version notice».",
-    system: "Update status in System",
     panelOff: "From the next sessions this page will not open by itself and questions will arrive in the chat. To reopen it, use the icon or `aigentrica-mcp panel`.",
     historyGoesOn: "The history goes on: agent calls and reports are still saved on this computer. To stop saving them, turn off «Session history».",
     historyStaysOff: "The history stays off.",
@@ -1104,7 +1098,6 @@ export const en = {
   openView: (view: string) => `Open in ${view}`,
 
   // System (F76-09)
-  prefsHead: "Preferences",
   prefsHint: "Saved in this browser only: nothing is written on the server.",
   langNote: "Changes the panel's texts. Reports, plan and findings stay in the language they are written in.",
   collapsed: "Collapsed sidebar",
@@ -1112,8 +1105,8 @@ export const en = {
   reduceMotion: "Reduce motion",
   reduceMotionHint: "Turns off transitions. Already off if the system asks for it.",
   statusHead: "Status",
-  address: "Address",
-  openHead: "Opening the panel",
+  /** F177: `day`, only if it is not today's. */
+  panelOn: (at: string, day: string, host: string) => `On since ${at}${day && ` (${day})`} at ${host}.`,
   iconLabel: "Icon",
   iconText: "Run this command once: it creates an icon that starts the panel and opens it, even with Claude Code closed.",
   iconMac:
@@ -1551,6 +1544,7 @@ export const en = {
     newTab: "New project",
     button: "Add project",
     title: "Add project",
+    intro: "Bring a folder you already have into the panel, or prepare a new project.",
     text: "The panel will read the plan, the findings and the usage of this folder. It changes nothing inside it.",
     label: "Folder path",
     hint: "Windows: Shift + right-click the folder › Copy as path. Mac: Option + right-click › Copy as Pathname.",
@@ -1566,7 +1560,6 @@ export const en = {
     existsTitle: "This project is already here",
     existsText: (name: string) => `It is in the registry as ${name}.`,
     open: "Open the project",
-    cancel: "Cancel",
     empty: "Type or paste the folder path.",
     noAnswer: "The panel is not responding. Nothing was added: try again.",
   },

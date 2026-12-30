@@ -276,7 +276,7 @@ export const it = {
     global: (latest: string) => `Per passare all'installazione che si aggiorna da sola: npx -y @aigentrica/mcp@${latest} install, poi riavvia il client.`,
     npx: (latest: string) => `Per passare all'installazione globale che si aggiorna da sola: npx -y @aigentrica/mcp@${latest} install, poi aigentrica-mcp migrate nel progetto e riavvia il client.`,
     source: "Per aggiornare il clone: git pull, poi riavvia il client.",
-    launcher: "L'aggiornamento automatico non è attivo: riaccendilo nel pannello (Sistema › Aggiornamento automatico) o con autoUpdate in ~/.aigentrica/config.json, oppure esegui aigentrica-mcp update in un terminale; gli strumenti nuovi compaiono senza riavviare il client.",
+    launcher: "L'aggiornamento automatico non è attivo: riaccendilo nel pannello (Impostazioni comuni › Aggiornamento) o con autoUpdate in ~/.aigentrica/config.json, oppure esegui aigentrica-mcp update in un terminale; gli strumenti nuovi compaiono senza riavviare il client.",
     message: (latest: string, current: string, how: string) => `È uscita la versione ${latest} di AIgentrica (in uso la ${current}). ${how}`,
   },
 
@@ -571,7 +571,7 @@ export const it = {
     noRestart: "Per questo pannello non è installata una versione più nuova: niente da riavviare.",
     restarting: "Il pannello si sta già riavviando.",
     updating: "C'è un aggiornamento in corso: riavvia quando ha finito.",
-    noUpdate: "Questa installazione non si aggiorna dal pannello: Sistema › Aggiornamento automatico dice come fare.",
+    noUpdate: "Questa installazione non si aggiorna dal pannello: Impostazioni comuni › Aggiornamento dice come fare.",
     notBuilt: "La pagina del pannello non è costruita: esegui npm run build -w @aigentrica/panel dalla radice del repository.",
     unknownProject: "Questo progetto non è nel registro.",
     folderMissing: "La cartella del progetto non c'è più.",
