@@ -393,7 +393,7 @@ function remind<T extends ToolResult>(result: T, ...extra: (string | undefined)[
   // F122-05: the last page was closed: once per session, the command to reopen it; the browser does not reopen.
   if (!closedNoticed && panel?.closedAfterViewing()) {
     closedNoticed = true;
-    notes.push(T.server.panelClosed);
+    notes.push(isCodex() ? T.server.codexPanelClosed : T.server.panelClosed);
   }
   const mismatch = otherNoticed ? null : panelMismatch();
   if (mismatch) {

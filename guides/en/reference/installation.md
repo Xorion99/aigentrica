@@ -41,7 +41,11 @@ With Codex CLI on your PATH, run `aigentrica-mcp install --client codex` from a 
 node packages/mcp/src/server.ts install --client codex
 ```
 
-This installs the matching published server in `~/.local/share/aigentrica-codex/<version>` and registers it in the current Codex profile. It leaves Claude Code alone. You can append `--lang it` or `--agents aisa`. The panel, history, update checks and automatic updates stay off.
+This installs the matching published server in `~/.local/share/aigentrica-codex/<version>` and registers it in the current Codex profile. It leaves Claude Code alone. You can append `--lang it` or `--agents aisa`. By default the panel, history and updates are off. Choose these options when registering the server:
+
+- `--panel` opens the local panel on first use. Try `ask_user` for a decision, `ask_user_design` for a screen review and `open_panel` to reopen the page. A timeout leaves the decision open. If Codex stops waiting too soon, set `tool_timeout_sec = 1800` under `[mcp_servers.aigentrica]` in the Codex profile's `config.toml` and restart Codex.
+- Add `--use-history` to `--panel` to allow local recording of tasks, reports and answers under the existing AIgentrica history settings. Without it, questions still work and reports are not saved.
+- `--use-launcher` uses an existing AIgentrica launcher instead of installing an isolated copy. The server version and update policy are shared with other clients using that launcher. Check that the active version supports Codex. The command stops if the launcher is unavailable. Use `--no-auto-update` for notices only or `--no-update-check` to disable both checks and updates for this registration. Neither option freezes the version used by other clients.
 
 Open a new Codex session and check `/mcp`. Running the same command again keeps the registration. If the entry differs, inspect it with `codex mcp get aigentrica`. Save any custom settings before removing it with `codex mcp remove aigentrica`. Removal leaves the files on disk. To change versions or options, register again after removal.
 

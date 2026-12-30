@@ -41,7 +41,11 @@ Con Codex CLI nel PATH, esegui `aigentrica-mcp install --client codex` da una ve
 node packages/mcp/src/server.ts install --client codex
 ```
 
-Il comando installa la versione corrispondente del server pubblicata su npm in `~/.local/share/aigentrica-codex/<version>` e la registra nel profilo Codex corrente. Lascia intatto Claude Code. Puoi aggiungere `--lang it` o `--agents aisa`. Pannello, cronologia, controllo degli aggiornamenti e aggiornamenti automatici restano disattivati.
+Il comando installa la versione corrispondente del server pubblicata su npm in `~/.local/share/aigentrica-codex/<version>` e la registra nel profilo Codex corrente. Lascia intatto Claude Code. Puoi aggiungere `--lang it` o `--agents aisa`. Per impostazione predefinita pannello, cronologia e aggiornamenti sono disattivati. Scegli queste opzioni alla registrazione:
+
+- `--panel` apre il pannello locale al primo uso. Prova `ask_user` per una decisione, `ask_user_design` per rivedere una schermata e `open_panel` per riaprire la pagina. Se scade il tempo, la decisione resta aperta. Se Codex interrompe troppo presto l’attesa, imposta `tool_timeout_sec = 1800` sotto `[mcp_servers.aigentrica]` nel file `config.toml` del profilo Codex e riavvia Codex.
+- Aggiungi `--use-history` a `--panel` per consentire il salvataggio locale di attività, report e risposte secondo le impostazioni della cronologia di AIgentrica. Senza questa opzione le domande funzionano e i report non vengono salvati.
+- `--use-launcher` usa un launcher AIgentrica già presente al posto della copia isolata. La versione e le regole di aggiornamento sono condivise con gli altri client che usano quel launcher. Verifica che la versione attiva supporti Codex. Se manca il launcher, il comando si ferma. Usa `--no-auto-update` per i soli avvisi o `--no-update-check` per disattivare sia il controllo sia gli aggiornamenti per questa registrazione. Gli altri client possono comunque aggiornare la versione condivisa.
 
 Apri una nuova sessione di Codex e controlla `/mcp`. Ripetendo lo stesso comando conservi la registrazione. Se la voce è diversa, controllala con `codex mcp get aigentrica`. Salva le eventuali personalizzazioni prima di rimuoverla con `codex mcp remove aigentrica`. I file restano sul disco. Per cambiare versione o opzioni, ripeti la registrazione dopo la rimozione.
 

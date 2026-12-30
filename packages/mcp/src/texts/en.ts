@@ -44,6 +44,7 @@ export const en: Texts = {
     },
     historyNews:
       "AIgentrica news to tell the user, once: agent calls and reports can now be saved with the panel off too, only on this computer and for 90 days at most. Nothing has been saved so far while the panel was off, and it stays that way until the user runs `aigentrica-mcp history --on`. Do not run it yourself.",
+    codexPanelClosed: "The panel was closed. To reopen it, call open_panel in Codex.",
     panelClosed:
       "Notice for the user, to pass on once: the panel page was closed (the panel stays on). To reopen it without asking Claude: `!aigentrica-mcp panel` in Claude Code, or `aigentrica-mcp panel` from the project's terminal.",
     configClosed: "The user closed the configuration form: nothing changes.",
@@ -78,7 +79,7 @@ export const en: Texts = {
       "Planning is a session of its own: only plan/, user confirmation, then suggest /clear without developing. One phase per session; at its close suggest /clear. " + RESUME +
       // F39-04: what leaves the computer, for those working under a «nothing leaves» rule.
       " Data stays on the computer: nothing is sent to AIgentrica. The only outbound requests are, if on, the automatic update (check and download of the package from the npm registry, public keys from Sigstore) and, only for a project registered with projects github and with the token saved, reads of its state from the GitHub API (check, doctor and the panel) and, with the write token saved, the writes on its state repository that the user approves in the panel's page; and «Update plan/», a git pull from the project's own remote that the user confirms in the panel's page. " + TOKEN_RULE +
-      (o.panel === "on"
+      (o.panel === "on" && o.codex ? " The local panel is on. Use ask_user for user decisions and ask_user_design for screen reviews. Wait for the answer. If the tool times out, obtain explicit confirmation before proceeding. Reopen the panel with open_panel." : o.panel === "on"
         ? " The local panel is on: for choices that belong to the user use ask_user, which shows the question in the page, and to approve the design ask_user_design; open_panel gives the page URL. The panel shows the agents loaded with agent, in order; Claude Code subagents only in a separate section."
         : o.panel === "off"
           ? " The panel is off by the user's choice: for choices that belong to the user ask the question yourself in the chat, with the client's choice menu if it has one (AskUserQuestion in Claude Code), otherwise with numbered options, and wait for the answer."
@@ -375,7 +376,8 @@ export const en: Texts = {
   },
 
   setup: {
-    codexUsage: "Use install --client codex with --lang, --agents or the default --no-panel, --no-history, --no-update-check and --no-auto-update options only.",
+    codexUsage: "Use install --client codex with --lang, --agents, --panel or --use-launcher. Use --use-history only with --panel and without --no-history.",
+    codexLauncher: "No active AIgentrica launcher. Omit --use-launcher for an isolated installation.",
     codexMissing: "Install Codex CLI and check that codex is on PATH.",
     codexList: "Cannot read the server list. Check codex mcp list --json.",
     codexConflict: "Existing entry kept. Check codex mcp get aigentrica before changing it.",

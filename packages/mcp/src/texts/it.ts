@@ -55,6 +55,7 @@ export const it = {
     },
     historyNews:
       "Novità di AIgentrica da dire all'utente, una volta sola: ora chiamate agli agenti e resoconti si possono salvare anche con il pannello spento, solo su questo computer e per 90 giorni al massimo. Finora non è stato salvato niente e resta così, finché l'utente non esegue `aigentrica-mcp history --on`. Non eseguirlo tu.",
+    codexPanelClosed: "Il pannello è stato chiuso. Per riaprirlo chiama open_panel in Codex.",
     panelClosed:
       "Avviso per l'utente, da riferire una volta: la pagina del pannello è stata chiusa (il pannello resta acceso). Per riaprirla senza chiedere a Claude: `!aigentrica-mcp panel` in Claude Code, o `aigentrica-mcp panel` dal terminale del progetto.",
     configClosed: "L'utente ha chiuso il modulo della configurazione: non cambia nulla.",
@@ -89,7 +90,7 @@ export const it = {
       "Pianificare è una sessione a sé: solo plan/, conferma dell'utente, poi proponi /clear senza sviluppare. Una fase per sessione; alla chiusura proponi /clear. " + RESUME +
       // F39-04: cosa esce dal computer, per chi lavora con la regola «non esce niente».
       " I dati restano sul computer: ad AIgentrica non parte niente. Fuori vanno solo, se attivo, l'aggiornamento automatico (controllo e scaricamento del pacchetto dal registro npm, chiavi pubbliche da Sigstore) e, solo per un progetto registrato con projects github e con il token salvato, letture dello stato dall'API di GitHub (check, doctor e pannello) e, con il token di scrittura salvato, le scritture sul suo repository dello stato che l'utente approva nella pagina del pannello; e «Aggiorna plan/», un git pull dal remoto del progetto che l'utente conferma nella pagina del pannello. " + TOKEN_RULE +
-      (o.panel === "on"
+      (o.panel === "on" && o.codex ? " Il pannello locale è attivo. Usa ask_user per le decisioni e ask_user_design per rivedere le schermate. Aspetta la risposta. Se scade il tempo, chiedi conferma esplicita prima di procedere. Riapri il pannello con open_panel." : o.panel === "on"
         ? " Il pannello locale è attivo: per le scelte che spettano all'utente usa ask_user, che mostra la domanda nella pagina, e per approvare il design ask_user_design; open_panel dà l'URL della pagina. Il pannello mostra in ordine gli agenti caricati con agent; i subagent di Claude Code solo in una sezione a parte."
         : o.panel === "off"
           ? " Il pannello è spento per scelta dell'utente: per le scelte che spettano all'utente fai tu la domanda in chat, con il menu delle scelte del client, se c'è (in Claude Code AskUserQuestion), altrimenti con le opzioni numerate, e aspetta la risposta."
@@ -386,7 +387,8 @@ export const it = {
   },
 
   setup: {
-    codexUsage: "Usa install --client codex solo con --lang, --agents o le opzioni predefinite --no-panel, --no-history, --no-update-check e --no-auto-update.",
+    codexUsage: "Usa install --client codex con --lang, --agents, --panel o --use-launcher. Usa --use-history solo con --panel e senza --no-history.",
+    codexLauncher: "Nessun launcher AIgentrica attivo. Ometti --use-launcher per una copia isolata.",
     codexMissing: "Installa Codex CLI e verifica che codex sia nel PATH.",
     codexList: "Impossibile leggere i server. Controlla codex mcp list --json.",
     codexConflict: "Registrazione esistente conservata. Controlla codex mcp get aigentrica prima di modificarla.",

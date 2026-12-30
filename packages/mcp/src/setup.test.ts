@@ -503,7 +503,7 @@ test("Codex: stop on unavailable CLI, bad output or conflicting entry without di
 
 test("Codex: reject incompatible options before any command", async () => {
   const { deps, calls } = fake("linux");
-  for (const args of [["--client=other"], ["--client=codex", "--client=codex"], ["--client=codex", "--panel"], ["--client=codex", "--force"]]) {
+  for (const args of [["--client=other"], ["--client=codex", "--client=codex"], ["--client=codex", "--panel", "--no-panel"], ["--use-history"], ["--use-launcher"], ["--client=codex", "--use-history"], ["--client=codex", "--panel", "--use-history", "--no-history"], ["--client=codex", "--force"]]) {
     assert.equal(await runSetup("install", args, deps), 1);
   }
   assert.equal(await runSetup("add", ["--client=codex"], deps), 1);
@@ -515,5 +515,31 @@ test("Codex: report npm and registration failures without falling back to Claude
     const { deps, calls } = fake("linux", { "codex mcp list": { stdout: "[]" }, [command]: { status: 1 } });
     assert.equal(await runSetup("install", ["--client=codex"], deps), 1);
     assert.equal(calls.length, command === "npm" ? 2 : 3);
+  }
+});
+
+test("Codex: panel and session history require separate choices", async () => {
+  for (const history of [false, true]) {
+    const { deps, calls } = fake("linux", { "codex mcp list": { stdout: "[]" } });
+    deps.sharedLauncher = () => assert.fail("isolated installs never consult the shared launcher");
+    const flags = ["--client=codex", "--panel", ...(history ? ["--use-history"] : [])];
+    assert.equal(await runSetup("install", flags, deps), 0);
+    assert.deepEqual(calls.at(-1)?.slice(7), ["--panel", ...(history ? [] : ["--no-history"]), "--no-update-check", "--no-auto-update"]);
+  }
+});
+
+test("Codex: opt into an existing launcher without installing or changing it", async () => {
+  const options = ["--client=codex", "--use-launcher"];
+  const { deps, calls } = fake("linux", { "codex mcp list": { stdout: "[]" } });
+  assert.equal(await runSetup("install", options, deps), 1);
+  assert.deepEqual(calls, [["codex", "mcp", "list", "--json"]]);
+  deps.sharedLauncher = () => "/example/start.mjs";
+  for (const flags of [[], ["--no-auto-update"], ["--no-update-check", "--no-auto-update"]]) {
+    calls.length = 0;
+    assert.equal(await runSetup("install", [...options, ...flags], deps), 0);
+    assert.deepEqual(calls, [
+      ["codex", "mcp", "list", "--json"],
+      ["codex", "mcp", "add", "aigentrica", "--", process.execPath, "/example/start.mjs", "--no-panel", "--no-history", ...flags],
+    ]);
   }
 });
