@@ -12,7 +12,7 @@ import type { App } from "@/hooks/use-app";
 import type { Resource } from "@/hooks/use-panel";
 import { withProject } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { arrowPan, CANVAS_MIN, fitScale, frameSize, GAP, LABEL, levelAbove, levelBelow, scaleOf, wheelZoom, type CompareMode, type Device, type Point, type Selection, type Size } from "@/lib/studio";
+import { arrowPan, CANVAS_MIN, fitScale, FRAME, GAP, LABEL, levelAbove, levelBelow, scaleOf, wheelZoom, type CompareMode, type Device, type Point, type Selection, type Size } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 
 /** A key the studio must leave alone: typing in a field, or a dialog open over the page (not the studio's own Sheet, F153-09). */
@@ -142,8 +142,8 @@ export function useCanvas({ device, comparison, zoom, setZoom, onHelp, top }: { 
   return { setElement, scale, percent, shift: (top - TOOLS) / 2, pan, setPan, centre, space, zoomIn, zoomOut, fit, interact, setInteract };
 }
 
-/** One frame, `full` in the full-view preview (F169): the preview of a revision at the device's real size, or why it cannot be shown (F131-UX-02). */
-export function Frame({ project, screen, name, n, device, scale, interact, label, full = false }: { project: string; screen: string; name: string; n: number; device: Device; scale: number; interact: boolean; label?: string | undefined; full?: boolean }) {
+/** One frame: the preview of a revision at the device's real size, or why it cannot be shown (F131-UX-02). */
+export function Frame({ project, screen, name, n, device, scale, interact, label }: { project: string; screen: string; name: string; n: number; device: Device; scale: number; interact: boolean; label?: string | undefined }) {
   // F140-06: the design project goes in «design=», the panel's project in «project=» (withProject).
   const src = withProject(`/design/preview?${new URLSearchParams({ design: project, screen, n: String(n) })}`);
   const [check, setCheck] = useState<"loading" | "ok" | "missing">("loading");
@@ -160,15 +160,15 @@ export function Frame({ project, screen, name, n, device, scale, interact, label
       live = false;
     };
   }, [src, attempt]);
-  const frame = frameSize(device, full);
+  const frame = FRAME[device];
   const title = t.design.previewTitle(name, n, deviceName(device));
   return (
     <figure className="relative shrink-0" style={{ width: frame.w, height: frame.h }}>
       {/* Above the frame, out of the stage's size, and the same size on screen at any zoom. */}
-      <figcaption hidden={full} className="absolute bottom-full left-0 w-full truncate text-muted-foreground" style={{ fontSize: 13 / scale, lineHeight: 1.4, paddingBottom: 6 / scale }}>
+      <figcaption className="absolute bottom-full left-0 w-full truncate text-muted-foreground" style={{ fontSize: 13 / scale, lineHeight: 1.4, paddingBottom: 6 / scale }}>
         {label ?? `${name} · ${t.design.revision(n)} · ${deviceName(device)}`}
       </figcaption>
-      <div className={cn("relative overflow-hidden border border-border bg-white shadow-xl", full && "box-content", frame.r === 0 && "border-0")} style={{ width: frame.w, height: frame.h, borderRadius: frame.r }}>
+      <div className="relative overflow-hidden border border-border bg-white shadow-xl" style={{ width: frame.w, height: frame.h, borderRadius: frame.r }}>
         {check === "missing" ? (
           <div className="flex h-full flex-col items-center justify-center gap-4 bg-card p-8 text-center" style={{ fontSize: 14 / scale }}>
             <p className="max-w-[40ch] text-foreground">{S.revisionUnreadable(n)}</p>
@@ -198,7 +198,7 @@ export function Frame({ project, screen, name, n, device, scale, interact, label
                 // A11Y-155-04: outside «Interact» the frame takes no clicks, so Tab does not enter it either.
                 tabIndex={interact ? undefined : -1}
                 onLoad={() => setLoaded(true)}
-                style={{ clipPath: `inset(0 round ${Math.max(0, frame.r - 1)}px)` }}
+                style={{ clipPath: `inset(0 round ${frame.r - 1}px)` }}
                 className="block size-full border-0"
               />
             )}

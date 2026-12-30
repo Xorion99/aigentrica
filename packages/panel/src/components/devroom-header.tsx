@@ -4,19 +4,17 @@
 import { usePanelContext } from "@/components/panel-context";
 import { AppAddress } from "@/components/studio/app-address";
 import { StudioButton } from "@/components/studio/bar";
-import { useWide } from "@/components/studio/columns";
 import { LastViewButton } from "@/components/studio/last-view-button";
 import { useApp } from "@/hooks/use-app";
 
 export function DevRoomHeader() {
   const { project } = usePanelContext();
   const app = useApp(project);
-  const isWide = useWide();
   return (
     <>
       <AppAddress key={project} app={app} />
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        {isWide && <LastViewButton />}
+        <LastViewButton />
         <StudioButton />
       </div>
     </>

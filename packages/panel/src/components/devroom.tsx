@@ -62,7 +62,7 @@ export function StudioSheet() {
         {open && (
           <>
             <Prototypes key={route.params.get("design") ?? ""} onClose={close} />
-            <SheetHandle edge="left" label={t.devroom.closeStudio} onClose={close} />
+            <SheetHandle label={t.devroom.closeStudio} onClose={close} />
           </>
         )}
       </SheetContent>

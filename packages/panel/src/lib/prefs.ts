@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { currentLang, setLang, type Lang } from "@/lib/i18n";
 import type { AppAddress } from "../../../mcp/src/app-frame.ts";
-import { savedApps } from "@/lib/app";
+import { savedApps, savedViews, type LastView } from "@/lib/app";
 import { NO_WIDTHS, studioWidths, type ColumnWidths, type StudioView } from "@/lib/studio";
 
 export type Theme = "dark" | "light" | "system";
@@ -31,6 +31,8 @@ export interface Prefs {
   termMax: boolean;
   /** F154-04: where each project's app runs, by project id; only here, never read from the project's files (SEC-154-01). */
   apps: Record<string, AppAddress>;
+  /** F177 (RQ9): what the Design Studio last showed, by project id. */
+  lastViews: Record<string, LastView>;
 }
 
 const KEY = "aigentrica.panel.prefs";
@@ -54,9 +56,10 @@ function read(): Omit<Prefs, "lang"> {
       termHeight: width(raw.termHeight),
       termMax: raw.termMax === true,
       apps: savedApps(raw.apps, PANEL_PORT),
+      lastViews: savedViews(raw.lastViews),
     };
   } catch {
-    return { theme: "system", collapsed: false, devroomSidebar: false, reduceMotion: false, closedGroups: [], studioWidths: NO_WIDTHS, keptLinks: [], screenReader: false, termWarned: false, termHeight: null, termMax: false, apps: {} };
+    return { theme: "system", collapsed: false, devroomSidebar: false, reduceMotion: false, closedGroups: [], studioWidths: NO_WIDTHS, keptLinks: [], screenReader: false, termWarned: false, termHeight: null, termMax: false, apps: {}, lastViews: {} };
   }
 }
 

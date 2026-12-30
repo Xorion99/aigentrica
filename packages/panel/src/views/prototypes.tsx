@@ -14,7 +14,7 @@ import type { DesignView } from "../../../mcp/src/design.ts";
 import { usePanelContext } from "@/components/panel-context";
 import { AppNote } from "@/components/studio/app";
 import { blockedText, CanvasTools, StudioBar } from "@/components/studio/bar";
-import { StudioCanvas, useCanvas } from "@/components/studio/canvas";
+import { StudioCanvas, useCanvas, type Canvas } from "@/components/studio/canvas";
 import { StudioColumns, useWide } from "@/components/studio/columns";
 import { missingText, S } from "@/components/studio/common";
 import { Inspector } from "@/components/studio/inspector";
@@ -25,8 +25,9 @@ import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { useApp } from "@/hooks/use-app";
 import { useDesigns } from "@/hooks/use-designs";
-import { chooseCanvas, deviceChange, modeChange, type CanvasMode } from "@/lib/app";
+import { chooseCanvas, deviceChange, lastView, modeChange, viewGone, type CanvasChoice, type CanvasMode, type LastView } from "@/lib/app";
 import { t } from "@/lib/i18n";
+import { currentPrefs, setPrefs } from "@/lib/prefs";
 import { navigate, studioLink } from "@/lib/route";
 import { hold, select, type Column, type CompareMode, type Device, type Held, type Selection, type Version } from "@/lib/studio";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,7 @@ export function useSelection(list: DesignView[], params: Record<string, string>)
 }
 
 /** A polite status: the new revision is announced, the one in view stays until «Show». */
-function NewRevision({ notice, below, onShow, onClose }: { notice: { name: string; n: number } | null; below: boolean; onShow: (n: number) => void; onClose: () => void }) {
+export function NewRevision({ notice, below, onShow, onClose }: { notice: { name: string; n: number } | null; below: boolean; onShow: (n: number) => void; onClose: () => void }) {
   return (
     <div role="status" className={cn("pointer-events-none absolute inset-x-0 z-20 flex justify-center px-3", below ? "top-13" : "top-3")}>
       {notice && (
@@ -85,6 +86,46 @@ export function useCanvasChoice(params: Record<string, string>, selection: Selec
   };
 }
 
+/**
+ * The device and the view, chosen from a bar: what the canvas takes for them, or why they cannot be shown (`hint`). The same in
+ * the studio, where `go` writes the address, and in the last view (F177, RQ9).
+ */
+export function useCanvasCommands({ choice, selection, canvas, go }: { choice: CanvasChoice; selection: Selection; canvas: Canvas; go: (changes: Record<string, string>) => void }) {
+  const [hint, setHint] = useState("");
+  const apply = (changes: Record<string, string> | null, why: string) => {
+    setHint(changes ? "" : why);
+    if (!changes) return;
+    canvas.centre();
+    go(changes);
+  };
+  const { version } = selection;
+  return {
+    hint,
+    clearHint: () => setHint(""),
+    chooseDevice: (d: Device) => apply(deviceChange(choice.shows, selection, d), missingText(version?.group, d)),
+    chooseMode: (next: CanvasMode) => apply(choice.blocked[next] ? null : modeChange(next, choice, version), blockedText(choice)),
+  };
+}
+
+/** On touch there is no hover: below 1024 px the reason of a missing device or view is text under the bar. */
+export function CanvasHint({ text }: { text: string }) {
+  return (
+    <p role="status" className="border-b bg-sidebar px-3 py-1.5 text-body-sm text-muted-foreground empty:hidden">
+      {text}
+    </p>
+  );
+}
+
+/** F177 (RQ9): what the canvas shows is this project's last view, in this browser. */
+export function useRemember(view: LastView | null) {
+  const { project } = usePanelContext();
+  const seen = view && JSON.stringify(view);
+  useEffect(() => {
+    const { lastViews } = currentPrefs();
+    if (seen && seen !== JSON.stringify(lastViews[project])) setPrefs({ lastViews: { ...lastViews, [project]: JSON.parse(seen) as LastView } });
+  }, [project, seen]);
+}
+
 /** The window's title at full window, with the questions waiting. */
 function useStudioTitle() {
   const { panel } = usePanelContext();
@@ -116,12 +157,12 @@ export function Prototypes({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<CompareMode>("side");
   const [sheet, setSheet] = useState<Column | null>(null);
   const [help, setHelp] = useState(false);
-  // Why the device or the view just asked for cannot be shown.
-  const [hint, setHint] = useState("");
   const setZoom = useCallback((percent: number | null) => replace({ zoom: percent === null ? "" : String(Math.round(percent)) }), [replace]);
 
   const { choice, shows, device, app, comparison } = useCanvasChoice(params, selection, designs.data && list.length);
   const canvas = useCanvas({ device, comparison: comparison(mode), zoom: params.zoom, setZoom, onHelp: () => setHelp(true), top: isWide ? 0 : SIDE_BUTTONS });
+  const { hint, clearHint, chooseDevice, chooseMode } = useCanvasCommands({ choice, selection, canvas, go });
+  useRemember(designs.data && !viewGone(selection, params.design) ? lastView(selection, choice, app.address !== undefined) : null);
 
   // A selection no longer valid (after a refresh) moves to the project's first, with a notice (F131-01 flows).
   useEffect(() => {
@@ -138,34 +179,15 @@ export function Prototypes({ onClose }: { onClose: () => void }) {
   /** A screen of Layers: beside the app if that is the view, else on its own. */
   const choose = (v: Pick<Version, "id" | "device">) => {
     setSheet(null);
-    setHint("");
+    clearHint();
     if (v.device !== device) canvas.centre();
     go({ screen: v.id, device: v.device, rev: "", compare: "", canvas: shows === "compare" ? "compare" : "" });
-  };
-  const chooseDevice = (d: Device) => {
-    const changes = deviceChange(shows, selection, d);
-    setHint(changes ? "" : missingText(version?.group, d));
-    if (!changes) return;
-    canvas.centre();
-    go(changes);
-  };
-  const chooseMode = (next: CanvasMode) => {
-    const blocked = choice.blocked[next];
-    setHint(blocked ? blockedText(choice) : "");
-    if (blocked) return;
-    canvas.centre();
-    go(modeChange(next, choice, version));
   };
 
   return (
     <div data-studio className="flex h-full w-full flex-col overflow-hidden bg-background">
       <StudioBar onClose={onClose} view={view} version={version} designs={designs} isWide={isWide} app={app} mode={shows} choice={choice} onDevice={chooseDevice} onMode={chooseMode} requests={requests} />
-      {/* On touch there is no hover: below 1024 px the reason of a missing device or view is text under the bar. */}
-      {!isWide && hint && (
-        <p role="status" className="border-b bg-sidebar px-3 py-1.5 text-body-sm text-muted-foreground">
-          {hint}
-        </p>
-      )}
+      {!isWide && <CanvasHint text={hint} />}
       <StudioColumns
         isWide={isWide}
         sheet={sheet}

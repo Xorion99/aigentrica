@@ -98,7 +98,7 @@ test("The Design Studio opens over the Dev Room; the old #/prototypes addresses 
   setProject("");
 });
 
-test("The full-view preview is in the address, keeps the selection and is never open with the studio (F169, R59)", () => {
+test("The last view is in the address, leaves the studio's selection there and is never open with the studio (F169, F177)", () => {
   setProject("a1b2");
   const open = previewHref(parseHash("#/devroom?project=a1b2&studio=1&design=catalogo&device=mobile"));
   assert.equal(open, "#/devroom?project=a1b2&design=catalogo&device=mobile&preview=1");

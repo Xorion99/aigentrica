@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent a
 import { CopyButton } from "@/components/common";
 import { DevRoomAnnouncer, DevRoomStrip, StudioSheet } from "@/components/devroom";
 import { DevRoomColumn } from "@/components/devroom-tabs";
-import { PreviewSheet } from "@/components/studio/preview";
+import { LastViewSheet } from "@/components/studio/last-view";
 import { usePanelContext } from "@/components/panel-context";
 import { ResumeNewProject } from "@/components/resume-new-project";
 import { useWide } from "@/components/studio/columns";
@@ -1022,7 +1022,7 @@ export function DevRoom() {
         {isWide && <DevRoomColumn />}
       </div>
       <StudioSheet />
-      {isWide && <PreviewSheet />}
+      <LastViewSheet />
     </>
   );
 }

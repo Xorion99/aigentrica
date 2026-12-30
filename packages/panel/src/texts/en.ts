@@ -60,17 +60,19 @@ export const en = {
   /** F154-04: the project's app in the Dev Room (texts of f154-design.md §7, AIWDA-10). */
   app: {
     lastView: "See the last view",
-    previewName: "Full-view preview",
-    closePreview: "Close the preview",
-    previewArea: "Preview area",
-    seen: "What you see",
+    last: {
+      title: "Last view",
+      openIn: "Open in Design Studio",
+      open: "Open Design Studio",
+      never: ["You have not looked at a screen yet", "The last screen you open in Design Studio comes back here, with its device."],
+      gone: ["The last screen is gone", "It was removed from the project. Choose another one in Design Studio."],
+    },
     change: "Change",
     field: "Port or address",
     example: "3000 or localhost:5173",
     connect: "Connect",
     disconnect: "Disconnect",
     recheck: "Check again",
-    reload: "Reload",
     openBrowser: "Open in the browser",
     newTab: "(opens in a new tab)",
     problem: {

@@ -23,8 +23,6 @@ export interface Size {
 export const DEVICES: readonly Device[] = ["mobile", "tablet", "desktop"];
 /** The frame of each device at its real size (F131-05 structure): width, height, corner radius in px. */
 export const FRAME: Record<Device, Size & { r: number }> = { mobile: { w: 390, h: 844, r: 24 }, tablet: { w: 820, h: 1180, r: 16 }, desktop: { w: 1440, h: 900, r: 8 } };
-/** The size of a frame on the page: the device's; `full` (F169, R56), the desktop takes all the room, as a browser would. */
-export const frameSize = (device: Device, full: boolean): { w: number | string; h: number | string; r: number } => (full && device === "desktop" ? { w: "100%", h: "100%", r: 0 } : FRAME[device]);
 export const TABS = ["approve", "revisions", "compare", "brief"] as const;
 type Tab = (typeof TABS)[number];
 export const LABEL = 24; // the label above a frame, in screen px

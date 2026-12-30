@@ -60,17 +60,19 @@ export const it: Texts = {
   /** F154-04: l'app del progetto nella Dev Room (testi di f154-design.md §7, AIWDA-10). */
   app: {
     lastView: "Vedi ultima vista",
-    previewName: "Anteprima a tutta vista",
-    closePreview: "Chiudi l'anteprima",
-    previewArea: "Area dell'anteprima",
-    seen: "Che cosa vedi",
+    last: {
+      title: "Ultima vista",
+      openIn: "Apri in Studio Design",
+      open: "Apri Studio Design",
+      never: ["Non hai ancora guardato una schermata", "Qui torna l'ultima schermata che apri in Studio Design, con il suo dispositivo."],
+      gone: ["L'ultima schermata non c'è più", "È stata tolta dal progetto. Scegline un'altra in Studio Design."],
+    },
     change: "Cambia",
     field: "Porta o indirizzo",
     example: "3000 o localhost:5173",
     connect: "Collega",
     disconnect: "Scollega",
     recheck: "Ricontrolla",
-    reload: "Ricarica",
     openBrowser: "Apri nel browser",
     newTab: "(si apre in una nuova scheda)",
     problem: {

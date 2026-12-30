@@ -97,8 +97,10 @@ export function AppAddress({ app, compact = false, short = false }: { app: App; 
       </p>
       {!compact && app.address && (
         <>
-          <span className="min-w-0 truncate font-mono text-body-sm" title={app.label}>
-            {app.label}
+          {/* On a phone the port alone, then neither: cut, the address says nothing. It is whole in the button's name. */}
+          <span className="min-w-0 truncate font-mono text-body-sm max-[359px]:hidden" title={app.label}>
+            <span className="max-[479px]:hidden">localhost</span>
+            {app.label.replace("localhost", "")}
           </span>
           <AppBadge app={app} short />
         </>

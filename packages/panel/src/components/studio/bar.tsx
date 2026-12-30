@@ -87,7 +87,7 @@ function DeviceItem({ device, group, free }: { device: Device; group: RouteGroup
   );
 }
 
-/** The devices, as icons with their name in a tooltip: in the bar of the studio and in the full-view preview's. */
+/** The devices, as icons with their name in a tooltip: in the bar of the studio and in the last view's. */
 export function Devices({ device, group, onDevice, free = false }: { device: Device | undefined; group: RouteGroup | undefined; onDevice: (d: Device) => void; free?: boolean }) {
   return (
     <ToggleGroup aria-label={t.design.deviceLabel} variant="outline" size="sm" spacing={0} value={device ? [device] : []} onValueChange={(v) => v[0] && onDevice(v[0] as Device)}>

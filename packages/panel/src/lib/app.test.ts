@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appLabel, appShown, appState, besideFits, canvasMode, chooseCanvas, deviceChange, modeChange, onRoute, savedApps } from "./app.ts";
-import type { Version } from "./studio.ts";
+import { appLabel, appShown, appState, canvasMode, chooseCanvas, deviceChange, lastView, modeChange, onRoute, savedApps, savedViews, viewGone } from "./app.ts";
+import type { Selection, Version } from "./studio.ts";
 
 const PANEL = 29_990;
 const at = (path: string) => ({ port: 3000, path, https: false });
@@ -57,7 +57,7 @@ test("the canvas's device and the screen beside the app; why a view cannot be us
   assert.deepEqual(on({ canvas: "compare" }, null, []), ["compare", "mobile", undefined, {}], "nothing is refused while the prototypes are read");
 });
 
-test("another device or view, for the studio and the preview alike (F169, F177)", () => {
+test("another device or view, for the studio and the last view alike (F169, F177)", () => {
   const group = { route: "/pay", planned: true, versions: [] as Version[] };
   const version = (device: Version["device"], toDo = false) => ({ id: `pay-${device}`, device, toDo, group }) as unknown as Version;
   group.versions = [version("mobile"), version("desktop"), version("tablet", true)];
@@ -71,8 +71,20 @@ test("another device or view, for the studio and the preview alike (F169, F177)"
   assert.deepEqual(modeChange("compare", choice, selection.version), { canvas: "compare", device: "desktop", screen: "pay-desktop", rev: "", compare: "" });
 });
 
-test("side by side in the preview only if both fit at their real size (F169, R56)", () => {
-  assert.deepEqual([875, 876, 1024].map((w) => besideFits("mobile", w)), [false, true, true]);
-  assert.deepEqual([1440, 1735, 1736].map((w) => besideFits("tablet", w)), [false, false, true]);
-  assert.equal(besideFits("desktop", 5000), false);
+test("the last view: ids only, nothing while nothing is shown, and gone with its screen or its design project (F177, RQ9)", () => {
+  const version = { id: "pay-mobile", device: "mobile", toDo: false } as unknown as Version;
+  const project = { id: "shop" } as Selection["project"];
+  const on = (shows: "prototype" | "app" | "compare", rev: number | undefined, connected = false) => lastView({ project, version, rev }, { shows, device: "mobile" }, connected);
+  assert.deepEqual(on("prototype", 2), { design: "shop", screen: "pay-mobile", device: "mobile", canvas: "prototype" });
+  assert.equal(on("prototype", undefined), null, "a screen to do has nothing to look at");
+  assert.equal(on("app", 2), null, "no address for the app");
+  assert.equal(on("app", undefined, true)?.canvas, "app");
+  assert.deepEqual(lastView({ project: undefined, version: undefined, rev: undefined }, { shows: "app", device: "desktop" }, true), { design: "", screen: "", device: "desktop", canvas: "app" }, "a project without prototypes");
+  assert.deepEqual([viewGone({ project, gone: false }, "shop"), viewGone({ project, gone: true }, "shop"), viewGone({ project, gone: false }, "old"), viewGone({ project: undefined, gone: false }, "old"), viewGone({ project, gone: false }, ""), viewGone({ project, gone: false }, undefined)], [false, true, true, true, false, false]);
+});
+
+test("the saved last views: only whole ones, and nothing but their four fields", () => {
+  const view = { design: "shop", screen: "pay-mobile", device: "mobile", canvas: "compare" };
+  assert.deepEqual(savedViews({ a: { ...view, name: "Pagamento" }, b: { ...view, device: "tv" }, c: { ...view, canvas: "" }, d: { ...view, screen: 3 }, e: null, f: "x" }), { a: view });
+  for (const raw of [undefined, null, "x", 3]) assert.deepEqual(savedViews(raw), {});
 });

@@ -121,20 +121,19 @@ export function requestHref({ id, design: d }: PanelQuestion): string {
   return studioHref({ tab: "approve", ask: id, ...(d && { design: d.project }), ...(d?.action === "review" && { screen: d.screen, rev: String(d.revision) }) });
 }
 
-/** The full-view preview over the Dev Room (F169, R59), with the selection in view; never together with the studio. */
+/** The last view over the Dev Room (F177, RQ9; the address is the full-view preview's of F169); never together with the studio. */
 export const previewHref = (route: Route): string => href("devroom", "", { ...Object.fromEntries(route.params), studio: "", preview: "1" });
 export const withoutPreview = (route: Route): string => href("devroom", route.sub, { ...Object.fromEntries(route.params), preview: "" });
 export const studioOpen = ({ view, params }: Route): boolean => view === "devroom" && params.get("studio") === "1";
 export const previewOpen = (route: Route): boolean => route.view === "devroom" && route.params.get("preview") === "1" && !studioOpen(route);
 
 /**
- * F153-14: a link of the studio's selection (design, screen, rev…) keeps what is open over the Dev Room: the studio, or
- * the full view, which has the same parameters (F169).
+ * F153-14: a link of the studio's selection (design, screen, rev…) keeps the studio open, and does not open it by itself.
  */
 export const studioLink = (params: Record<string, string> = {}): string =>
   href("devroom", "", { studio: new URLSearchParams(location.hash.split("?")[1] ?? "").get("studio") === "1" ? "1" : "", ...params });
 
-/** The Dev Room's address with the full-window studio closed: the selection stays, for the next opening and the full view. */
+/** The Dev Room's address with the full-window studio closed: the selection stays, for the next opening. */
 export function withoutStudio(route: Route): string {
   const params = Object.fromEntries(route.params);
   delete params.studio;
